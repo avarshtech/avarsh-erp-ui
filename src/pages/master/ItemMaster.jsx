@@ -28,6 +28,7 @@ import dayjs from 'dayjs';
 
 import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
+import UsageDetails from './UsageDetails';
 const { Text } = Typography;
 
 const MODULE_ID = 'items';
@@ -1415,14 +1416,25 @@ const ItemMaster = () => {
       reloadItems();
     };
     if (info?.inUse) {
-      const where = `It is used in ${info.usages.join(', ')}.`;
+      // The documents by the numbers their own lists show, so they can be found and dealt with first.
+      const where = (
+        <>
+          <div>It is used in:</div>
+          <UsageDetails details={info.details} />
+        </>
+      );
       if (record.isActive === false) {
-        modal.info({ title: `${record.itemCode} cannot be deleted`, content: `${where} It is already inactive.` });
+        modal.info({
+          title: `${record.itemCode} cannot be deleted`,
+          width: 560,
+          content: <>{where}<div>Delete or change those first. It is already inactive.</div></>,
+        });
         return;
       }
       modal.confirm({
         title: `${record.itemCode} cannot be deleted`,
-        content: `${where} Inactivate it instead?`,
+        width: 560,
+        content: <>{where}<div>Delete or change those first, or inactivate the item now.</div></>,
         okText: 'Inactivate',
         cancelText: 'Cancel',
         onOk: async () => {
@@ -1848,8 +1860,15 @@ const ItemMaster = () => {
                 type="info"
                 showIcon
                 style={{ marginBottom: 16 }}
-                title={usage.failed ? 'Could not check where this item is used, so it is locked' : `This item is used in ${usage.usages.join(', ')}`}
-                description="Only new variants and Active can be changed, and variants already used keep their name and attributes. It cannot be deleted: untick Active to inactivate it."
+                title={usage.failed ? 'Could not check where this item is used, so it is locked' : 'This item is used in:'}
+                description={(
+                  <>
+                    <UsageDetails details={usage.details} />
+                    Only new variants and Active can be changed, and variants already used keep their name and
+                    attributes. To delete the item, delete or change those documents first; or untick Active to
+                    inactivate it.
+                  </>
+                )}
               />
             )}
             <Row gutter={16}>

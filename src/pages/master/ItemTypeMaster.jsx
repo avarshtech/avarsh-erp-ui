@@ -8,6 +8,7 @@ import {
 } from '../../services/master/masterDataService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import UsageDetails from './UsageDetails';
 
 const MODULE_ID = 'master-data';
 
@@ -152,15 +153,30 @@ const ItemTypeMaster = ({ onDirtyChange }) => {
     }
     if (usage?.inUse) {
       const record = itemTypes.find((it) => it.id === selectedId);
-      const where = usage.failed ? 'Could not check where it is used.' : `It is used in ${usage.usages.join(', ')}.`;
+      const where = usage.failed ? <div>Could not check where it is used.</div> : (
+        <>
+          <div>It is used in:</div>
+          <UsageDetails details={usage.details} />
+        </>
+      );
       if (record?.isActive === false) {
-        modal.info({ title: 'Item type cannot be deleted', content: `${where} It is already inactive.` });
+        modal.info({
+          title: 'Item type cannot be deleted',
+          width: 560,
+          content: <>{where}<div>Delete or change those first. It is already inactive.</div></>,
+        });
         return;
       }
       modal.confirm({
         title: 'Item type cannot be deleted',
         icon: <ExclamationCircleOutlined />,
-        content: `${where} Inactivate it instead? An inactive type is not offered for new items.`,
+        width: 560,
+        content: (
+          <>
+            {where}
+            <div>Delete or change those first, or inactivate the type now: an inactive type is not offered for new items.</div>
+          </>
+        ),
         okText: 'Inactivate',
         cancelText: 'Cancel',
         onOk: async () => {
@@ -273,8 +289,14 @@ const ItemTypeMaster = ({ onDirtyChange }) => {
                   type="info"
                   showIcon
                   style={{ marginBottom: 16 }}
-                  title={usage.failed ? 'Could not check where this item type is used, so it is locked' : `This item type is used in ${usage.usages.join(', ')}`}
-                  description="Only Active can be changed, and it cannot be deleted. Switch Active off to inactivate it: it will no longer be offered for new items."
+                  title={usage.failed ? 'Could not check where this item type is used, so it is locked' : 'This item type is used in:'}
+                  description={(
+                    <>
+                      <UsageDetails details={usage.details} />
+                      Only Active can be changed. To delete the type, delete or change those first; or switch Active
+                      off to inactivate it: it will no longer be offered for new items.
+                    </>
+                  )}
                 />
               )}
               <Form

@@ -644,7 +644,13 @@ test.describe.serial('Item — CRUD', () => {
         const row = page.locator('.ant-table-row').filter({ has: page.getByText(item.itemCode, { exact: true }) });
         await row.locator('.anticon-edit').click();
         const modal = itemModal(page);
-        await expect(modal.getByText(`This item is used in ${usage.usages.join(', ')}`)).toBeVisible({ timeout: 20000 });
+        await expect(modal.getByText('This item is used in:')).toBeVisible({ timeout: 20000 });
+        // Each module names its documents by the number its own list shows (Costing ID, PO No, …).
+        const listed = modal.getByTestId('usage-details');
+        for (const d of usage.details) {
+          await expect(listed).toContainText(`${d.module} (${d.kind})`);
+          await expect(listed).toContainText(d.refs[0]);
+        }
         for (const field of ['#categoryId', '#itemTypeId', '#hsnCode', '#defaultAllowance', '#description']) {
           await expect(modal.locator(field)).toBeDisabled();
         }
@@ -653,7 +659,10 @@ test.describe.serial('Item — CRUD', () => {
 
         await row.locator('.anticon-delete').click();
         const dialog = page.getByRole('dialog').filter({ hasText: `${item.itemCode} cannot be deleted` });
-        await expect(dialog).toContainText(`It is used in ${usage.usages.join(', ')}`);
+        await expect(dialog).toContainText('It is used in:');
+        for (const d of usage.details) {
+          await expect(dialog.getByTestId('usage-details')).toContainText(d.refs[0]);
+        }
         const [resp] = await Promise.all([
           page.waitForResponse((r) => new RegExp(`/items/${item.id}/active$`).test(r.url()) && r.request().method() === 'PATCH'),
           dialog.getByRole('button', { name: 'Inactivate' }).click(),
