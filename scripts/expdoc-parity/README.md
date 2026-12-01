@@ -55,13 +55,13 @@ instead of the API repo, for any run.
 | `planMatch.dump.js` | `expDocPlanMatch.json` | `PlanMatchParityTest` |
 | `localeCompare.dump.js` | `jsLocaleCompare.json` | `JsCollationParityTest` |
 | `localeCompareNumeric.dump.js` | `jsLocaleCompareNumeric.json` | `JsCollationParityTest` |
-| `invoiceCalc.dump.js` | `expDocInvoiceCalc.json` | `InvoiceCalcParityTest` |
 | `invoiceTerms.dump.js` | `expDocInvoiceTerms.json` | `InvoiceTermsParityTest` |
 | `hashes.dump.js` | `expDocHashes.json` | `ContentHashesParityTest` |
 | `validation.dump.js` | `expDocValidation.json` | `ValidationParityTest` |
 | `orderSizes.dump.js` | `orderSizes.json` | `OrderSizesParityTest` |
 | `systemTemplates.dump.js` | `expDocSystemTemplates.json` | `StandardTemplatesParityTest` |
 | — (retired: `plBlocks.dump.js`) | `expDocPlBlocks.json` (**frozen**) | `PlBlocksParityTest` |
+| — (retired: `invoiceCalc.dump.js`) | `expDocInvoiceCalc.json` (**frozen**) | `InvoiceCalcParityTest` |
 
 ### Frozen fixtures
 
@@ -75,6 +75,14 @@ replaced. It is never regenerated: `npm run parity:check` lists it as `FROZEN`
 (`checkFixtures.mjs`) and only requires it to be there, and fails if a dump writes it
 again. A change to the assembly is now the server's alone, tested in Java; a fixture
 that must change with it is edited in the API repo, with the reason in its commit.
+
+`expDocInvoiceCalc.json` recorded the browser's invoice lines and totals
+(`src/utils/expDocInvoiceCalc.js`), which the server took over in Export Docs Phase 2
+(`/api/v1/export-docs/invoices`). Its dump, `invoiceCalc.dump.js`, was deleted ahead of
+the module, which goes when the web app switches to the server's invoices; the fixture
+is frozen in the same way, for `InvoiceCalcParityTest`. `validation.dump.js` totals its
+invoice cases' packing lists with `aggregatePlTotals`, so that function is kept here,
+copied verbatim, in `frozenInvoiceCalc.js`.
 
 Writing cases:
 
@@ -143,16 +151,18 @@ Say in the dump's header, and in the Java test's Javadoc, what each name means.
   `invoiceTerms.dump.js` passes the order terms to `hsCodeOfOrder` and makes its
   Map with the real `termsByOrder`, because the Map's keys are numbers.
 - **A function argument** is named, and the adapter builds it: `planMatch.dump.js`
-  passes an id prefix and builds the counter; `invoiceCalc.dump.js` names colour
+  passes an id prefix and builds the counter; the retired `invoiceCalc.dump.js` named colour
   matchers (`'default'`, `'colourKey'`) and the line callbacks
   (`rateFor: { breakdown, options }`, `hsCodeFor: { orderTerms }`,
   `garmentNameFor: 'row'`, …). An option left out stays out, so the browser's
   default applies.
 - **A function result** is called in the adapter: `makeRateResolver` returns a
-  resolver, so its adapter takes the groups to resolve as one more argument and
-  records what the resolver and its `rateOnly` answer for each.
-- **A constant** (`DEFAULT_GROUP_BY`, `GROUPABLE_KEYS`, `CUSTOMS_RATE_STALE_DAYS`)
-  is recorded by an adapter of its name that returns it (a Set as an array).
+  resolver, so its adapter (in the retired `invoiceCalc.dump.js`) took the groups to
+  resolve as one more argument and recorded what the resolver and its `rateOnly`
+  answer for each.
+- **A constant** (`CUSTOMS_RATE_STALE_DAYS`; `DEFAULT_GROUP_BY` and `GROUPABLE_KEYS` in
+  the retired invoice dump) is recorded by an adapter of its name that returns it (a
+  Set as an array).
 - **A browser built-in** the rules lean on gets an adapter of its own and a fixture
   without `api`: `localeCompareRows` and `localeCompareNumericRows` compare every
   string of a family with every other.

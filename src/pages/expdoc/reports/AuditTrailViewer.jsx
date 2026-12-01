@@ -15,6 +15,8 @@ const ENTITY_LABELS = {
   SHIPMENT: 'Shipment',
   PACKING_LIST: 'Packing list',
   EXPORT_INVOICE: 'Invoice',
+  // The server's own invoice lines (Phase 2): the browser's say EXPORT_INVOICE
+  INVOICE: 'Invoice',
   STICKER_RUN: 'Sticker run',
   DOC_TEMPLATE: 'Template',
 };

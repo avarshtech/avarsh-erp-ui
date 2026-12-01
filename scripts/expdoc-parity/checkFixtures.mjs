@@ -32,9 +32,9 @@ class CannotCheck extends Error {}
 
 /**
  * Fixtures kept as they were last written, for the API's parity tests: the browser modules that wrote them are gone
- * (Export Docs Phase 1 moved the packing-list assembly to the server).
+ * or going (Export Docs Phase 1 moved the packing-list assembly to the server, Phase 2 the invoice lines and totals).
  */
-const FROZEN = ['expDocPlBlocks.json'];
+const FROZEN = ['expDocPlBlocks.json', 'expDocInvoiceCalc.json'];
 
 const fixturesIn = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
 const textOf = (dir, file) => fs.readFileSync(path.join(dir, file), 'utf8').replace(/\r\n/g, '\n');

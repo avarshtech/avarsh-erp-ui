@@ -25,7 +25,7 @@ import * as validation from '../../src/utils/expDocValidation.js';
 import {
   grandTotals, sectionTotals, contentHashOfRows, packedQuantities,
 } from '../../src/utils/expDocCalc.js';
-import { aggregatePlTotals } from '../../src/utils/expDocInvoiceCalc.js';
+import { aggregatePlTotals } from './frozenInvoiceCalc.js';
 import { matchPlan, planChip } from '../../src/utils/expDocPlanMatch.js';
 import { colourKey } from '../../src/services/expdoc/expDocMockCommon.js';
 import { SYSTEM_TEMPLATES, STANDARD_PL_HEADER_FIELDS } from '../../src/utils/expDocSystemTemplates.js';
