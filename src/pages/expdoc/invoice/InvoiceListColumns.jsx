@@ -8,6 +8,8 @@ import { INVOICE_STATUS, INVOICE_STATUS_LABELS } from '../../../utils/expDocCons
 const { Text } = Typography;
 
 const nowrap = (text) => <Text style={{ whiteSpace: 'nowrap' }}>{text || '—'}</Text>;
+/** A draft revision deleted brings back the invoice it revised, as it was. */
+const REVISION_DELETE = 'This draft revision goes, and the invoice it revised comes back as it was.';
 const money = (v, dp = 2) => (v === null || v === undefined
   ? '—'
   : Number(v).toLocaleString('en-IN', { minimumFractionDigits: dp, maximumFractionDigits: dp }));
@@ -99,6 +101,7 @@ export const buildInvoiceColumns = ({ onView, onDelete, canDelete }) => [
           <DeleteConfirm
             onConfirm={() => onDelete(record)}
             itemName={record.invoiceNo || record.provisionalNo}
+            {...(record.revision > 0 ? { description: REVISION_DELETE } : {})}
           >
             <ActionButton action="delete" size="small" />
           </DeleteConfirm>

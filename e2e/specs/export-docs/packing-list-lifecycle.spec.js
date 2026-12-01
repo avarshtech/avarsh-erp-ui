@@ -5,7 +5,8 @@
  * Next PLC's ORD/0003 (e2e seed V111) carries two POs to Leicester DC. No other export-docs spec packs it.
  *  1. Cartons on the buyer's plan but not packed (V-17) block Finalise until the range is marked Not
  *     shipping; a shipment PO with no cartons (V-21) is acknowledged; Finalise makes it final at once.
- *  2. Released, it closes its shipment; revised with a reason, its two revisions compare.
+ *  2. Released, it leaves its shipment open: a shipment closes once it has its invoice too (owner
+ *     decision 7); revised with a reason, its two revisions compare.
  *  3. Carton Packing names the list holding an entry, and the server refuses to delete the entry.
  *
  *   E2E_BASE_URL=http://localhost:3001 E2E_PASSWORD=admin123 \
@@ -163,14 +164,17 @@ test.describe('Packing list lifecycle', () => {
     expect((await getPackingList(api, ctx.pl.id)).status).toBe('FINAL');
   });
 
-  test('released, the list closes its shipment; revised with a reason, its two revisions compare', async ({ page }) => {
+  test('released, the list leaves its shipment open, as it has no invoice; revised with a reason, its two revisions compare', async ({ page }) => {
     await openList(page, ctx.pl.id, ctx.pl.plNo);
     await button(header(page), 'Mark released').click();
     await expectToast(page, 'Documents released');
     await expect(statusOf(page)).toContainText('Released');
 
+    // Every live document released, but no invoice yet: the shipment stays open and editable
+    expect((await api.get(`${SHIPMENTS}/${ctx.shipment.id}`)).data.status).toBe('OPEN');
     await goTo(page, `${SHIPMENTS}/edit/${ctx.shipment.id}`);
-    await expect(page.getByText('Closed: every packing list and invoice on this shipment is released')).toBeVisible({ timeout: 30000 });
+    await expect(button(page, 'Save')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText(/^Closed:/)).toHaveCount(0);
 
     await openList(page, ctx.pl.id, ctx.pl.plNo);
     await button(header(page), 'Revise').click();

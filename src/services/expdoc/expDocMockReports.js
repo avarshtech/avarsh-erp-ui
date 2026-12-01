@@ -4,7 +4,8 @@
  *
  * Every report reads the same records the screens read, so a report can never state
  * a figure the document itself does not — which is the point of BR-01 carried one
- * step further. The packing lists are the API's, as it decorates them (expDocPlMirror).
+ * step further. The packing lists are the API's, as it decorates them (expDocPlMirror), and so
+ * are the invoices, with the totals and IGST the server stored for each (expDocInvoiceMirror).
  *
  * The carton master list is the one report that is genuinely per-carton, and carton
  * counts have no ceiling. It expands ONLY the requested page rather than materialising
@@ -17,7 +18,6 @@ import {
   cartonCount, toRanges, formatRanges, expandCartonRange,
   intersectRanges, sizeQtyPerCarton, round,
 } from '../../utils/expDocCalc';
-import { decorateInvoice } from './expDocMockInvoices';
 import { normBuyerName, templateMatchesBuyer, DOC_TYPE_TEMPLATE_ORDER } from '../../utils/expDocTemplateSchema';
 
 /** A packing list that holds its cartons: any but cancelled and superseded. */
@@ -202,7 +202,6 @@ export const invoiceRegisterReport = async (params = {}) => {
   const numbered = (db.invoices || [])
     .filter((i) => i.invoiceNo)
     .map((i) => {
-      const d = decorateInvoice(i, db);
       const parts = String(i.invoiceNo).split('/');
       const seq = Number(String(parts[parts.length - 1]).replace(/-R\d+$/, ''));
       return {
@@ -213,11 +212,11 @@ export const invoiceRegisterReport = async (params = {}) => {
         invoiceDate: i.invoiceDate,
         buyerName: i.buyerName,
         currency: i.currency,
-        value: d.totals?.netTotal ?? null,
+        value: i.totals?.netTotal ?? null,
         fxRate: i.fxRate,
         fxSource: i.fxSource,
-        inrValue: d.igst?.taxableInr ?? null,
-        igstValue: d.igst?.igstValue ?? null,
+        inrValue: i.igst?.taxableInr ?? null,
+        igstValue: i.igst?.igstValue ?? null,
         status: i.status,
         revision: i.revision || 0,
       };

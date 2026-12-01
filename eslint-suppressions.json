@@ -632,11 +632,6 @@
       "count": 1
     }
   },
-  "src/services/expdoc/expDocMockInvoices.js": {
-    "max-lines": {
-      "count": 1
-    }
-  },
   "src/services/expdoc/expDocMockReports.js": {
     "max-lines": {
       "count": 1

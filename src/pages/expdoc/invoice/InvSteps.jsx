@@ -16,6 +16,8 @@ const money = (v, dp = 2) => (v === null || v === undefined || v === ''
   ? '—'
   : Number(v).toLocaleString('en-IN', { minimumFractionDigits: dp, maximumFractionDigits: dp }));
 const int = (v) => (Number(v) || 0).toLocaleString('en-IN');
+/** Every buyer PO a line carries; a line of one PO names it alone. */
+const poNosOf = (line) => (line.buyerPoNos?.length ? line.buyerPoNos.join(', ') : line.buyerPoNo);
 
 /**
  * Field classification made visible (PRD §11.3).
@@ -234,7 +236,7 @@ export const InvStepLines = ({ inv, patch, locked, onRegenerate, onChangeGrain, 
           <Space orientation="vertical" size={0}>
             <Text>{v || '—'}</Text>
             <Text type="secondary" style={{ fontSize: 11 }}>
-              {[r.styleNo, r.colorName, r.sizeRange || r.size, r.buyerPoNo].filter(Boolean).join(' · ')}
+              {[r.styleNo, r.colorName, r.sizeRange || r.size, poNosOf(r)].filter(Boolean).join(' · ')}
             </Text>
           </Space>
         ),
@@ -305,7 +307,9 @@ export const InvStepLines = ({ inv, patch, locked, onRegenerate, onChangeGrain, 
   ];
 
   const unpriced = (inv.lines || []).filter((l) => !l.nonMerchandise && !(Number(l.rate) > 0));
-  const partiallyPriced = (inv.lines || []).filter((l) => (Number(l.unpricedQty) || 0) > 0);
+  // Pieces the order did not price, on a line whose rate nobody set by hand
+  const partiallyPriced = (inv.lines || []).filter((l) => !l.nonMerchandise && !l.rateOverridden
+    && (Number(l.unpricedQty) || 0) > 0);
 
   return (
     <Space orientation="vertical" size={12} style={{ width: '100%' }}>

@@ -8,17 +8,20 @@
  * notifying the bank asks which location prints under the consignee; H&M has no bank and
  * notifies a location. Orders: ORD/0002 is Zara's, ORD/0001 (a draft) is H&M's.
  *
- * A shipment closes when every packing list and invoice on it is released. Packing lists are the
- * API's (/export-docs/packing-lists), which closes and reopens the shipment as they move, so the
- * close is driven through REST, and the spec checks what the screen does with a closed shipment.
- * Every shipment a spec makes is its own, and its documents are cleared with it, so the specs can
- * run again on the same stack; one whose packing list was cancelled is kept, as the list stays on
- * record.
+ * A shipment closes once it has a live invoice and every live packing list and invoice on it is
+ * released (owner decision 7), and only then: a direct close is refused. Packing lists and invoices
+ * are the API's (/export-docs/packing-lists, /invoices), which closes and reopens the shipment as
+ * they move, so the close is driven through REST, and the spec checks what the screen does with a
+ * closed shipment: it opens read-only, and Reopen, in its view from the register or on its form's
+ * banner, opens it again. Kinder Mode GmbH's ORD/INV-E2E (seed V20261201162500) is priced in EUR, so its
+ * invoice can be finalised. Every shipment a spec makes is its own, and its documents are cleared
+ * with it, so the specs can run again on the same stack; one whose packing list or invoice was
+ * cancelled is kept, as they stay on record.
  */
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import {
-  deleteShipmentDocuments, packingListCommand, raisePackingList,
+  acknowledgeBlocking, createInvoice, deleteShipmentDocuments, invoiceCommand, packingListCommand, raisePackingList,
 } from '../../helpers/export-documents-api.js';
 import {
   createEntry, deleteEntry, orderIdOf, purgeMarked, range,
@@ -35,6 +38,9 @@ let api;
 const created = [];
 
 let zaraOrderId;
+let invoiceOrderId;
+
+const CLOSED_TEXT = 'Closed: it has its invoice, and every packing list and invoice on it is released';
 
 test.beforeAll(async () => {
   api = await createAuthenticatedClient();
@@ -57,6 +63,7 @@ test.afterAll(async () => {
     await api.delete(`${API}/${id}?version=${open.version}`);
   }
   if (zaraOrderId) await purgeMarked(api, zaraOrderId);
+  if (invoiceOrderId) await purgeMarked(api, invoiceOrderId);
   await api?.dispose();
 });
 
@@ -83,15 +90,17 @@ const pickPort = async (page, label, typed, optionText) => {
   return option;
 };
 
-/** An OPEN shipment of the buyer, notifying one of its locations, made through the API. */
-const apiShipment = async (buyerName, locationLabel, orderNo) => {
+/** An OPEN shipment of the buyer, notifying one of its locations, made through the API; `pos` the buyer POs it ticks. */
+const apiShipment = async (buyerName, locationLabel, orderNo, pos = null) => {
   const buyer = await buyerNamed(buyerName);
   const location = buyer.shippingLocations.find((l) => l.label === locationLabel);
   const { data: orders } = await api.get(`${API}/order-options`, { buyerId: buyer.id });
+  const orderId = orders.find((o) => o.orderNo === orderNo).orderId;
   const res = await api.post(API, {
     buyerId: buyer.id,
     notifyParty: { kind: 'LOCATION', locationId: location.id },
-    orderIds: [orders.find((o) => o.orderNo === orderNo).orderId],
+    orderIds: [orderId],
+    ...(pos ? { orderPos: [{ orderId, pos }] } : {}),
     mode: 'SEA',
     incoterm: 'FOB',
     preCarriageBy: 'ROAD',
@@ -112,6 +121,39 @@ const apiShipment = async (buyerName, locationLabel, orderNo) => {
 };
 
 const hmShipment = () => apiShipment('H&M Hennes & Mauritz', 'Hamburg DC', 'ORD/0001');
+
+/**
+ * A shipment closed the only way one closes: by its documents. Kinder Mode's ORD/INV-E2E, PO-4501, two cartons of
+ * ten M packed; its packing list finalised and released, then its invoice, all through REST. A direct close before
+ * the invoice is released is refused.
+ */
+const closedByItsDocuments = async () => {
+  invoiceOrderId = await orderIdOf(api, 'ORD/INV-E2E');
+  await purgeMarked(api, invoiceOrderId);
+  const entry = await createEntry(api, {
+    orderId: invoiceOrderId,
+    sizes: ['S', 'M', 'L', 'XL'],
+    groups: [range({ cartonFrom: 1, cartonTo: 2, buyerPoNo: 'PO-4501', destination: 'Hamburg', colorName: 'Navy' })],
+  });
+  const shipment = await apiShipment('Kinder Mode GmbH', 'Hamburg DC', 'ORD/INV-E2E', [{ buyerPoNo: 'PO-4501', destination: 'Hamburg' }]);
+  const refused = await api.post(`${API}/${shipment.id}/close`);
+  expect(refused.status).toBe(409);
+  expect(refused.data.message)
+    .toBe(`${shipment.shipmentNo} cannot close: it needs a live invoice, and every live packing list and invoice released.`);
+
+  const reason = 'E2E: accepted for the closing check';
+  let pl = await raisePackingList(api, shipment.id, [entry.id]);
+  pl = await acknowledgeBlocking(api, pl, (id, c, b) => packingListCommand(api, id, c, b), reason);
+  pl = await packingListCommand(api, pl.id, 'finalise', { version: pl.version });
+  await packingListCommand(api, pl.id, 'release', { version: pl.version });
+  expect((await api.get(`${API}/${shipment.id}`)).data.status, 'its list released, no invoice yet').toBe('OPEN');
+
+  let inv = await createInvoice(api, [pl.id]);
+  inv = await acknowledgeBlocking(api, inv, (id, c, b) => invoiceCommand(api, id, c, b), reason);
+  inv = await invoiceCommand(api, inv.id, 'finalise', { version: inv.version });
+  await invoiceCommand(api, inv.id, 'release', { version: inv.version });
+  return (await api.get(`${API}/${shipment.id}`)).data;
+};
 
 /** The register, narrowed to one shipment by its number. */
 const findInRegister = async (page, shipmentNo) => {
@@ -249,16 +291,11 @@ test.describe('Shipments', { tag: '@dev-server' }, () => {
     await expect(page.getByText(/^H&M Hennes & Mauritz\s+Wandsbeker Zollstrasse 117/)).toContainText('Attn: Erik Larsson');
   });
 
-  test('a closed shipment opens read-only, and reopening makes it editable again', async ({ page }) => {
-    const shipment = await hmShipment();
-    expect((await api.post(`${API}/${shipment.id}/close`)).data.status).toBe('CLOSED');
+  test('a shipment closes only by its documents; closed, it is read-only, and Reopen in its view or on its form opens it again', async ({ page }) => {
+    const shipment = await closedByItsDocuments();
+    expect(shipment.status).toBe('CLOSED');
+    expect(shipment.closedByName).toBeTruthy();
 
-    await goTo(page, `/export-docs/shipments/edit/${shipment.id}`);
-    await expect(page.getByText('Closed: every packing list and invoice on this shipment is released')).toBeVisible();
-    await expect(button(page, 'Save')).toHaveCount(0);
-    for (const label of ['Consignee', 'Orders', 'Notify party', 'Port of loading']) {
-      await expect(selectFor(page, label), label).toHaveClass(/ant-select-disabled/);
-    }
     // The register offers no Edit or Delete on it
     const row = await findInRegister(page, shipment.shipmentNo);
     await expect(row).toBeVisible();
@@ -266,13 +303,39 @@ test.describe('Shipments', { tag: '@dev-server' }, () => {
     await expect(row.getByRole('button', { name: 'edit' })).toHaveCount(0);
     await expect(row.getByRole('button', { name: 'delete' })).toHaveCount(0);
 
-    expect((await api.post(`${API}/${shipment.id}/reopen`)).data.status).toBe('OPEN');
+    // Decision 7's remedy where a closed shipment is seen: its view's Reopen puts it back to OPEN, and its row follows
+    await row.getByText(shipment.shipmentNo).first().click();
+    const view = page.locator('.ant-modal-wrap:visible').last();
+    await expect(view).toContainText(CLOSED_TEXT, { timeout: 20000 });
+    await button(view, 'Reopen').click();
+    await expectToast(page, `${shipment.shipmentNo} reopened.`);
+    await expect(view.getByText(CLOSED_TEXT)).toHaveCount(0);
+    await expect(button(view, 'Edit')).toBeVisible();
+    expect((await api.get(`${API}/${shipment.id}`)).data.status).toBe('OPEN');
+    await button(view, 'Close').click();
+    await expect(row).toContainText('Open');
+
+    // Its documents still hold (a live invoice, every document released), so it may close again
+    const closedAgain = await api.post(`${API}/${shipment.id}/close`);
+    expect(closedAgain.status, JSON.stringify(closedAgain.data)).toBe(200);
+    expect(closedAgain.data.status).toBe('CLOSED');
+
+    // Its form opens read-only, and the banner's Reopen opens it for editing in place
     await goTo(page, `/export-docs/shipments/edit/${shipment.id}`);
+    await expect(page.getByText(CLOSED_TEXT)).toBeVisible();
+    await expect(button(page, 'Save')).toHaveCount(0);
+    for (const label of ['Consignee', 'Orders', 'Notify party', 'Port of loading']) {
+      await expect(selectFor(page, label), label).toHaveClass(/ant-select-disabled/);
+    }
+    await button(page.locator('.ant-alert'), 'Reopen').click();
+    await expectToast(page, `${shipment.shipmentNo} reopened.`);
     await expect(button(page, 'Save')).toBeVisible();
-    await expect(page.getByText('Closed: every packing list and invoice on this shipment is released')).toHaveCount(0);
+    await expect(page.getByText(CLOSED_TEXT)).toHaveCount(0);
+    await expect(selectFor(page, 'Port of loading')).not.toHaveClass(/ant-select-disabled/);
+    expect((await api.get(`${API}/${shipment.id}`)).data.status).toBe('OPEN');
   });
 
-  test('releasing its only document closes the shipment, and cancelling it reopens the shipment', async () => {
+  test('releasing its only packing list leaves the shipment open: it has no invoice; cancelling the list changes nothing', async () => {
     // JOMO BV's e2e order (seed V20261008214442) with one real Carton Packing entry of its own
     const shipment = await apiShipment('JOMO BV', 'Valkenswaard DC', 'ORD/JOMO-E2E');
     const orderId = await orderIdOf(api, 'ORD/JOMO-E2E');
@@ -280,7 +343,7 @@ test.describe('Shipments', { tag: '@dev-server' }, () => {
     const entry = await createEntry(api, { orderId, groups: [range({ cartonFrom: 1, cartonTo: 10 })] });
 
     // The packing list is the API's: raised, its blocking warnings acknowledged, finalised and
-    // released, all through REST; the server closes the shipment
+    // released, all through REST; with no invoice on it, the server leaves the shipment open
     let pl = await raisePackingList(api, shipment.id, [entry.id]);
     for (let round = 0; round < 5 && pl.panelFindings.blocking.length; round += 1) {
       for (const finding of pl.panelFindings.blocking.filter((f) => f.acknowledgeable)) {
@@ -294,11 +357,11 @@ test.describe('Shipments', { tag: '@dev-server' }, () => {
     pl = await packingListCommand(api, pl.id, 'release', { version: pl.version });
     expect(pl.sourceRefs).toHaveLength(1);
     expect(pl.status).toBe('EXPORTED');
-    const closed = (await api.get(`${API}/${shipment.id}`)).data;
-    expect(closed.status).toBe('CLOSED');
-    expect(closed.closedByName).toBeTruthy();
+    const open = (await api.get(`${API}/${shipment.id}`)).data;
+    expect(open.status).toBe('OPEN');
+    expect(open.closedByName ?? null).toBeNull();
 
-    await packingListCommand(api, pl.id, 'cancel', { version: pl.version, reason: 'E2E: reopening the shipment' });
+    await packingListCommand(api, pl.id, 'cancel', { version: pl.version, reason: 'E2E: cancelling the only list' });
     expect((await api.get(`${API}/${shipment.id}`)).data.status).toBe('OPEN');
     // A cancelled list stays on record, so the shipment is kept; its cartons are free again
     await deleteEntry(api, entry.id);

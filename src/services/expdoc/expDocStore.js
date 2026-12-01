@@ -1,9 +1,10 @@
 /**
- * The Export Documentation document store: invoices, sticker runs, the audit trail and the
- * masters, kept by the API (/export-docs/documents, expDocDocumentApi) and held here in memory
- * for the modules that hold the documents' rules (expDocMock*.js). Packing lists are the API's
- * own records (/export-docs/packing-lists) since Export Docs Phase 1: the copies this store once
- * saved as documents are archived on the server, and are neither read nor written here.
+ * The Export Documentation document store: sticker runs, the audit trail and the masters, kept by
+ * the API (/export-docs/documents, expDocDocumentApi) and held here in memory for the modules that
+ * hold the documents' rules (expDocMock*.js). Packing lists (since Export Docs Phase 1) and
+ * invoices (since Phase 2) are the API's own records (/export-docs/packing-lists, /invoices): the
+ * copies this store once saved as documents are archived on the server, and are neither read nor
+ * written here.
  *
  * Those modules read and write one `db` object synchronously — `loadDb()`, change it,
  * `saveDb(db)` — and stay as they were. What changed is where `db` lives:
@@ -16,18 +17,17 @@
  *   the store reloads, so nothing half-done stays on screen, and the error is rethrown
  *   (a stale version opens the global ConflictDialog through axiosInstance).
  * - Writes go through `runWrite` (expDocService): one at a time, a forced sync first, the flush
- *   after. A record's `version` is the server's after every load and flush; the mock modules'
- *   own version checks keep working against it.
+ *   after.
  * - Numbers (`docSeq`) are worked out from the numbers of the documents loaded, so the next
  *   number follows the last one anybody issued; two users racing for it collide on the API's
  *   unique number and the loser reloads.
  * - New records take a time-ordered random id (`newDocId`), unique across users; it is the
  *   document's key on the API.
  *
- * Shipments, packing lists and Carton Packing entries are the API's own records:
- * `db.shipments`, `db.packingLists` and `db.packingEntries` are the in-memory mirrors
- * (expDocShipmentMirror, expDocPlMirror, expDocPackingMirror), laid over every load and never
- * saved. The template preview's sample cartons are a local constant. The notifications stay in
+ * Shipments, packing lists, invoices and Carton Packing entries are the API's own records:
+ * `db.shipments`, `db.packingLists`, `db.invoices` and `db.packingEntries` are the in-memory
+ * mirrors (expDocShipmentMirror, expDocPlMirror, expDocInvoiceMirror, expDocPackingMirror), laid
+ * over every load and never saved. The template preview's sample cartons are a local constant. The notifications stay in
  * this browser (they carry a reader's read/dismissed state); nothing else is kept in localStorage.
  */
 import { buildSampleEntries, buildSeedMasters } from './expDocMockData';
@@ -35,20 +35,18 @@ import { nextDocNo, EXPDOC_PREFIX } from './expDocDocNumbers';
 import { mirroredShipments } from './expDocShipmentMirror';
 import { mirroredPackingEntries } from './expDocPackingMirror';
 import { mirroredPackingLists } from './expDocPlMirror';
+import { mirroredInvoices } from './expDocInvoiceMirror';
 import { listDocuments, saveDocuments, DOCUMENT_KIND } from './expDocDocumentApi';
 import { EXPDOC_MODULE } from '../../utils/expDocConstants';
 import { hasPermission } from '../../utils/permissions';
 
 /** db table -> document kind. */
 const TABLES = {
-  invoices: DOCUMENT_KIND.INVOICE,
   stickerRuns: DOCUMENT_KIND.STICKER_RUN,
   audit: DOCUMENT_KIND.AUDIT,
 };
 /** The kinds this store loads and saves: its tables and the masters. */
 const KINDS = [...Object.values(TABLES), DOCUMENT_KIND.SETTINGS];
-/** The kinds whose body carries its own `version`, which must read as the server's. */
-const VERSIONED = new Set([DOCUMENT_KIND.INVOICE]);
 const SETTINGS_KEY = 'settings';
 const TTL_MS = 30 * 1000;
 const NOTIFICATIONS_KEY = 'avarsh.expdoc.notifications.v1';
@@ -57,7 +55,7 @@ const READ_KEYS = [EXPDOC_MODULE.PACKING_LIST, EXPDOC_MODULE.INVOICE, EXPDOC_MOD
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-const emptyDocs = () => ({ invoices: [], stickerRuns: [], audit: [], masters: buildSeedMasters() });
+const emptyDocs = () => ({ stickerRuns: [], audit: [], masters: buildSeedMasters() });
 
 let docs = emptyDocs();
 let docSeq = {};
@@ -101,16 +99,12 @@ const deriveDocSeq = () => {
     const s = seriesOf(no);
     if (s && s[1] > (seq[s[0]] || 0)) seq[s[0]] = s[1];
   };
-  docs.invoices.forEach((i) => note(i.invoiceNo));
   docs.stickerRuns.forEach((r) => note(r.runNo));
   docs.audit.forEach((a) => note(a.entityNo));
   return seq;
 };
 
 // ── Snapshots ───────────────────────────────────────────────────────────────
-
-/** A record as the API returned it, its `version` the server's. */
-const bodyOf = (doc) => (VERSIONED.has(doc.kind) ? { ...doc.body, version: doc.version } : doc.body);
 
 const remember = (doc, body) => {
   snapshots.set(doc.key, { kind: doc.kind, json: JSON.stringify(body), version: doc.version });
@@ -127,10 +121,10 @@ const adopt = (list) => {
       remember(doc, next.masters);
       return;
     }
-    // A kind this store does not hold (the archived packing lists) is never tracked, or every save
-    // would try to delete it
+    // A kind this store does not hold (the archived packing lists and invoices) is never tracked, or
+    // every save would try to delete it
     if (!byKind[doc.kind]) return;
-    const body = bodyOf(doc);
+    const { body } = doc;
     // A record is tracked by its id; one whose body does not carry its own key was not written by
     // these screens and is left alone, for the same reason
     if (String(body?.id) !== doc.key) return;
@@ -255,7 +249,7 @@ const flushNow = async () => {
       remember(doc, docs.masters);
       return;
     }
-    const body = bodyOf(doc);
+    const { body } = doc;
     remember(doc, body);
     const table = Object.keys(TABLES).find((t) => TABLES[t] === doc.kind);
     const rows = docs[table];
@@ -329,6 +323,7 @@ export const loadDb = () => {
     sampleEntries: clone(sampleEntries),
     shipments: mirroredShipments(),
     packingLists: mirroredPackingLists(),
+    invoices: mirroredInvoices(),
     packingEntries: mirroredPackingEntries(),
   };
 };
@@ -339,7 +334,6 @@ export const countStickerRuns = (plId) => docs.stickerRuns.filter((r) => r.plId 
 /** Keeps `db` as the new state; `flushDocuments` / `runWrite` sends it to the API. The mirrors are never saved. */
 export const saveDb = (db) => {
   docs = clone({
-    invoices: db.invoices || [],
     stickerRuns: db.stickerRuns || [],
     audit: db.audit || [],
     masters: db.masters || docs.masters,
@@ -364,16 +358,9 @@ if (typeof window !== 'undefined') {
 
 // ── Numbering ──────────────────────────────────────────────────────────────
 // Every series follows the ERP standard <PREFIX>/<FY>/<NNNN> handed out by the
-// backend DocumentNumberService — see expDocDocNumbers.js. Shipments and packing
-// lists are numbered by the API itself. The caller runs inside `runWrite`, so the
-// documents are fresh.
-
-/**
- * Export invoice, e.g. EXP/26-27/1001. Assigned ON FINALISE ONLY so the
- * buyer-facing series never gains gaps from abandoned drafts (PRD BR-02); a
- * cancelled invoice keeps its number. `series` comes from the buyer template.
- */
-export const nextInvoiceNo = (db, series = EXPDOC_PREFIX.INVOICE) => nextDocNo(db, series);
+// backend DocumentNumberService — see expDocDocNumbers.js. Shipments, packing lists
+// and invoices are numbered by the API itself. The caller runs inside `runWrite`, so
+// the documents are fresh.
 
 /** Sticker run, e.g. STK/26-27/1001. */
 export const nextStickerRunNo = (db) => nextDocNo(db, EXPDOC_PREFIX.STICKER_RUN);

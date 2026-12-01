@@ -5,7 +5,8 @@ import ViewDialog from '../../../components/ViewDialog';
 import DetailCard from '../../../components/DetailCard';
 import StatusTag from '../../../components/StatusTag';
 import { ActionButton } from '../../../components/buttons';
-import { getShipment } from '../../../services/expdoc/expDocService';
+import { getShipment, reopenShipment } from '../../../services/expdoc/expDocService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import { SHIPMENT_STATUS, SHIPMENT_STATUS_LABELS } from '../../../utils/expDocConstants';
 import { SHIPMENT_STATUS_CONFIG } from '../../../utils/statusConfig';
 
@@ -22,10 +23,13 @@ const orderText = (o) => [o.orderNo, o.styleNo].filter(Boolean).join(' — ')
  *
  * Opening a record must not drop the user into an edit form — the dialog is the
  * view, and Edit is a deliberate second step from here (while the shipment is OPEN).
+ * A CLOSED one's note offers Reopen to whoever may update shipments (decision 7's
+ * remedy): the dialog then shows it OPEN, and `onReopened` tells the register.
  */
-const ShipmentView = ({ open, shipmentId, onClose, onEdit, canUpdate }) => {
+const ShipmentView = ({ open, shipmentId, onClose, onEdit, onReopened, canUpdate }) => {
   const { message } = App.useApp();
   const [record, setRecord] = useState(null);
+  const [reopening, setReopening] = useState(false);
 
   useEffect(() => {
     if (!open || shipmentId == null) return undefined;
@@ -41,6 +45,20 @@ const ShipmentView = ({ open, shipmentId, onClose, onEdit, canUpdate }) => {
   // one in state until its fetch resolves, so gate every read on the id matching.
   const fresh = record && record.id === Number(shipmentId) ? record : null;
   const isClosed = fresh?.status === SHIPMENT_STATUS.CLOSED;
+
+  const reopen = async () => {
+    setReopening(true);
+    try {
+      const reopened = await reopenShipment(fresh);
+      setRecord(reopened);
+      message.success(`${reopened.shipmentNo} reopened.`);
+      onReopened?.(reopened);
+    } catch (e) {
+      toastUnlessHandled(message, e, 'The shipment could not be reopened');
+    } finally {
+      setReopening(false);
+    }
+  };
 
   return (
     <ViewDialog
@@ -121,7 +139,19 @@ const ShipmentView = ({ open, shipmentId, onClose, onEdit, canUpdate }) => {
           <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 12 }}>
             Shipments group the packing lists, invoice and carton stickers of one consignment.
             Carton numbers are checked for duplicates across every packing list of this shipment.
-            {isClosed ? ' Closed: every document on it is released; cancelling or revising one reopens it.' : ''}
+            {isClosed
+              ? ' Closed: it has its invoice, and every packing list and invoice on it is released. It opens for editing again when one of them is cancelled or revised.'
+              : ''}
+            {isClosed && canUpdate && (
+              <ActionButton
+                action="undo"
+                text="Reopen"
+                size="small"
+                loading={reopening}
+                onClick={reopen}
+                style={{ marginLeft: 8 }}
+              />
+            )}
           </Text>
         </>
       )}

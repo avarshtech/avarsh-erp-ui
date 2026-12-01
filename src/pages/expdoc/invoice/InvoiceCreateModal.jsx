@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Alert, App, Modal, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import { MODAL_WIDTHS } from '../../../utils/uiConstants';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import { listInvoiceablePls, createInvoice } from '../../../services/expdoc/expDocService';
 import { DOC_TYPE } from '../../../utils/expDocConstants';
 import TemplatePickerField from '../shared/TemplatePickerField';
@@ -36,7 +37,7 @@ const InvoiceCreateModal = ({ open, onCancel, onCreated }) => {
     setLoading(true);
     listInvoiceablePls({ size: 200 })
       .then((res) => setRows(res.content || []))
-      .catch((e) => { message.error(e.message || 'Failed to load packing lists'); setRows([]); })
+      .catch((e) => { toastUnlessHandled(message, e, 'Failed to load packing lists'); setRows([]); })
       .finally(() => setLoading(false));
   }, [open, message]);
 
@@ -45,7 +46,7 @@ const InvoiceCreateModal = ({ open, onCancel, onCreated }) => {
   // Surfaced before the click, not after: the service refuses a mixed selection, and
   // being told why in advance is the difference between a rule and an obstacle.
   const mixedShipment = new Set(chosen.map((c) => c.shipmentId)).size > 1;
-  const mixedBuyer = new Set(chosen.map((c) => c.buyerCode)).size > 1;
+  const mixedBuyer = new Set(chosen.map((c) => c.buyerId)).size > 1;
   const blocker = mixedShipment
     ? 'All packing lists on one invoice must belong to the same shipment.'
     : (mixedBuyer ? 'All packing lists on one invoice must belong to the same buyer.' : null);
@@ -62,7 +63,7 @@ const InvoiceCreateModal = ({ open, onCancel, onCreated }) => {
       message.success(`Invoice drafted from ${chosen.map((c) => c.plNo).join(', ')}`);
       onCreated(inv);
     } catch (e) {
-      message.error(e.message || 'Could not create the invoice');
+      toastUnlessHandled(message, e, 'Could not create the invoice');
     } finally {
       setCreating(false);
     }

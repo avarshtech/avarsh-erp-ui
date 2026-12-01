@@ -1,48 +1,49 @@
 /**
  * Export Documentation API surface — the ONLY file screens import.
  *
- * Everything is the API's: shipments (/api/v1/export-docs/shipments) and packing lists
- * (/api/v1/export-docs/packing-lists, rules and all), the buyer templates for packing lists,
- * invoices and carton stickers (/api/v1/export-docs/templates, via expDocTemplateStore), the
- * audit trail (/api/v1/export-docs/audit), and the invoices, sticker runs and masters
- * (/api/v1/export-docs/documents, via expDocStore). The invoices' and sticker runs' rules still
- * run here, in the expDocMock*.js modules, against the documents the store loaded; the section
- * comments record the endpoint each group would map to if those rules move to the server.
+ * Everything is the API's: shipments (/api/v1/export-docs/shipments), packing lists and invoices
+ * (/api/v1/export-docs/packing-lists, /invoices, rules and all), the buyer templates for packing
+ * lists, invoices and carton stickers (/api/v1/export-docs/templates, via expDocTemplateStore),
+ * the audit trail (/api/v1/export-docs/audit), and the sticker runs and masters
+ * (/api/v1/export-docs/documents, via expDocStore). The sticker runs' rules still run here, in
+ * the expDocMock*.js modules, against the documents the store loaded; the section comments
+ * record the endpoint each group would map to if those rules move to the server.
  *
- * - A call that reads documents syncs the store and the packing-list mirror first
+ * - A call that reads documents syncs the store and the packing-list and invoice mirrors first
  *   (withDocuments, fresh within 30 s).
  * - A call that changes them is a document action (docWrite): the packing lists and the
  *   documents reload, the rules run, and every change is saved in one batch, or none is.
- * - The documents read the API's shipments and packing lists from in-memory mirrors
- *   (expDocShipmentMirror, expDocPlMirror), synced before each call that reads them. An invoice
- *   closes or reopens its shipment once its change is saved (thenSyncShipment); a packing list's
- *   action leaves that to the server, and the shipment is read again after it.
+ * - The documents read the API's shipments, packing lists and invoices from in-memory mirrors
+ *   (expDocShipmentMirror, expDocPlMirror, expDocInvoiceMirror), synced before each call that
+ *   reads them. The server closes or reopens a shipment as its packing lists and invoices move;
+ *   their lifecycle actions read the shipment again after it.
  */
 import { USE_MOCK_EXPDOC_DATA } from './expDocEnv';
 import * as mockMasters from './expDocMockMasters';
 import * as mockShipments from './expDocMockShipments';
 import * as shipmentApi from './shipmentApi';
 import * as plApi from './packingListApi';
+import * as invoiceApi from './invoiceApi';
 import { optionOf } from './shipmentAdapter';
 import { syncShipmentMirror, mirrorPut, mirrorRemove } from './expDocShipmentMirror';
 import { syncPlMirror, mirrorPutPl, mirrorRemovePl } from './expDocPlMirror';
-import { syncShipmentStatus, assertShipmentDeletable } from './expDocShipmentBridge';
+import { syncInvoiceMirror, mirrorPutInvoice, mirrorRemoveInvoice } from './expDocInvoiceMirror';
+import { invoiceEdits } from './expDocInvoiceEdits';
 import { syncDocuments, runWrite, countStickerRuns } from './expDocStore';
 import { buyerCodeOf } from './expDocMockData';
 import {
   syncPackingMirror, putPackingEntry, removePackingEntry as forgetPackingEntry, canReadPacking as packingReadable,
 } from './expDocPackingMirror';
 import * as mockStickers from './expDocMockStickers';
-import * as mockInvoices from './expDocMockInvoices';
 import * as mockReports from './expDocMockReports';
 import * as mockNotifications from './expDocMockNotifications';
 import * as mockDashboard from './expDocMockDashboard';
 import * as templateStore from './expDocTemplateStore';
 import {
-  listTemplateCandidates as candidatesFor, loadTemplateSnapshot, findNewerTemplateRevision as newerRevision,
+  listTemplateCandidates as candidatesFor, findNewerTemplateRevision as newerRevision,
 } from './expDocTemplateBridge';
 import { resolveStickerTemplate } from './expDocStickerTemplates';
-import { INCOTERMS, SHIPMENT_STATUS } from '../../utils/expDocConstants';
+import { INCOTERMS, INVOICE_STATUS, SHIPMENT_STATUS } from '../../utils/expDocConstants';
 import { isSystemTemplateId } from '../../utils/expDocSystemTemplates';
 
 const notReady = () => {
@@ -52,15 +53,16 @@ const guard = (impl) => (USE_MOCK_EXPDOC_DATA ? impl : new Proxy({}, { get: () =
 
 const masters = guard(mockMasters);
 const stickers = guard(mockStickers);
-const invoices = guard(mockInvoices);
 const reports = guard(mockReports);
 const notifications = guard(mockNotifications);
 const dashboard = guard(mockDashboard);
 
-/** The documents and the packing lists, fresh within 30 s, or reloaded now (`force`). Never throws. */
-const syncReads = ({ force = false } = {}) => Promise.all([syncDocuments({ force }), syncPlMirror({ force })]);
+/** The documents, the packing lists and the invoices, fresh within 30 s, or reloaded now (`force`). Never throws. */
+const syncReads = ({ force = false } = {}) => Promise.all([
+  syncDocuments({ force }), syncPlMirror({ force }), syncInvoiceMirror({ force }),
+]);
 
-/** A call that reads documents reads the API's: the store and the packing lists are synced first, fresh within 30 s. */
+/** A call that reads documents reads the API's: the store and the mirrors are synced first, fresh within 30 s. */
 const withDocuments = (fn) => async (...a) => {
   await syncReads();
   return fn(...a);
@@ -68,8 +70,7 @@ const withDocuments = (fn) => async (...a) => {
 
 /**
  * A document action: the packing lists and the documents are reloaded (so numbers, statuses and
- * versions are the latest), `fn` runs, and everything it changed is saved as one batch. Outermost
- * but for thenSyncShipment, which must see the change saved.
+ * versions are the latest), `fn` runs, and everything it changed is saved as one batch.
  */
 const docWrite = (fn) => async (...a) => {
   await syncPlMirror({ force: true });
@@ -94,17 +95,6 @@ const withShipments = (fn, idsOf = () => []) => async (...a) => {
 const withPacking = (fn, ordersOf = () => [], options = {}) => async (...a) => {
   await syncPackingMirror(ordersOf(...a), options);
   return fn(...a);
-};
-
-/**
- * A document action that can close or reopen its shipment, which then follows its
- * documents once they are saved. `before` names the shipment when the result cannot (a delete).
- */
-const thenSyncShipment = (fn, before = () => null) => async (...a) => {
-  const shipmentId = before(...a);
-  const result = await fn(...a);
-  await syncShipmentStatus(result?.shipmentId ?? shipmentId);
-  return result;
 };
 
 /** What Carton Packing asks of the packing lists: no toast (its screens degrade on their own), and never a long wait. */
@@ -142,10 +132,11 @@ export const createShipment = async (shipment) =>
   mockShipments.withLocalDocuments(mirrorPut(await shipmentApi.createApiShipment(shipment)));
 export const updateShipment = async (id, shipment) =>
   mockShipments.withLocalDocuments(mirrorPut(await shipmentApi.updateApiShipment(id, shipment)));
-/** Takes the record (id, version, shipmentNo). Refused while documents name it; the API refuses too. */
+/** A closed shipment opened again by hand (decision 7's remedy): the answer lands in the mirror like a save's. */
+export const reopenShipment = async (shipment) =>
+  mockShipments.withLocalDocuments(mirrorPut(await shipmentApi.reopenApiShipment(shipment.id)));
+/** Takes the record (id, version). The API refuses it while packing lists, invoices or sticker runs name it. */
 export const deleteShipment = async (shipment) => {
-  await syncReads({ force: true });
-  assertShipmentDeletable(shipment);
   await shipmentApi.deleteApiShipment(shipment.id, shipment.version);
   mirrorRemove(shipment.id);
 };
@@ -285,40 +276,95 @@ export const generateStickerRun = docWrite(withShipments(async (plId, options) =
 export const searchStickerRuns = withDocuments(withShipments((...a) => stickers.searchStickerRuns(...a)));
 export const cartonPrintHistory = withDocuments(withShipments((...a) => stickers.cartonPrintHistory(...a)));
 
-// ── Export invoices ── /export-docs/invoices
-const invoiceShipment = (id) => mockShipments.shipmentOfDocument('invoices', id);
-/** An invoice action that can close or reopen its shipment: saved as one batch, then the shipment follows. */
-const invoiceWrite = (fn, before) => thenSyncShipment(docWrite(withShipments(fn)), before);
-export const searchInvoices = withDocuments(withShipments((...a) => invoices.searchInvoices(...a)));
-export const getInvoice = withDocuments(withShipments((...a) => invoices.getInvoice(...a)));
-export const listInvoiceablePls = withDocuments(withShipments((...a) => invoices.listInvoiceablePls(...a)));
-/**
- * The shipment's orders' currency, payment terms and style HS codes. Creating an invoice needs
- * them; a rebuild does without (`optional`): its lines keep the HS codes they had.
- */
-const orderTermsOf = (shipmentId, { optional = false } = {}) => {
-  if (shipmentId == null) return Promise.resolve(optional ? null : []);
-  const read = shipmentApi.getApiOrderTerms(shipmentId, { silent: optional });
-  return optional ? read.catch(() => null) : read;
+// ── Export invoices ── REAL API /export-docs/invoices (invoiceApi)
+//    The server holds the invoices and runs their rules: it prices, checks, numbers (EXP/… at
+//    finalise, gapless) and freezes them. Every write takes the invoice and sends its version;
+//    every answer lands in the mirror at once (expDocInvoiceMirror), which the report, dashboard
+//    and shipment rules read. The server closes or reopens the shipment itself; a lifecycle action
+//    reads it again for the shipment mirror.
+
+/** An invoice the API answered with, in the mirror. */
+const adoptInvoice = (inv) => (inv?.id == null ? inv : mirrorPutInvoice(inv));
+
+/** A lifecycle action: its answer lands in the mirror, and its shipment is read again. */
+const invoiceLifecycle = (fn) => async (...a) => {
+  const inv = adoptInvoice(await fn(...a));
+  await refreshShipment(inv?.shipmentId);
+  return inv;
 };
-export const createInvoice = invoiceWrite(async (payload) => invoices.createInvoice({
-  ...payload,
-  templateSnapshot: await loadTemplateSnapshot(payload.templateId),
-  orderTerms: await orderTermsOf(mockShipments.shipmentOfDocument('packingLists', payload.plIds?.[0])),
-}));
-export const changeInvoiceTemplate = docWrite(withShipments(async (id, templateId, reason) =>
-  invoices.changeInvoiceTemplate(id, await loadTemplateSnapshot(templateId), {
-    reason, orderTerms: await orderTermsOf(invoiceShipment(id), { optional: true }),
-  })));
-export const updateInvoice = docWrite(withShipments((...a) => invoices.updateInvoice(...a)));
-export const regenerateInvoiceLines = docWrite(withShipments(async (id, options = {}) =>
-  invoices.regenerateLines(id, { ...options, orderTerms: await orderTermsOf(invoiceShipment(id), { optional: true }) })));
-export const acknowledgeInvoiceWarning = docWrite(withShipments((...a) => invoices.acknowledgeInvoiceWarning(...a)));
-/** Finalising numbers the invoice (EXP/…) on the documents just reloaded, so the series stays gapless. */
-export const changeInvoiceStatus = invoiceWrite((...a) => invoices.changeInvoiceStatus(...a));
-export const reviseInvoice = invoiceWrite((...a) => invoices.reviseInvoice(...a));
-export const markInvoiceExported = invoiceWrite((...a) => invoices.markInvoiceExported(...a));
-export const deleteInvoice = invoiceWrite((...a) => invoices.deleteInvoice(...a), invoiceShipment);
+
+/** The register: the API's page, each invoice with its stored totals. */
+export const searchInvoices = (params = {}) => invoiceApi.searchApiInvoices(params);
+/** One invoice as the form reads it: lines, findings, its packing lists and their staleness. */
+export const getInvoice = async (id) => adoptInvoice(await invoiceApi.getApiInvoice(id));
+/** The final packing lists a new invoice could take, each saying whether it may. */
+export const listInvoiceablePls = (params = {}) => invoiceApi.getApiInvoiceablePls(params);
+/**
+ * `templateId` is the template the user chose (null or a SYSTEM-* id: the standard layout); the
+ * server reads the orders' currency and terms and the customs rate, and builds the lines.
+ */
+export const createInvoice = async (payload) =>
+  adoptInvoice(await invoiceApi.createApiInvoice({ ...payload, templateId: apiTemplateId(payload.templateId) }));
+/** Move a draft to a newer revision of its template, or (with a reason) to another template: the lines are rebuilt. */
+export const changeInvoiceTemplate = async (inv, templateId, reason) =>
+  adoptInvoice(await invoiceApi.changeApiInvoiceTemplate(inv.id, inv.version, apiTemplateId(templateId), reason));
+/**
+ * A draft's edits saved (expDocInvoiceEdits): the header whole, then the changed rates with
+ * `rateReason`, then the changed HS codes, each at the version the step before answered with.
+ * When a later step is refused, what the earlier ones saved stays saved: the error carries the
+ * invoice as it now stands (`e.invoice`), so the form keeps the edits still to send.
+ */
+export const updateInvoice = async (inv, draft = {}, { rateReason } = {}) => {
+  const { header, rates, hsCodes } = invoiceEdits(inv, draft);
+  if (rates.length && !rateReason) throw new Error('Give a reason for the rates you changed.');
+  let current = inv;
+  try {
+    if (header) current = adoptInvoice(await invoiceApi.updateApiInvoiceHeader(inv.id, { ...inv, ...draft, version: inv.version }));
+    if (rates.length) current = adoptInvoice(await invoiceApi.overrideApiRates(inv.id, current.version, rates, rateReason));
+    if (hsCodes.length) current = adoptInvoice(await invoiceApi.setApiHsCodes(inv.id, current.version, hsCodes));
+  } catch (e) {
+    if (current !== inv) e.invoice = current;
+    throw e;
+  }
+  return current;
+};
+/** What a draft's edits change (the header, the rates, the HS codes): the form asks for a reason when rates changed. */
+export { invoiceEdits } from './expDocInvoiceEdits';
+/** The exchange rate set by hand with a reason, or (`fxRate` null) back to the customs rate in force. */
+export const overrideInvoiceFx = async (inv, fxRate, reason) =>
+  adoptInvoice(await invoiceApi.overrideApiFx(inv.id, inv.version, fxRate, reason));
+/** The lines built again from the packing lists; at another grain (`grain`) with a reason. Rate overrides are kept. */
+export const regenerateInvoiceLines = async (inv, { grain, reason } = {}) =>
+  adoptInvoice(await invoiceApi.regenerateApiInvoice(inv.id, inv.version, { grain, reason }));
+/** A warning acknowledged with a reason; `finding` names it ({ code, targetKey }). */
+export const acknowledgeInvoiceWarning = async (inv, finding, reason) =>
+  adoptInvoice(await invoiceApi.acknowledgeApiInvoiceFinding(inv.id, inv.version, finding, reason));
+/** Finalise a draft (numbered and final at once), or cancel a final or released invoice with a reason (it keeps its number). */
+export const changeInvoiceStatus = invoiceLifecycle((inv, next, { reason } = {}) => {
+  if (next === INVOICE_STATUS.FINAL) return invoiceApi.finaliseApiInvoice(inv.id, inv.version);
+  if (next === INVOICE_STATUS.CANCELLED) return invoiceApi.cancelApiInvoice(inv.id, inv.version, reason);
+  throw new Error(`An invoice is not moved to ${next} directly.`);
+});
+/** Release a final invoice with the export documents; `detail` says how. */
+export const markInvoiceExported = invoiceLifecycle((inv, { detail } = {}) =>
+  invoiceApi.releaseApiInvoice(inv.id, inv.version, detail));
+const reviseOnServer = invoiceLifecycle((inv, reason) => invoiceApi.reviseApiInvoice(inv.id, inv.version, reason));
+/** A final or released invoice revised: the answer is the new draft; the invoice it supersedes is read again. */
+export const reviseInvoice = async (inv, reason) => {
+  const draft = await reviseOnServer(inv, reason);
+  await syncInvoiceMirror({ force: true });
+  return draft;
+};
+/**
+ * Takes the record (id, version, revision, shipmentId). A draft revision deleted brings back the
+ * invoice it superseded, and the shipment follows what remains.
+ */
+export const deleteInvoice = async (record) => {
+  await invoiceApi.deleteApiInvoice(record.id, record.version);
+  mirrorRemoveInvoice(record.id);
+  if (record.revision > 0) await syncInvoiceMirror({ force: true });
+  await refreshShipment(record.shipmentId);
+};
 
 // ── Buyer document templates ── REAL API /export-docs/templates (packing list,
 //    invoice and carton sticker). Writes take the template object. A template shows how
@@ -342,7 +388,7 @@ export {
 } from './exportTemplateAiApi';
 
 // ── Reports ── /export-docs/reports; the audit trail is the REAL API's /export-docs/audit,
-//    the server's lines merged with the ones this browser still writes for invoices and stickers
+//    the server's lines merged with the ones this browser still writes for sticker runs
 export const packingStatusReport = withDocuments(withShipments((...a) => reports.packingStatusReport(...a)));
 export const shipmentRegisterReport = withDocuments(withShipments((...a) => reports.shipmentRegisterReport(...a)));
 export const invoiceRegisterReport = withDocuments(withShipments((...a) => reports.invoiceRegisterReport(...a)));

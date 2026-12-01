@@ -11,6 +11,7 @@ import StatCard from '../../../components/StatCard';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import { EXPDOC_MODULE, INVOICE_STATUS, INVOICE_STATUS_LABELS } from '../../../utils/expDocConstants';
 import { searchInvoices, deleteInvoice } from '../../../services/expdoc/expDocService';
 import { buildInvoiceColumns } from './InvoiceListColumns';
@@ -54,7 +55,7 @@ const ExportInvoiceList = () => {
       setRows(res.content || []);
       setPagination((p) => ({ ...p, current: nextPage, pageSize: nextSize, total: res.totalElements || 0 }));
     } catch (e) {
-      message.error(e.message || 'Failed to load invoices');
+      toastUnlessHandled(message, e, 'Failed to load invoices');
       setRows([]);
     } finally {
       setLoading(false);
@@ -65,11 +66,11 @@ const ExportInvoiceList = () => {
 
   const handleDelete = useCallback(async (record) => {
     try {
-      await deleteInvoice(record.id);
+      await deleteInvoice(record);
       message.success(`${record.provisionalNo || record.invoiceNo} deleted`);
       fetchData();
     } catch (e) {
-      message.error(e.message || 'Failed to delete the invoice');
+      toastUnlessHandled(message, e, 'Failed to delete the invoice');
     }
   }, [message, fetchData]);
 

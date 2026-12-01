@@ -145,9 +145,9 @@ export const INVOICE_TRANSITIONS = {
 export const isInvoiceEditable = (status) => status === INVOICE_STATUS.DRAFT;
 
 // ─── Shipment (API /export-docs/shipments) ──────────────────────────────────────
-// OPEN until every live packing list and invoice on it is released, then CLOSED and
-// read-only until one of them is cancelled or revised. Nobody presses Close: the
-// documents decide (services/expdoc/expDocShipmentBridge.js).
+// OPEN until it has a live invoice and every live packing list and invoice on it is
+// released, then CLOSED and read-only until one of them is cancelled or revised. Nobody
+// presses Close: the server moves it as its documents move.
 export const SHIPMENT_STATUS = { OPEN: 'OPEN', CLOSED: 'CLOSED' };
 
 export const SHIPMENT_STATUS_LABELS = { OPEN: 'Open', CLOSED: 'Closed' };
