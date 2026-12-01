@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { App, Button, Card, Col, Row, Table } from 'antd';
-import { FileTextOutlined, SendOutlined, CheckCircleOutlined, WarningOutlined, DollarOutlined } from '@ant-design/icons';
+import { App, Button, Card, Col, Row, Space, Table } from 'antd';
+import {
+  FileTextOutlined, SendOutlined, CheckCircleOutlined, WarningOutlined, DollarOutlined, SettingOutlined,
+} from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../../components/PageHeader';
 import SearchFilterBar from '../../../components/SearchFilterBar';
@@ -14,6 +16,7 @@ import { searchInvoices, deleteInvoice } from '../../../services/expdoc/expDocSe
 import { buildInvoiceColumns } from './InvoiceListColumns';
 import InvoiceCreateModal from './InvoiceCreateModal';
 import CustomsRatesDrawer from './CustomsRatesDrawer';
+import ExportSettingsDrawer from './ExportSettingsDrawer';
 
 const STATUS_OPTIONS = Object.values(INVOICE_STATUS)
   .map((s) => ({ value: s, label: INVOICE_STATUS_LABELS[s] }));
@@ -30,6 +33,7 @@ const ExportInvoiceList = () => {
   const [statusFilter, setStatusFilter] = useState();
   const [createOpen, setCreateOpen] = useState(false);
   const [ratesOpen, setRatesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const canAdd = hasPermission(EXPDOC_MODULE.INVOICE, 'add');
   const canDelete = hasPermission(EXPDOC_MODULE.INVOICE, 'delete');
@@ -104,9 +108,15 @@ const ExportInvoiceList = () => {
         subtitle="Commercial invoices raised from final packing lists — quantities, weights and marks flow across untouched"
         onAdd={canAdd ? () => setCreateOpen(true) : undefined}
         addLabel="New Invoice"
-        extra={<Button icon={<DollarOutlined />} onClick={() => setRatesOpen(true)}>Customs rates</Button>}
+        extra={(
+          <Space>
+            <Button icon={<DollarOutlined />} onClick={() => setRatesOpen(true)}>Customs rates</Button>
+            <Button icon={<SettingOutlined />} onClick={() => setSettingsOpen(true)}>Export settings</Button>
+          </Space>
+        )}
       />
       <CustomsRatesDrawer open={ratesOpen} onClose={() => setRatesOpen(false)} />
+      <ExportSettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       <Row gutter={[16, 16]} align="stretch" style={{ marginBottom: 16 }}>
         <Col xs={12} md={6}><StatCard title="Drafts (this page)" value={kpis.drafts} icon={<FileTextOutlined />} color="var(--info-color)" /></Col>

@@ -393,11 +393,12 @@ export const buildSampleEntries = () => {
 /**
  * The statutory references an exporter prints on a customs invoice. The demo values in
  * SEED_EXPORTER_PROFILE_EXTRA are not this exporter's, so the masters the API keeps start
- * without them: the IEC and SWIFT code then come from the organisation master (Company
- * Profile), and the rest print blank until an editor for them exists.
+ * without them: IEC, SWIFT, PAN and GST state code come from the organisation master (Company
+ * Profile), the rest from the export settings (owner, 2026-12-01).
  */
 const STATUTORY_REFERENCES = new Set([
-  'iecNumber', 'panNumber', 'adCode', 'lutNumber', 'swiftCode', 'aepcRegnNo', 'rexNumber', 'starExportHouse',
+  'iecNumber', 'panNumber', 'gstStateCode', 'adCode', 'lutNumber', 'swiftCode', 'aepcRegnNo', 'rexNumber',
+  'starExportHouse',
 ]);
 
 /**
