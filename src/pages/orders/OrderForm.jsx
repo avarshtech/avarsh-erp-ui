@@ -845,7 +845,7 @@ const createEmptyLine = () => ({
 // ==================== ORDER FORM ====================
 
 const OrderForm = () => {
-  const { message, modal } = App.useApp();
+  const { message, modal, notification } = App.useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
@@ -1623,6 +1623,14 @@ const OrderForm = () => {
 
   // ==================== SAVE / SUBMIT ====================
 
+  // What the server says alongside a save (BOMs to review, EANs an edit dropped): shown, not dropped (owner,
+  // 2026-12-02). A notification outlives the return to the list.
+  const showSaveWarnings = (saved) => {
+    if (saved?.warnings?.length) {
+      notification.warning({ title: 'Order saved: please check', description: saved.warnings.join(' '), duration: 10 });
+    }
+  };
+
   const handleSaveDraft = async () => {
     if (isEdit && !isDirty) {
       message.warning('No changes detected.');
@@ -1644,6 +1652,7 @@ const OrderForm = () => {
         saved = await createOrder(data);
         message.success('Order saved as draft');
       }
+      showSaveWarnings(saved);
       if (saved?.version != null) setEntityVersion(saved.version);
       invalidateCache('sampleOrderNos');
       setIsDirty(false);
@@ -1684,6 +1693,7 @@ const OrderForm = () => {
           } else {
             savedOrder = await createOrder(data);
           }
+          showSaveWarnings(savedOrder);
           if (savedOrder?.version != null) setEntityVersion(savedOrder.version);
           invalidateCache('sampleOrderNos');
           await changeOrderStatus(savedOrder.id, ORDER_STATUS.CONFIRMED, null, savedOrder.version);

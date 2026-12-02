@@ -136,6 +136,13 @@ const OrderList = () => {
     reload();
   };
 
+  // A save from the view (the EANs) answers the order: the open view takes its new version, and the list reloads in
+  // place so Edit from a row never carries the old one
+  const handleOrderChange = useCallback((order) => {
+    setViewingOrder(order);
+    reload();
+  }, [reload]);
+
   const columns = useMemo(() => [
     {
       title: 'Order No',
@@ -380,6 +387,7 @@ const OrderList = () => {
           setPendingAction(null);
         }}
         onStatusChange={handleStatusActionComplete}
+        onOrderChange={handleOrderChange}
       />
     </div>
   );

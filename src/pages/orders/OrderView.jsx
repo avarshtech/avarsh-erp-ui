@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   App,
   Card,
@@ -18,9 +18,12 @@ import {
   CalendarOutlined,
   ShoppingOutlined,
   BankOutlined,
+  BarcodeOutlined,
 } from '@ant-design/icons';
 import { useBranch } from '../../context/BranchContext';
 import OrderBranchAllocation from './OrderBranchAllocation';
+import OrderEanDrawer from './eans/OrderEanDrawer';
+import { eanCount } from './eans/orderEanModel';
 import OrderCancelImpact from './OrderCancelImpact';
 import { generateOrderPdf } from '../../utils/orderPdfGenerator';
 import { useNavigate } from 'react-router-dom';
@@ -71,7 +74,7 @@ const tdStyle = {
   whiteSpace: 'nowrap',
 };
 
-const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) => {
+const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, onOrderChange }) => {
   const { message } = App.useApp();
   const navigate = useNavigate();
 
@@ -101,6 +104,10 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
   const [savedAllocations, setSavedAllocations] = useState(null);
   useEffect(() => { setSavedAllocations(null); }, [orderData?.id]);
 
+  // The buyer's EANs (Phase 3a): a save hands the answered order up, so this view and the list hold its new version
+  const [eanOpen, setEanOpen] = useState(false);
+  const eans = useMemo(() => eanCount(orderData), [orderData]);
+
   useEffect(() => {
     if (showReferBackInput) {
       setTimeout(() => referBackTextareaRef.current?.focus(), 50);
@@ -122,6 +129,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
       setCancelReason('');
       setStyleImageUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return null; });
       setStyleImageLoading(false);
+      setEanOpen(false);
     }
   }, [open]);
 
@@ -359,7 +367,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
               <td style={tdStyle} />
             </tr>
             {colorRows.map((row) => (
-              <tr key={row.key}>
+              <tr key={row.id ?? row.key}>
                 <td style={tdStyle}><Text>{row.colorName || '—'}</Text></td>
                 {sizes.map((s) => (
                   <td key={s} style={{ ...tdStyle, textAlign: 'center' }}>
@@ -424,6 +432,9 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
             Branch Allocation
           </Button>
         )}
+        <Button icon={<BarcodeOutlined />} onClick={() => setEanOpen(true)}>
+          {eans.filled > 0 ? `EANs ${eans.filled}/${eans.needed}` : 'EANs'}
+        </Button>
 
         {/* Request decisions route through the centralized approval engine when a flow
             is configured; legacy Popconfirm buttons are the no-flow fallback. */}
@@ -923,6 +934,12 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
           onSaved={(view) => setSavedAllocations(view?.rows || [])}
         />
       )}
+      <OrderEanDrawer
+        open={eanOpen}
+        orderId={orderData.id}
+        onClose={() => setEanOpen(false)}
+        onSaved={onOrderChange}
+      />
     </ViewDialog>
   );
 };

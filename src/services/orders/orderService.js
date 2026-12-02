@@ -72,6 +72,16 @@ export const updateOrder = async (id, data) => {
 };
 
 /**
+ * The buyer's EANs (Export Docs Phase 3a). PUT /api/v1/orders/{id}/eans with
+ * `{ version, colours: [{ colorRowId, eans: { size: ean } }] }`: each listed colour row's EANs are
+ * replaced whole. Open in every status but Cancelled and Completed; answers the order as GET does.
+ */
+export const updateOrderEans = async (id, body) => {
+  const response = await axiosInstance.put(`${BASE}/${id}/eans`, body);
+  return response.data;
+};
+
+/**
  * Change order status. PUT /api/v1/orders/{id}/status
  * @param {number} id
  * @param {string} status - target status (CONFIRMED, REFERRED_BACK, CANCELLED, IN_PRODUCTION)

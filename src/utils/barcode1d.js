@@ -45,6 +45,19 @@ export const normaliseEan13 = (value) => {
   return null;
 };
 
+/**
+ * A buyer's 12-digit UPC-A (GTIN-12) as the EAN-13 of the same item: a leading 0, the check digit unchanged.
+ * normaliseEan13 reads 12 digits as data and appends a check digit, which is right for a template's sample value
+ * but would print a different code for a UPC-A that carries its own (Export Docs Phase 3a). Anything else, a
+ * 12-digit value whose last digit is not its check digit included, is returned as it is.
+ */
+export const gtin12AsEan13 = (value) => {
+  const text = String(value ?? '');
+  if (!/^\d{12}$/.test(text)) return value;
+  const asEan13 = `0${text}`;
+  return ean13CheckDigit(asEan13.slice(0, 12)) === Number(asEan13[12]) ? asEan13 : value;
+};
+
 /** Module pattern for a full EAN-13: 95 modules including guards. */
 export const ean13Modules = (value) => {
   const code = normaliseEan13(value);
