@@ -2,11 +2,11 @@
  * The API's shipments, mirrored in memory for the export document rules that read them
  * synchronously (expDocStore).
  *
- * Packing lists, invoices, stickers, reports, the dashboard and the notifications are
- * modules that read `db.shipments` synchronously. loadDb() lays this mirror over the
- * documents and saveDb() ignores it (expDocStore), so no shipment is ever
- * kept in the browser: the API holds the only record. The facade syncs the mirror
- * before each mock call that reads shipments.
+ * Packing lists, invoices, stickers, reports and the dashboard are modules that read
+ * `db.shipments` synchronously. loadDb() lays this mirror over the documents and
+ * nothing writes it back (expDocStore), so no shipment is ever kept in the browser:
+ * the API holds the only record. The facade syncs the mirror before each mock call
+ * that reads shipments.
  *
  * - It holds the OPEN shipments of the working branch, plus every shipment a document
  *   loaded names (any status, any of the user's branches).

@@ -5,6 +5,9 @@ import { useNavigate } from 'react-router-dom';
 import useResponsive from '../hooks/useResponsive';
 import SwipeableNotificationItem from './SwipeableNotificationItem';
 import {
+  FILTER, notificationFilters, categoryOf, filterRows,
+} from './notificationFilters';
+import {
   getNotifications,
   getUnreadCount,
   markAsRead,
@@ -14,35 +17,8 @@ import {
   deleteAllRead,
 } from '../services/core/notificationService';
 import { getAccessToken } from '../services/auth/sessionStore';
-import { USE_MOCK_EXPDOC_DATA } from '../services/expdoc/expDocEnv';
-import {
-  listExpDocNotifications,
-  markExpDocNotificationRead,
-  markExpDocNotificationUnread,
-  deleteExpDocNotification,
-  markAllExpDocNotificationsRead,
-  deleteReadExpDocNotifications,
-} from '../services/expdoc/expDocService';
 
 const { Text } = Typography;
-
-/*
- * Export Documentation raises its events into a mock store while its backend is
- * being built (PRD §23). They carry the API's own row shape and an id prefixed
- * `expdoc-`, which is how every handler below knows which service owns a row.
- * When the topics land on the server this whole seam is one flag away from gone.
- */
-const isExpDoc = (row) => String(row?.id ?? '').startsWith('expdoc-');
-
-const loadExpDoc = async () => {
-  if (!USE_MOCK_EXPDOC_DATA) return [];
-  try {
-    const res = await listExpDocNotifications({ size: 50 });
-    return res.content || [];
-  } catch {
-    return [];
-  }
-};
 
 const NotificationCenter = () => {
   const navigate = useNavigate();
@@ -53,41 +29,41 @@ const NotificationCenter = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState('All');
+  const [filter, setFilter] = useState(FILTER.ALL);
+  // Approvals and Export (the Export Docs category) load their category's rows from the server; All and
+  // Unread the newest of all
+  const category = categoryOf(filter);
 
   /*
-   * One fetch, two services.
+   * The 50 newest rows, of a category or of all.
    *
    * Neither of these sets state: they return data, and every setState below happens
    * in a promise callback or a user event. An effect that calls a state-setting
    * function synchronously re-renders before it has anything new to show.
    */
-  const fetchMerged = useCallback(async () => {
-    let api = [];
+  const fetchRows = useCallback(async (which) => {
+    let rows = [];
     try {
-      const data = await getNotifications(0, 50);
-      api = data.content || data || [];
+      const data = await getNotifications(0, 50, which ? { category: which } : {});
+      rows = data.content || data || [];
     } catch {
       // API not ready
     }
-    const mock = await loadExpDoc();
-    // One list, newest first, whichever service produced the row.
-    return [...api, ...mock].sort(
+    // Newest first
+    return [...rows].sort(
       (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
     );
   }, []);
 
   const fetchCount = useCallback(async () => {
     if (!getAccessToken()) return 0; // Skip if logged out
-    let apiCount = 0;
     try {
       const data = await getUnreadCount();
-      apiCount = typeof data === 'number' ? data : data.count || 0;
+      return typeof data === 'number' ? data : data.count || 0;
     } catch {
       // Silently fail — API might not be ready yet
+      return 0;
     }
-    const mock = await loadExpDoc();
-    return apiCount + mock.filter((n) => !n.isRead).length;
   }, []);
 
   useEffect(() => {
@@ -103,23 +79,24 @@ const NotificationCenter = () => {
       if (event.data?.type === 'PUSH_RECEIVED') {
         // Increment count locally — no API call needed since the push IS the new notification
         setUnreadCount((prev) => prev + 1);
-        if (open) fetchMerged().then(setNotifications);
+        if (open) fetchRows(category).then(setNotifications);
       }
     };
     navigator.serviceWorker?.addEventListener('message', handler);
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
-  }, [open, fetchMerged]);
+  }, [open, category, fetchRows]);
 
-  // Fetch notifications when the panel opens. The spinner is raised by the click
-  // that opened it, which is a user event rather than a render.
+  // Fetch notifications when the panel opens, or a filter asks for another category. The
+  // spinner is raised by the click that opened it or picked the filter, a user event rather
+  // than a render.
   useEffect(() => {
     if (!open) return undefined;
     let alive = true;
-    fetchMerged()
+    fetchRows(category)
       .then((rows) => { if (alive) { setNotifications(rows); setLoading(false); } })
       .catch(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [open, fetchMerged]);
+  }, [open, category, fetchRows]);
 
   /** Opening the panel starts a load; closing it does not. */
   const toggleOpen = useCallback((next) => {
@@ -127,15 +104,17 @@ const NotificationCenter = () => {
     setOpen(next);
   }, []);
 
-  const filteredNotifications = useMemo(() => {
-    if (filter === 'Unread') return notifications.filter((n) => !n.isRead);
-    if (filter === 'Approvals') return notifications.filter((n) => n.type?.includes('REQUEST'));
-    return notifications;
-  }, [notifications, filter]);
+  /** A filter of another category starts a load; between All and Unread the rows loaded serve both. */
+  const changeFilter = useCallback((next) => {
+    if (categoryOf(next) !== category) setLoading(true);
+    setFilter(next);
+  }, [category]);
+
+  const filteredNotifications = useMemo(() => filterRows(notifications, filter), [notifications, filter]);
 
   const handleMarkAsRead = useCallback(async (id) => {
     try {
-      await (isExpDoc({ id }) ? markExpDocNotificationRead(id) : markAsRead(id));
+      await markAsRead(id);
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
       setUnreadCount((prev) => Math.max(0, prev - 1));
     } catch {
@@ -145,7 +124,7 @@ const NotificationCenter = () => {
 
   const handleMarkAsUnread = useCallback(async (id) => {
     try {
-      await (isExpDoc({ id }) ? markExpDocNotificationUnread(id) : markAsUnread(id));
+      await markAsUnread(id);
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: false } : n)));
       setUnreadCount((prev) => prev + 1);
     } catch {
@@ -156,7 +135,7 @@ const NotificationCenter = () => {
   const handleDelete = useCallback(async (id) => {
     try {
       const wasUnread = notifications.find((n) => n.id === id && !n.isRead);
-      await (isExpDoc({ id }) ? deleteExpDocNotification(id) : deleteNotification(id));
+      await deleteNotification(id);
       setNotifications((prev) => prev.filter((n) => n.id !== id));
       if (wasUnread) setUnreadCount((prev) => Math.max(0, prev - 1));
     } catch {
@@ -166,7 +145,7 @@ const NotificationCenter = () => {
 
   const handleMarkAllAsRead = useCallback(async () => {
     try {
-      await Promise.all([markAllAsRead(), markAllExpDocNotificationsRead()]);
+      await markAllAsRead();
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
     } catch {
@@ -176,7 +155,7 @@ const NotificationCenter = () => {
 
   const handleClearRead = useCallback(async () => {
     try {
-      await Promise.all([deleteAllRead(), deleteReadExpDocNotifications()]);
+      await deleteAllRead();
       setNotifications((prev) => prev.filter((n) => !n.isRead));
     } catch {
       message.error('Failed to clear notifications');
@@ -223,8 +202,8 @@ const NotificationCenter = () => {
         <Segmented
           className="notification-panel-tabs"
           value={filter}
-          onChange={setFilter}
-          options={['All', 'Unread', 'Approvals']}
+          onChange={changeFilter}
+          options={notificationFilters()}
           block
           size="small"
         />
@@ -239,7 +218,7 @@ const NotificationCenter = () => {
         ) : filteredNotifications.length === 0 ? (
           <div className="notification-panel-empty">
             <BellOutlined />
-            <Text type="secondary">No {filter === 'All' ? '' : filter.toLowerCase()} notifications</Text>
+            <Text type="secondary">No {filter === FILTER.ALL ? '' : filter.toLowerCase()} notifications</Text>
           </div>
         ) : (
           filteredNotifications.map((notification) => (

@@ -34,19 +34,6 @@ export const docNo = (prefix, seq, fy = fiscalYearLabel()) =>
 /** The last number a `%04d` series can express. */
 export const LAST_DOC_NUMBER = 9999;
 
-/** How close to the end of a series counts as "running out" (§15). */
-export const SERIES_WARN_AT = 9900;
-
-/**
- * How much of the current series is left — read by the exhaustion warning (§15)
- * without consuming a number.
- */
-export const seriesHeadroom = (db, prefix) => {
-  const fy = fiscalYearLabel();
-  const used = (db.docSeq || {})[`${prefix}/${fy}`] || FIRST_DOC_NUMBER - 1;
-  return { fy, next: used + 1, remaining: LAST_DOC_NUMBER - used, exhausted: used >= LAST_DOC_NUMBER };
-};
-
 /**
  * Next number for `prefix` in the current FY, incrementing the stored counter.
  *

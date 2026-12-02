@@ -48,7 +48,6 @@ vi.mock('./expDocPackingMirror.js', () => ({
 vi.mock('./expDocMockMasters.js', () => ({}));
 vi.mock('./expDocMockShipments.js', () => ({ documentShipmentIds: () => [], openShipmentOrderIds: () => [] }));
 vi.mock('./expDocMockReports.js', () => ({}));
-vi.mock('./expDocMockNotifications.js', () => ({ EXPDOC_NOTIFICATION: {} }));
 vi.mock('./expDocMockDashboard.js', () => ({}));
 vi.mock('./expDocMockData.js', () => ({ buyerCodeOf: () => null }));
 vi.mock('./expDocTemplateStore.js', () => ({}));

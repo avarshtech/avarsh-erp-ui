@@ -5,9 +5,10 @@
  * carton sticker runs (/api/v1/export-docs/packing-lists, /invoices, /sticker-runs, rules and all),
  * the buyer templates for packing lists, invoices and carton stickers (/api/v1/export-docs/templates,
  * via expDocTemplateStore), the audit trail (/api/v1/export-docs/audit), and the export masters
- * (/api/v1/export-docs/documents, via expDocStore). The reports, the dashboard, the document set and
- * the notifications still run here, in the expDocMock*.js modules, against what the store and the
- * mirrors hold; the section comments record the endpoint each group would map to when they move.
+ * (/api/v1/export-docs/documents, via expDocStore). The reports, the dashboard and the document set
+ * still run here, in the expDocMock*.js modules, against what the store and the mirrors hold; the
+ * section comments record the endpoint each group would map to when they move. The notifications are
+ * the server's (/api/v1/notifications, NotificationCenter) since Export Docs Phase 5.
  *
  * - A call that reads documents syncs the store and the packing-list, invoice and sticker-run
  *   mirrors first (withDocuments, fresh within 30 s).
@@ -35,7 +36,6 @@ import {
   syncPackingMirror, putPackingEntry, removePackingEntry as forgetPackingEntry, canReadPacking as packingReadable,
 } from './expDocPackingMirror';
 import * as mockReports from './expDocMockReports';
-import * as mockNotifications from './expDocMockNotifications';
 import * as mockDashboard from './expDocMockDashboard';
 import * as templateStore from './expDocTemplateStore';
 import {
@@ -52,7 +52,6 @@ const guard = (impl) => (USE_MOCK_EXPDOC_DATA ? impl : new Proxy({}, { get: () =
 
 const masters = guard(mockMasters);
 const reports = guard(mockReports);
-const notifications = guard(mockNotifications);
 const dashboard = guard(mockDashboard);
 
 /** The masters, the packing lists, the invoices and the sticker runs, fresh within 30 s, or reloaded now (`force`). Never throws. */
@@ -505,20 +504,3 @@ export const getExpDocDashboard = withDocuments(withShipments(withPacking(
 export const getShipmentDocumentSet = withDocuments(withShipments(
   (...a) => mockShipments.getShipmentDocumentSet(...a), (shipmentId) => [shipmentId],
 ));
-
-/*
- * Notifications (§23) — GET/PATCH/DELETE /notifications, filtered by module.
- *
- * The ERP already has a real notification API; these exist because it has no
- * Export Documentation topics yet. `NotificationCenter` merges what this returns
- * with the API's rows, so the cutover is deleting this block, not rewriting a screen.
- * Listing them raises the ETD reminders, which read the shipments.
- */
-export const listExpDocNotifications = withDocuments(withShipments((...a) => notifications.listNotifications(...a)));
-export const expDocUnreadCount = withDocuments(withShipments((...a) => notifications.unreadCount(...a)));
-export const markExpDocNotificationRead = (...a) => notifications.markRead(...a);
-export const markExpDocNotificationUnread = (...a) => notifications.markUnread(...a);
-export const markAllExpDocNotificationsRead = (...a) => notifications.markAllRead(...a);
-export const deleteExpDocNotification = (...a) => notifications.removeNotification(...a);
-export const deleteReadExpDocNotifications = (...a) => notifications.removeReadNotifications(...a);
-export { EXPDOC_NOTIFICATION } from './expDocMockNotifications';

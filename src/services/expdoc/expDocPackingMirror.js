@@ -2,7 +2,7 @@
  * The REAL Carton Packing entries (Production, /api/v1/packing/entries), mirrored in
  * memory for the browser rules that read them synchronously — the same arrangement as
  * the shipments (expDocShipmentMirror). loadDb() lays them over `db.packingEntries` and
- * saveDb() ignores them, so no entry is ever kept in the browser. The packing lists read
+ * nothing writes them back, so no entry is ever kept in the browser. The packing lists read
  * their entries on the server; what stays here is the dashboard's "packed" step (the
  * sticker and invoice rules read an entry only when it is here, else what its row copied).
  *

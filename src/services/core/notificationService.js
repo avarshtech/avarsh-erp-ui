@@ -16,8 +16,9 @@ export const unsubscribePush = (endpoint, config = {}) =>
 
 // ─── Notifications ───
 
-export const getNotifications = (page = 0, size = 20) =>
-  axiosInstance.get(BASE, { params: { page, size } }).then((res) => res.data);
+// `filters` narrows the list on the server: { category } (NotificationCategory, e.g. EXPORT_DOCS), { unreadOnly }
+export const getNotifications = (page = 0, size = 20, filters = {}) =>
+  axiosInstance.get(BASE, { params: { page, size, ...filters } }).then((res) => res.data);
 
 export const getUnreadCount = () =>
   axiosInstance.get(`${BASE}/unread-count`).then((res) => res.data);

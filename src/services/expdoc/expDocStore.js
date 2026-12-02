@@ -2,7 +2,7 @@
  * The Export Documentation document store: the export masters (HS codes, buyer commercial profiles,
  * the exporter's extras, tenant config), kept by the API (/export-docs/documents, expDocDocumentApi)
  * as one SETTINGS document and held here in memory for the modules that still run in the browser
- * (expDocMock*.js: the reports, the dashboard, the document set, the notifications).
+ * (expDocMock*.js: the reports, the dashboard, the document set).
  *
  * Those modules read one `db` object synchronously — `loadDb()` — and stay as they were. Everything
  * else in it is the API's own records, held in in-memory mirrors laid over every load and never
@@ -15,8 +15,8 @@
  * - `syncDocuments()` loads the masters, fresh within 30 s; a forced sync always reloads. Never
  *   throws: the modules read the last good copy.
  * - No masters on the API yet: the first user who may write them saves the seed (seedSettings).
- * - `saveDb(db)` keeps only what is this browser's: the notifications, which carry a reader's
- *   read/dismissed state (localStorage). The masters and the mirrors are never written here.
+ * - Nothing is kept in this browser. The notifications it once kept (localStorage) are the server's
+ *   since Export Docs Phase 5; their key is removed when this module loads.
  */
 import { buildSampleEntries, buildSeedMasters } from './expDocMockData';
 import { mirroredShipments } from './expDocShipmentMirror';
@@ -31,7 +31,8 @@ import { hasPermission } from '../../utils/permissions';
 const SETTINGS_KEY = 'settings';
 const TTL_MS = 30 * 1000;
 const RETRY_MS = 5 * 1000;
-const NOTIFICATIONS_KEY = 'avarsh.expdoc.notifications.v1';
+/** Where this browser kept its own Export Docs notifications until the server sent them (Phase 5). */
+const OLD_NOTIFICATIONS_KEY = 'avarsh.expdoc.notifications.v1';
 /** The screens whose users read documents; anyone else never asks. */
 const READ_KEYS = [EXPDOC_MODULE.PACKING_LIST, EXPDOC_MODULE.INVOICE, EXPDOC_MODULE.STICKERS];
 
@@ -45,7 +46,6 @@ let failedAt = 0;
 // Bumped by every clear, so a load that started before a logout cannot put its masters back
 let epoch = 0;
 let queue = Promise.resolve();
-let local = null;
 let sampleEntries = null;
 
 // ── Load ────────────────────────────────────────────────────────────────────
@@ -109,34 +109,11 @@ export const syncDocuments = ({ force = false } = {}) => exclusive(async () => {
 
 // ── The db the modules read ─────────────────────────────────────────────────
 
-const loadLocal = () => {
-  if (local) return local;
-  let stored = null;
-  try {
-    stored = JSON.parse(localStorage.getItem(NOTIFICATIONS_KEY) || 'null');
-  } catch { /* none kept, or storage unavailable */ }
-  local = { notifications: stored?.notifications || [], dismissedNotifications: stored?.dismissedNotifications || {} };
-  return local;
-};
-
-const saveLocal = (db) => {
-  local = {
-    notifications: clone(db.notifications || []),
-    dismissedNotifications: clone(db.dismissedNotifications || {}),
-  };
-  try {
-    localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(local));
-  } catch { /* kept in memory for this session */ }
-};
-
-/** A fresh copy of everything, so a module can change it freely: only its notifications are kept (saveDb). */
+/** A fresh copy of everything, so a module can change it freely: nothing of it is written back. */
 export const loadDb = () => {
-  const { notifications, dismissedNotifications } = loadLocal();
   if (!sampleEntries) sampleEntries = buildSampleEntries();
   return {
     masters: clone(masters),
-    notifications: clone(notifications),
-    dismissedNotifications: clone(dismissedNotifications),
     sampleEntries: clone(sampleEntries),
     shipments: mirroredShipments(),
     packingLists: mirroredPackingLists(),
@@ -144,11 +121,6 @@ export const loadDb = () => {
     stickerRuns: mirroredStickerRuns(),
     packingEntries: mirroredPackingEntries(),
   };
-};
-
-/** Keeps the notifications `db` holds, in this browser; the masters and the mirrors are never written here. */
-export const saveDb = (db) => {
-  saveLocal(db);
 };
 
 /** Forgets the masters: a new session starts from the seed and loads its own. */
@@ -163,3 +135,7 @@ export const clearDocuments = () => {
 if (typeof window !== 'undefined') {
   window.addEventListener('authChange', clearDocuments);
 }
+
+try {
+  globalThis.localStorage?.removeItem(OLD_NOTIFICATIONS_KEY);
+} catch { /* storage unavailable: nothing was kept there either */ }

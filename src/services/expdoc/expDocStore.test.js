@@ -28,8 +28,12 @@ vi.mock('../../utils/permissions.js', () => ({
   hasPermission: (key, op) => perms.granted.has(`${key}:${op}`),
 }));
 
+/** The keys the store removes from the browser's storage as it loads. */
+const removedKeys = [];
+vi.stubGlobal('localStorage', { removeItem: (key) => removedKeys.push(key) });
+
 const {
-  loadDb, saveDb, syncDocuments, clearDocuments,
+  loadDb, syncDocuments, clearDocuments,
 } = await import('./expDocStore.js');
 
 const settings = { key: 'settings', kind: 'SETTINGS', version: 0, body: { hsCodes: [{ code: '6109' }] } };
@@ -140,7 +144,7 @@ describe('the API\'s records', () => {
     expect(db.packingEntries).toEqual(mirrors.entries);
   });
 
-  test('a module that changes them, or the masters, writes nothing: only its notifications are kept', async () => {
+  test('a module that changes them, or the masters, writes nothing: the next load is the API\'s again', async () => {
     mirrors.lists = [{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }];
     mirrors.runs = [{ id: 71, runNo: 'STK/26-27/1001' }];
     api.list.mockResolvedValue([settings]);
@@ -151,14 +155,19 @@ describe('the API\'s records', () => {
     db.packingLists[0].status = 'FINAL';
     db.stickerRuns.push({ id: 72, runNo: 'STK/26-27/1002' });
     db.masters.hsCodes = [];
-    db.notifications = [{ id: 'n1', title: 'ETD in 3 days' }];
-    saveDb(db);
 
     expect(api.save).not.toHaveBeenCalled();
     const after = loadDb();
     expect(after.packingLists).toEqual([{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }]);
     expect(after.stickerRuns).toEqual([{ id: 71, runNo: 'STK/26-27/1001' }]);
     expect(after.masters.hsCodes).toEqual([{ code: '6109' }]);
-    expect(after.notifications).toEqual([{ id: 'n1', title: 'ETD in 3 days' }]);
+  });
+});
+
+describe('the notifications this browser once kept', () => {
+  test('are the server\'s since Export Docs Phase 5: none is loaded, and their key is removed as the store loads', () => {
+    expect(loadDb()).not.toHaveProperty('notifications');
+    expect(loadDb()).not.toHaveProperty('dismissedNotifications');
+    expect(removedKeys).toEqual(['avarsh.expdoc.notifications.v1']);
   });
 });
