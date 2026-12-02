@@ -14,8 +14,8 @@
  *
  * Coverage: V-01…V-13, V-15…V-21 are here. V-14 deliberately is NOT — it asks
  * whether a carton has changed since it was PRINTED, which is a fact about sticker
- * run history rather than about the document, so it is computed in
- * `expDocMockStickers.checkStickerGeneration` from the stored per-carton hashes.
+ * run history rather than about the document, so the server works it out with the sticker
+ * runs (Export Docs Phase 3), from the hashes each run stored of the rows it printed.
  *
  * PL rules read `ctx.pl`; invoice rules read `ctx.invoice` and `ctx.plTotals`,
  * because an invoice may cover several packing lists and its counterpart is the

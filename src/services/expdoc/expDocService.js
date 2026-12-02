@@ -1,22 +1,20 @@
 /**
  * Export Documentation API surface — the ONLY file screens import.
  *
- * Everything is the API's: shipments (/api/v1/export-docs/shipments), packing lists and invoices
- * (/api/v1/export-docs/packing-lists, /invoices, rules and all), the buyer templates for packing
- * lists, invoices and carton stickers (/api/v1/export-docs/templates, via expDocTemplateStore),
- * the audit trail (/api/v1/export-docs/audit), and the sticker runs and masters
- * (/api/v1/export-docs/documents, via expDocStore). The sticker runs' rules still run here, in
- * the expDocMock*.js modules, against the documents the store loaded; the section comments
- * record the endpoint each group would map to if those rules move to the server.
+ * Everything is the API's: shipments (/api/v1/export-docs/shipments), packing lists, invoices and
+ * carton sticker runs (/api/v1/export-docs/packing-lists, /invoices, /sticker-runs, rules and all),
+ * the buyer templates for packing lists, invoices and carton stickers (/api/v1/export-docs/templates,
+ * via expDocTemplateStore), the audit trail (/api/v1/export-docs/audit), and the export masters
+ * (/api/v1/export-docs/documents, via expDocStore). The reports, the dashboard, the document set and
+ * the notifications still run here, in the expDocMock*.js modules, against what the store and the
+ * mirrors hold; the section comments record the endpoint each group would map to when they move.
  *
- * - A call that reads documents syncs the store and the packing-list and invoice mirrors first
- *   (withDocuments, fresh within 30 s).
- * - A call that changes them is a document action (docWrite): the packing lists and the
- *   documents reload, the rules run, and every change is saved in one batch, or none is.
- * - The documents read the API's shipments, packing lists and invoices from in-memory mirrors
- *   (expDocShipmentMirror, expDocPlMirror, expDocInvoiceMirror), synced before each call that
- *   reads them. The server closes or reopens a shipment as its packing lists and invoices move;
- *   their lifecycle actions read the shipment again after it.
+ * - A call that reads documents syncs the store and the packing-list, invoice and sticker-run
+ *   mirrors first (withDocuments, fresh within 30 s).
+ * - The modules read the API's shipments, packing lists, invoices and sticker runs from in-memory
+ *   mirrors (expDocShipmentMirror, expDocPlMirror, expDocInvoiceMirror, expDocStickerRunMirror),
+ *   synced before each call that reads them. The server closes or reopens a shipment as its packing
+ *   lists and invoices move; their lifecycle actions read the shipment again after it.
  */
 import { USE_MOCK_EXPDOC_DATA } from './expDocEnv';
 import * as mockMasters from './expDocMockMasters';
@@ -24,17 +22,18 @@ import * as mockShipments from './expDocMockShipments';
 import * as shipmentApi from './shipmentApi';
 import * as plApi from './packingListApi';
 import * as invoiceApi from './invoiceApi';
+import * as stickerApi from './stickerRunApi';
 import { optionOf } from './shipmentAdapter';
 import { syncShipmentMirror, mirrorPut, mirrorRemove } from './expDocShipmentMirror';
 import { syncPlMirror, mirrorPutPl, mirrorRemovePl } from './expDocPlMirror';
 import { syncInvoiceMirror, mirrorPutInvoice, mirrorRemoveInvoice } from './expDocInvoiceMirror';
+import { syncStickerRunMirror, mirrorPutStickerRun } from './expDocStickerRunMirror';
 import { invoiceEdits } from './expDocInvoiceEdits';
-import { syncDocuments, runWrite, countStickerRuns } from './expDocStore';
+import { syncDocuments } from './expDocStore';
 import { buyerCodeOf } from './expDocMockData';
 import {
   syncPackingMirror, putPackingEntry, removePackingEntry as forgetPackingEntry, canReadPacking as packingReadable,
 } from './expDocPackingMirror';
-import * as mockStickers from './expDocMockStickers';
 import * as mockReports from './expDocMockReports';
 import * as mockNotifications from './expDocMockNotifications';
 import * as mockDashboard from './expDocMockDashboard';
@@ -52,29 +51,19 @@ const notReady = () => {
 const guard = (impl) => (USE_MOCK_EXPDOC_DATA ? impl : new Proxy({}, { get: () => notReady }));
 
 const masters = guard(mockMasters);
-const stickers = guard(mockStickers);
 const reports = guard(mockReports);
 const notifications = guard(mockNotifications);
 const dashboard = guard(mockDashboard);
 
-/** The documents, the packing lists and the invoices, fresh within 30 s, or reloaded now (`force`). Never throws. */
+/** The masters, the packing lists, the invoices and the sticker runs, fresh within 30 s, or reloaded now (`force`). Never throws. */
 const syncReads = ({ force = false } = {}) => Promise.all([
-  syncDocuments({ force }), syncPlMirror({ force }), syncInvoiceMirror({ force }),
+  syncDocuments({ force }), syncPlMirror({ force }), syncInvoiceMirror({ force }), syncStickerRunMirror({ force }),
 ]);
 
 /** A call that reads documents reads the API's: the store and the mirrors are synced first, fresh within 30 s. */
 const withDocuments = (fn) => async (...a) => {
   await syncReads();
   return fn(...a);
-};
-
-/**
- * A document action: the packing lists and the documents are reloaded (so numbers, statuses and
- * versions are the latest), `fn` runs, and everything it changed is saved as one batch.
- */
-const docWrite = (fn) => async (...a) => {
-  await syncPlMirror({ force: true });
-  return runWrite(() => fn(...a));
 };
 
 /**
@@ -173,8 +162,8 @@ export const afterPackingEntryDeleted = (entry) => forgetPackingEntry(entry);
 //    which the invoice, sticker, report and dashboard rules read. The server closes or reopens
 //    the shipment itself; a lifecycle action reads it again for the shipment mirror.
 
-/** A list as the workspace reads it: the API's answer, in the mirror, with the sticker runs the web app keeps for it. */
-const adopt = (pl) => (pl?.id == null ? pl : { ...mirrorPutPl(pl), stickerRunCount: countStickerRuns(pl.id) });
+/** A list as the workspace reads it: the API's answer, in the mirror; its sticker-run count is the server's. */
+const adopt = (pl) => (pl?.id == null ? pl : mirrorPutPl(pl));
 
 /** The shipment read again, as the server may have closed or reopened it. Quiet: the action stands either way. */
 const refreshShipment = async (shipmentId) => {
@@ -198,7 +187,7 @@ const apiTemplateId = (templateId) => (isSystemTemplateId(templateId) ? null : (
 
 /** The register: the API's page, each list with its stored totals and findings. */
 export const searchPackingLists = (params = {}) => plApi.searchApiPackingLists(params);
-/** One list as the workspace reads it; the sticker runs it counts are the documents', loaded alongside. */
+/** One list as the workspace reads it; the masters loaded alongside. */
 export const getPackingList = async (id) => {
   const [pl] = await Promise.all([plApi.getApiPackingList(id), syncDocuments()]);
   return adopt(pl);
@@ -257,24 +246,131 @@ export const deletePackingList = async (record) => {
 /** What a new packing list of a shipment could take, order by order and PO by PO. */
 export const listBindableForShipment = (shipmentId) => plApi.getApiBindable(shipmentId);
 
-// ── Carton stickers ── GET /packing-lists/{id}/stickers/context · /preview ·
-//    /check · POST /sticker-runs · GET /sticker-runs · /cartons/{no}/history
-//    The sticker template is an API template: it is chosen here for the run's
-//    `templateId` and handed to the rules as `layout` with the choices (`layoutOptions`).
-const withStickerTemplate = async (plId, options = {}) => ({
-  ...options,
-  ...(await resolveStickerTemplate(stickers.stickerTemplateRequest(plId), options.templateId)),
-});
-export const getStickerContext = withDocuments(withShipments(async (plId, options) =>
-  stickers.getStickerContext(plId, await withStickerTemplate(plId, options))));
-export const previewCartons = withDocuments(withShipments((...a) => stickers.previewCartons(...a)));
-export const checkStickerGeneration = withDocuments(withShipments(async (plId, options) =>
-  stickers.checkStickerGeneration(plId, await withStickerTemplate(plId, options))));
-/** Numbered here (STK/…), on the documents just reloaded. */
-export const generateStickerRun = docWrite(withShipments(async (plId, options) =>
-  stickers.generateStickerRun(plId, await withStickerTemplate(plId, options))));
-export const searchStickerRuns = withDocuments(withShipments((...a) => stickers.searchStickerRuns(...a)));
-export const cartonPrintHistory = withDocuments(withShipments((...a) => stickers.cartonPrintHistory(...a)));
+// ── Carton stickers ── REAL API /export-docs/sticker-runs (stickerRunApi)
+//    The server checks, numbers (STK/…) and records the runs, and answers with the cartons and the
+//    context they print in. The layout is still chosen here, from the buyer's templates by name
+//    (expDocStickerTemplates): the standard one is the API's null template. A run the server makes
+//    lands in the run mirror at once (expDocStickerRunMirror), which the document set, the reports
+//    and the templates' use read.
+
+/** The standard layout is the API's null template; the pickers name it SYSTEM-STICKER. */
+const stickerTemplateId = (templateId) => (isSystemTemplateId(templateId) ? null : (templateId ?? null));
+
+/** The most runs a list's history reads: the newest, one page of the server's. */
+const HISTORY = 500;
+
+/**
+ * Everything the workspace prints from, for one list, scope and layout choice: the list, the runs
+ * of its number (every revision and group, newest first, at most HISTORY), the layout picked and the
+ * choices, and the server's pre-flight of the layout (the groups, the cartons in scope, N, the EANs,
+ * what is printed: that one counts every run).
+ */
+export const getStickerContext = async (plId, { scope, templateId } = {}) => {
+  const [pl, history] = await Promise.all([
+    plApi.getApiPackingList(plId), stickerApi.searchApiStickerRuns({ plId, size: HISTORY }),
+  ]);
+  const runs = history.content || [];
+  const { layout, layoutOptions } = await resolveStickerTemplate(
+    { buyerName: pl.buyerName, latestTemplateCode: runs[0]?.templateCode ?? null }, templateId,
+  );
+  const check = await stickerApi.getApiStickerPreflight(plId, { scope, templateId: stickerTemplateId(layout?.id) });
+  return {
+    pl: adopt(pl),
+    layout,
+    layoutOptions,
+    runs,
+    printGroups: check.groups || [],
+    printGroup: check.group,
+    totalCartonsInShipment: check.cartonTotal,
+    selectedCount: check.cartonCount,
+    selectedRanges: check.selectedRanges,
+    selectedLabel: check.selectedLabel,
+    eanMissing: check.eanMissing,
+    printedRanges: check.printedRanges,
+    printedLabel: check.printedLabel,
+  };
+};
+
+/**
+ * Whether a run of the layout can print as asked, and what it needs: the server's pre-flight with the
+ * faces and the barcode switch on screen. `reprintNeeded` is the cartons changed since they were
+ * printed (V-14); `blockedReason` the first reason it cannot print. `options.silent` for a screen
+ * that shows a failure itself.
+ */
+export const checkStickerGeneration = async (plId, {
+  scope, templateId, printBarcodes, faceKeys,
+} = {}, options) => {
+  const check = await stickerApi.getApiStickerPreflight(plId, {
+    scope, templateId: stickerTemplateId(templateId), printBarcodes, faceKeys,
+  }, options);
+  return {
+    version: check.version,
+    cartonCount: check.cartonCount,
+    labelCount: check.labelCount,
+    blocked: check.blocked || [],
+    blockedCount: check.blockedCount,
+    reprintNeeded: check.stale || [],
+    isDraft: check.status === 'DRAFT',
+    requiresOverride: (check.needs || []).includes('OVERRIDE'),
+    needs: check.needs || [],
+    canGenerate: check.canPrint,
+    blockedReason: (check.reasons || [])[0] || null,
+  };
+};
+
+/** One page of the scope's cartons, and the context their labels render in. Cost is the page, not the shipment. */
+export const previewCartons = (plId, { scope, page = 0, pageSize = 8 } = {}) =>
+  stickerApi.getApiStickerCartons(plId, { scope, page, size: pageSize });
+
+/**
+ * A run made on the server, at the list's version the screen read (`version`): numbered (STK/…),
+ * checked and recorded. Quiet: the workspace shows a refusal itself. The answer is the run, with the
+ * layout it recorded; it lands in the run mirror.
+ */
+export const generateStickerRun = async (plId, {
+  version, scope, templateId, paper, faceKeys, printBarcodes, askValues, overrideReason, reprintReason,
+} = {}) => mirrorPutStickerRun(await stickerApi.createApiStickerRun({
+  plId,
+  plVersion: version,
+  templateId: stickerTemplateId(templateId),
+  scope,
+  paper,
+  faceKeys,
+  printBarcodes,
+  askValues,
+  overrideReason,
+  reprintReason,
+}, { silent: true }));
+
+/** Every carton a recorded run prints, and the context they render in: what its print window shows. Quiet, as the run. */
+export const stickerRunCartons = (run) =>
+  stickerApi.getAllApiStickerCartons(run.plId, { scope: run.scope }, { silent: true });
+
+/** The runs, newest first: the console's history. */
+export const searchStickerRuns = (params = {}) => stickerApi.searchApiStickerRuns(params);
+
+/**
+ * When one carton was printed, by which runs, oldest first: the runs of the list's number in the
+ * carton's group (under a restart rule a carton number is one group's), the newest HISTORY of them,
+ * read off their ranges.
+ */
+export const cartonPrintHistory = async (plId, cartonNo, group = null) => {
+  const n = Number(cartonNo);
+  const { content } = await stickerApi.searchApiStickerRuns({ plId, group, size: HISTORY });
+  const events = [...(content || [])].reverse().flatMap((run) => run.prints
+    .filter((p) => n >= p.from && n <= p.to)
+    .map((p) => ({
+      runNo: run.runNo,
+      at: p.at,
+      by: p.by,
+      plRevision: run.plRevision,
+      templateVersion: run.templateVersion,
+      paper: run.paper,
+      isReprint: run.isReprint,
+      reason: run.reprintReason || run.overrideReason || null,
+    })));
+  return { cartonNo: n, timesPrinted: events.length, events };
+};
 
 // ── Export invoices ── REAL API /export-docs/invoices (invoiceApi)
 //    The server holds the invoices and runs their rules: it prices, checks, numbers (EXP/… at

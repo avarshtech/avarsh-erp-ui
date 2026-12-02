@@ -76,6 +76,51 @@ export const openPrintWindow = (html, { delayMs = 400 } = {}) => {
   return true;
 };
 
+/** How many times a rewritten window is looked at for completion, `delayMs` apart, before it is left to its load. */
+const PRINT_WAIT_TRIES = 50;
+
+/**
+ * A print window opened before its document exists: a browser lets a click open a window, not the
+ * promise that settles after it, so a document the server must record first opens its window inside
+ * the click. It says `waiting` until `print(html)` writes the document and prints it, or `close()`
+ * closes it (the server refused). Null when the browser blocked it: then nothing should be recorded.
+ *
+ * `print` answers false, and writes nothing, when the user closed the window meanwhile. A rewritten
+ * window prints once it has loaded and the delay has passed, and only once.
+ */
+export const openPendingPrintWindow = ({ waiting = 'Preparing the document…', delayMs = 400 } = {}) => {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) return null;
+  printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(waiting)}</title></head>`
+    + `<body style="font:14px/1.5 sans-serif;margin:24px;color:#555">${esc(waiting)}</body></html>`);
+  printWindow.document.close();
+  return {
+    print: (html) => {
+      if (printWindow.closed) return false;
+      let printed = false;
+      const once = () => {
+        if (printed || printWindow.closed) return;
+        printed = true;
+        printWindow.print();
+      };
+      printWindow.document.open();
+      printWindow.document.write(html);
+      printWindow.document.close();
+      // Set after open(), which erases a window's handlers
+      printWindow.onload = () => setTimeout(once, delayMs);
+      // A rewritten window may fire no second load: it prints once complete anyway, looked at for a while
+      const whenComplete = (tries) => {
+        if (printed || printWindow.closed) return;
+        if (printWindow.document.readyState === 'complete') setTimeout(once, delayMs);
+        else if (tries > 0) setTimeout(() => whenComplete(tries - 1), delayMs);
+      };
+      setTimeout(() => whenComplete(PRINT_WAIT_TRIES), delayMs);
+      return true;
+    },
+    close: () => { if (!printWindow.closed) printWindow.close(); },
+  };
+};
+
 /**
  * `@page` rules plus a label-sheet grid.
  *

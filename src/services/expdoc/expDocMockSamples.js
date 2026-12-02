@@ -4,8 +4,15 @@
 import { loadDb } from './expDocStore';
 import { delay, clone, todayStr } from './expDocMockCommon';
 import { decorate as decorateShipment } from './expDocMockShipments';
-import { entryStyle } from './expDocMockStickers';
 import { DOC_TYPE } from '../../utils/expDocConstants';
+
+/** The style a sticker prints for one packing entry (`style.*`), and its cartons' season. */
+const entryStyle = (entry) => ({
+  styleNo: entry?.styleNo ?? null,
+  garmentName: entry?.garmentName ?? null,
+  compositionText: entry?.compositionText ?? null,
+  season: entry?.season ?? null,
+});
 
 /**
  * A sample document for previewing ANY template — sticker, packing list or invoice,

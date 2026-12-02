@@ -9,10 +9,12 @@ const FINAL_PL_STATUSES = [PL_STATUS.FINAL, PL_STATUS.EXPORTED];
 
 /**
  * The preview: ONE page of cartons at a time behind a pager, so a shipment of any size
- * previews at once — only the visible page's cartons are ever materialised. Also the
- * label counts and the render context the print shares with it.
+ * previews at once — the server expands only the visible page's cartons, and answers them
+ * with the context their labels render in. Also the label counts.
  */
-const useStickerPreview = (plId, { ctx, scope, settings, exporter, ask }) => {
+const useStickerPreview = (plId, {
+  ctx, scope, settings, exporter, ask,
+}) => {
   const { paper, faceKeys, printBarcodes } = settings;
   const layout = ctx?.layout;
   const spec = useMemo(
@@ -29,17 +31,18 @@ const useStickerPreview = (plId, { ctx, scope, settings, exporter, ask }) => {
   const pageIndex = Math.min(at.paged === paged ? at.index : 0, geometry.pageCount - 1);
   const setPage = useCallback((index) => setAt({ paged, index }), [paged]);
 
-  const [cartons, setCartons] = useState([]);
+  const [shown, setShown] = useState({ cartons: [], context: null });
   useEffect(() => {
     if (!layout) return undefined;
     let latest = true;
     previewCartons(plId, { scope, page: pageIndex, pageSize: geometry.cartonsPerPage })
-      .then((r) => { if (latest) setCartons(r.cartons); })
-      .catch(() => { if (latest) setCartons([]); });
+      .then((r) => { if (latest) setShown({ cartons: r.cartons || [], context: r.context }); })
+      .catch(() => { if (latest) setShown({ cartons: [], context: null }); });
     return () => { latest = false; };
   }, [plId, scope, pageIndex, geometry.cartonsPerPage, layout]);
 
-  const renderCtx = useMemo(() => renderContext(ctx, exporter, ask), [ctx, exporter, ask]);
+  const { cartons } = shown;
+  const renderCtx = useMemo(() => renderContext(shown.context, exporter, ask), [shown.context, exporter, ask]);
   // §16: a sticker inherits the packing list's state; anything short of final is watermarked.
   const draft = !FINAL_PL_STATUSES.includes(ctx?.pl?.status);
   const html = useMemo(() => (layout && cartons.length
@@ -49,7 +52,7 @@ const useStickerPreview = (plId, { ctx, scope, settings, exporter, ask }) => {
     : ''), [layout, cartons, paper, faceKeys, printBarcodes, draft, renderCtx]);
 
   return {
-    spec, ...geometry, pageIndex, setPage, cartons, html, renderCtx,
+    spec, ...geometry, pageIndex, setPage, cartons, html,
   };
 };
 

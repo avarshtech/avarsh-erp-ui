@@ -104,16 +104,15 @@ export const pageGeometry = (paper, faces, cartonCount) => {
 };
 
 /**
- * The context a face's bindings resolve against. It must carry every namespace the field
- * catalogue offers — a face binding `buyer.name` (JOMO's 22pt headline) printed an em dash
- * while this held only the exporter and the shipment — and the run's answers (`ask`).
+ * The context a face's bindings resolve against: the one the server answered the cartons with, which
+ * carries every namespace the field catalogue offers (the list, the shipment, `buyer.name`, the
+ * exporter, `styles` by style number), and the run's answers (`ask`). The exporter is the server's,
+ * laid over the one this screen composes, which still supplies what the server's block does not
+ * hold (the signatory, the logo).
  */
-export const renderContext = (ctx, exporter, ask) => ({
-  exporter: exporter || {},
-  shipment: ctx?.shipment || {},
-  buyer: { name: ctx?.pl?.buyerName },
-  pl: ctx?.pl || {},
-  styleByEntry: ctx?.styleByEntry,
+export const renderContext = (context, exporter, ask) => ({
+  ...(context || {}),
+  exporter: { ...(exporter || {}), ...(context?.exporter || {}) },
   ask,
 });
 

@@ -1,7 +1,6 @@
-// Node-only: the export document store against a stubbed API — load, the one-batch save,
-// versions, numbering and the reload on a refusal; and the packing lists and invoices, which are
-// the API's own records now (expDocPlMirror, expDocInvoiceMirror), never loaded or saved as
-// documents.
+// Node-only: the export document store against a stubbed API — the masters loaded and seeded, and
+// everything else the API's own records, laid over every load from the mirrors and never written:
+// shipments, packing lists, invoices, sticker runs and Carton Packing entries.
 //   npx vitest run src/services/expdoc/expDocStore.test.js
 import {
   describe, test, expect, vi, beforeEach,
@@ -9,38 +8,38 @@ import {
 
 const api = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn() }));
 const perms = vi.hoisted(() => ({ granted: new Set() }));
-const plMirror = vi.hoisted(() => ({ lists: [] }));
-const invoiceMirror = vi.hoisted(() => ({ rows: [] }));
+const mirrors = vi.hoisted(() => ({
+  lists: [], invoices: [], runs: [], shipments: [], entries: [],
+}));
 
 vi.mock('./expDocDocumentApi.js', () => ({
   DOCUMENT_KIND: {
-    INVOICE: 'INVOICE', STICKER_RUN: 'STICKER_RUN', AUDIT: 'AUDIT', SETTINGS: 'SETTINGS',
+    PACKING_LIST: 'PACKING_LIST', INVOICE: 'INVOICE', STICKER_RUN: 'STICKER_RUN', AUDIT: 'AUDIT', SETTINGS: 'SETTINGS',
   },
   listDocuments: (...a) => api.list(...a),
   saveDocuments: (...a) => api.save(...a),
 }));
-vi.mock('./expDocShipmentMirror.js', () => ({ mirroredShipments: () => [] }));
-vi.mock('./expDocPackingMirror.js', () => ({ mirroredPackingEntries: () => [] }));
-vi.mock('./expDocPlMirror.js', () => ({ mirroredPackingLists: () => plMirror.lists.map((pl) => ({ ...pl })) }));
-vi.mock('./expDocInvoiceMirror.js', () => ({ mirroredInvoices: () => invoiceMirror.rows.map((inv) => ({ ...inv })) }));
+vi.mock('./expDocShipmentMirror.js', () => ({ mirroredShipments: () => mirrors.shipments.map((s) => ({ ...s })) }));
+vi.mock('./expDocPackingMirror.js', () => ({ mirroredPackingEntries: () => mirrors.entries.map((e) => ({ ...e })) }));
+vi.mock('./expDocPlMirror.js', () => ({ mirroredPackingLists: () => mirrors.lists.map((pl) => ({ ...pl })) }));
+vi.mock('./expDocInvoiceMirror.js', () => ({ mirroredInvoices: () => mirrors.invoices.map((inv) => ({ ...inv })) }));
+vi.mock('./expDocStickerRunMirror.js', () => ({ mirroredStickerRuns: () => mirrors.runs.map((run) => ({ ...run })) }));
 vi.mock('../../utils/permissions.js', () => ({
   hasPermission: (key, op) => perms.granted.has(`${key}:${op}`),
 }));
 
 const {
-  loadDb, saveDb, syncDocuments, runWrite, clearDocuments, newDocId, countStickerRuns,
+  loadDb, saveDb, syncDocuments, clearDocuments,
 } = await import('./expDocStore.js');
 
-const run = (id, runNo, plId, version = 0, extra = {}) => ({
-  key: String(id), kind: 'STICKER_RUN', version, body: { id, runNo, plId, ...extra },
-});
 const settings = { key: 'settings', kind: 'SETTINGS', version: 0, body: { hsCodes: [{ code: '6109' }] } };
-/** A packing list the web app once saved as a document: archived on the server, read-only. */
-const archivedPl = { key: '9', kind: 'PACKING_LIST', version: 2, body: { id: 9, plNo: 'PKL/26-27/1009', status: 'DRAFT' } };
-/** An invoice the web app once saved as a document: archived on the server, read-only. */
-const archivedInvoice = {
-  key: '8', kind: 'INVOICE', version: 3, body: { id: 8, invoiceNo: 'EXP/26-27/1050', status: 'FINAL' },
-};
+/** Documents the web app once saved, archived on the server since their phases, read-only. */
+const archived = [
+  { key: '9', kind: 'PACKING_LIST', version: 2, body: { id: 9, plNo: 'PKL/26-27/1009' } },
+  { key: '8', kind: 'INVOICE', version: 3, body: { id: 8, invoiceNo: 'EXP/26-27/1050' } },
+  { key: '7', kind: 'STICKER_RUN', version: 0, body: { id: 7, runNo: 'STK/26-27/1004' } },
+  { key: '6', kind: 'AUDIT', version: 0, body: { id: 6, entityNo: 'STK/26-27/1004' } },
+];
 
 /** The API echoes what it is sent, a version on. */
 const echo = ({ upserts }) => Promise.resolve(upserts.map((u) => ({
@@ -52,30 +51,31 @@ beforeEach(() => {
   api.list.mockReset();
   api.save.mockReset();
   perms.granted = new Set(['export-packing-list:view', 'export-invoice:view']);
-  plMirror.lists = [];
-  invoiceMirror.rows = [];
+  Object.keys(mirrors).forEach((k) => { mirrors[k] = []; });
 });
 
-describe('loading', () => {
-  test('the series continue from the numbers present', async () => {
-    api.list.mockResolvedValue([
-      run(2, 'STK/26-27/1004', 5),
-      // A number lives on in the audit trail and is not issued again
-      { key: 'a1', kind: 'AUDIT', version: 0, body: { id: 'a1', entityNo: 'STK/26-27/1009' } },
-      settings,
-    ]);
-    await syncDocuments();
-
-    const db = loadDb();
-    expect(db.stickerRuns[0].runNo).toBe('STK/26-27/1004');
-    expect(db.docSeq).toEqual({ 'STK/26-27': 1009 });
-    expect(db.masters.hsCodes).toEqual([{ code: '6109' }]);
-  });
-
-  test('asks only for the kinds it keeps: never the archived packing lists or invoices', async () => {
+describe('the masters', () => {
+  test('are the one kind it asks for: never the archived packing lists, invoices, sticker runs or audit lines', async () => {
     api.list.mockResolvedValue([settings]);
     await syncDocuments();
-    expect(api.list.mock.calls[0][0]).toEqual(['STICKER_RUN', 'AUDIT', 'SETTINGS']);
+    expect(api.list.mock.calls[0][0]).toEqual(['SETTINGS']);
+    expect(loadDb().masters.hsCodes).toEqual([{ code: '6109' }]);
+  });
+
+  test('a key the saved masters lack reads from the seed', async () => {
+    api.list.mockResolvedValue([settings]);
+    await syncDocuments();
+    expect(loadDb().masters.tenantConfig).toBeDefined();
+  });
+
+  test('an archived document the API still returns is not read', async () => {
+    api.list.mockResolvedValue([...archived, settings]);
+    await syncDocuments();
+    const db = loadDb();
+    expect(db.stickerRuns).toEqual([]);
+    expect(db.packingLists).toEqual([]);
+    expect(db).not.toHaveProperty('audit');
+    expect(db).not.toHaveProperty('docSeq');
   });
 
   test('fresh for 30 s; forced, it reloads', async () => {
@@ -87,14 +87,21 @@ describe('loading', () => {
     expect(api.list).toHaveBeenCalledTimes(2);
   });
 
-  test('someone who can read no document never asks', async () => {
+  test('someone who can read no document never asks, and reads the seed', async () => {
     perms.granted = new Set(['export-templates:view']);
     await syncDocuments({ force: true });
     expect(api.list).not.toHaveBeenCalled();
     expect(loadDb().masters.hsCodes.length).toBeGreaterThan(0);
   });
 
-  test('no masters on the API: the first user who may write them saves the seed, without the demo statutory references', async () => {
+  test('an API that cannot be reached leaves the last good copy, and the read does not throw', async () => {
+    api.list.mockResolvedValueOnce([settings]).mockRejectedValueOnce(new Error('Network Error'));
+    await syncDocuments();
+    await expect(syncDocuments({ force: true })).resolves.toBeUndefined();
+    expect(loadDb().masters.hsCodes).toEqual([{ code: '6109' }]);
+  });
+
+  test('none on the API: the first user who may write them saves the seed once, without the demo statutory references', async () => {
     api.list.mockResolvedValue([]);
     api.save.mockImplementation(echo);
     perms.granted.add('export-invoice:update');
@@ -113,131 +120,45 @@ describe('loading', () => {
     expect(api.save).not.toHaveBeenCalled();
     expect(loadDb().masters.hsCodes.length).toBeGreaterThan(0);
   });
-
-  test('counts the sticker runs printed from a packing list', async () => {
-    api.list.mockResolvedValue([run(2, 'STK/26-27/1004', 5), run(3, 'STK/26-27/1005', 5), run(4, 'STK/26-27/1006', 6), settings]);
-    await syncDocuments();
-    expect(countStickerRuns(5)).toBe(2);
-    expect(countStickerRuns('6')).toBe(1);
-    expect(countStickerRuns(7)).toBe(0);
-  });
 });
 
-describe('the packing lists and invoices', () => {
-  test('are the mirrors of the API\'s, laid over every load', async () => {
-    plMirror.lists = [{ id: 41, plNo: 'PKL/26-27/1041', status: 'FINAL', version: 3 }];
-    invoiceMirror.rows = [{ id: 77, invoiceNo: 'EXP/26-27/1061', status: 'FINAL', version: 4 }];
+describe('the API\'s records', () => {
+  test('are the mirrors, laid over every load: shipments, packing lists, invoices, sticker runs and entries', async () => {
+    mirrors.shipments = [{ id: 4, shipmentNo: 'SHP/26-27/1004' }];
+    mirrors.lists = [{ id: 41, plNo: 'PKL/26-27/1041', status: 'FINAL', version: 3 }];
+    mirrors.invoices = [{ id: 77, invoiceNo: 'EXP/26-27/1061', status: 'FINAL', version: 4 }];
+    mirrors.runs = [{ id: 71, runNo: 'STK/26-27/1001', plNo: 'PKL/26-27/1041', shipmentId: 4 }];
+    mirrors.entries = [{ id: 5, packingNo: 'CPK/26-27/1005' }];
     api.list.mockResolvedValue([settings]);
     await syncDocuments();
-    expect(loadDb().packingLists).toEqual([{ id: 41, plNo: 'PKL/26-27/1041', status: 'FINAL', version: 3 }]);
-    expect(loadDb().invoices).toEqual([{ id: 77, invoiceNo: 'EXP/26-27/1061', status: 'FINAL', version: 4 }]);
+
+    const db = loadDb();
+    expect(db.shipments).toEqual(mirrors.shipments);
+    expect(db.packingLists).toEqual(mirrors.lists);
+    expect(db.invoices).toEqual(mirrors.invoices);
+    expect(db.stickerRuns).toEqual(mirrors.runs);
+    expect(db.packingEntries).toEqual(mirrors.entries);
   });
 
-  test('an archived packing list or invoice the API still returns is never tracked, so never deleted', async () => {
-    api.list.mockResolvedValue([archivedPl, archivedInvoice, run(1, 'STK/26-27/1001', 5, 4), settings]);
+  test('a module that changes them, or the masters, writes nothing: only its notifications are kept', async () => {
+    mirrors.lists = [{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }];
+    mirrors.runs = [{ id: 71, runNo: 'STK/26-27/1001' }];
+    api.list.mockResolvedValue([settings]);
     api.save.mockImplementation(echo);
-    await runWrite(async () => {
-      const db = loadDb();
-      db.stickerRuns[0].labelCount = 12;
-      saveDb(db);
-    });
-    const [{ upserts, deletes }] = api.save.mock.calls[0];
-    expect(upserts.map((u) => u.key)).toEqual(['1']);
-    expect(deletes).toEqual([]);
-    // Nor do their numbers count towards a series the browser still numbers
-    expect(loadDb().docSeq).toEqual({ 'STK/26-27': 1001 });
-  });
+    await syncDocuments();
 
-  test('a module that changes them saves nothing of them: the mirrors are the API\'s, never written here', async () => {
-    plMirror.lists = [{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }];
-    invoiceMirror.rows = [{ id: 77, invoiceNo: null, status: 'DRAFT', version: 4 }];
-    api.list.mockResolvedValue([run(1, 'STK/26-27/1001', 5, 4), settings]);
-    api.save.mockImplementation(echo);
-    await runWrite(async () => {
-      const db = loadDb();
-      db.packingLists[0].status = 'FINAL';
-      db.packingLists.push({ id: 42, plNo: 'PKL/26-27/1042' });
-      db.invoices[0].status = 'FINAL';
-      db.invoices.push({ id: 78, invoiceNo: 'EXP/26-27/1062' });
-      saveDb(db);
-    });
+    const db = loadDb();
+    db.packingLists[0].status = 'FINAL';
+    db.stickerRuns.push({ id: 72, runNo: 'STK/26-27/1002' });
+    db.masters.hsCodes = [];
+    db.notifications = [{ id: 'n1', title: 'ETD in 3 days' }];
+    saveDb(db);
+
     expect(api.save).not.toHaveBeenCalled();
-    expect(loadDb().packingLists).toEqual([{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }]);
-    expect(loadDb().invoices).toEqual([{ id: 77, invoiceNo: null, status: 'DRAFT', version: 4 }]);
-  });
-});
-
-describe('a document action', () => {
-  beforeEach(() => {
-    api.list.mockResolvedValue([run(1, 'STK/26-27/1001', 5, 4), run(2, 'STK/26-27/1002', 6, 0), settings]);
-    api.save.mockImplementation(echo);
-  });
-
-  test('reloads first, then saves what changed as one batch with the versions it loaded', async () => {
-    const result = await runWrite(async () => {
-      const db = loadDb();
-      const changed = db.stickerRuns.find((r) => r.id === 1);
-      changed.labelCount = 12;
-      db.stickerRuns = db.stickerRuns.filter((r) => r.id !== 2);
-      const id = newDocId();
-      db.stickerRuns.push({ id, runNo: 'STK/26-27/1003', plId: 5 });
-      saveDb(db);
-      return { id: 1, version: 4 };
-    });
-
-    expect(api.list).toHaveBeenCalledTimes(1);
-    expect(api.save).toHaveBeenCalledTimes(1);
-    const [{ upserts, deletes }] = api.save.mock.calls[0];
-    expect(upserts.map((u) => [u.key, u.version])).toEqual([['1', 4], [expect.any(String), null]]);
-    expect(deletes).toEqual([{ key: '2', version: 0 }]);
-    // The screen's copy carries the saved version for its next save
-    expect(result.version).toBe(5);
-  });
-
-  test('a document whose body lacks its own key is left alone, never deleted', async () => {
-    api.list.mockResolvedValue([run(1, 'STK/26-27/1001', 5, 4), { key: 'stray', kind: 'AUDIT', version: 0, body: { x: 1 } }, settings]);
-    await runWrite(async () => {
-      const db = loadDb();
-      db.stickerRuns[0].labelCount = 12;
-      saveDb(db);
-    });
-    const [{ upserts, deletes }] = api.save.mock.calls[0];
-    expect(upserts.map((u) => u.key)).toEqual(['1']);
-    expect(deletes).toEqual([]);
-  });
-
-  test('nothing changed: nothing is sent', async () => {
-    await runWrite(async () => loadDb().stickerRuns[0]);
-    expect(api.save).not.toHaveBeenCalled();
-  });
-
-  test('a refusal reloads before the error reaches the screen, so nothing half-done stays', async () => {
-    const conflict = Object.assign(new Error('STK/26-27/1001 was just taken'), { code: 'CONFLICT' });
-    api.save.mockRejectedValueOnce(conflict);
-    await expect(runWrite(async () => {
-      const db = loadDb();
-      db.stickerRuns[0].remarks = 'mine';
-      saveDb(db);
-    })).rejects.toBe(conflict);
-
-    expect(api.list).toHaveBeenCalledTimes(2);
-    expect(loadDb().stickerRuns[0].remarks).toBeUndefined();
-  });
-
-  test('two actions at once run one after the other', async () => {
-    const order = [];
-    const slow = runWrite(async () => { order.push('a-start'); await new Promise((r) => { setTimeout(r, 20); }); order.push('a-end'); });
-    const fast = runWrite(async () => { order.push('b'); });
-    await Promise.all([slow, fast]);
-    expect(order).toEqual(['a-start', 'a-end', 'b']);
-  });
-});
-
-describe('ids', () => {
-  test('are numbers, unique and time-ordered', () => {
-    const ids = Array.from({ length: 50 }, () => newDocId());
-    expect(new Set(ids).size).toBe(50);
-    expect([...ids].sort((a, b) => a - b)).toEqual(ids);
-    expect(ids.every(Number.isSafeInteger)).toBe(true);
+    const after = loadDb();
+    expect(after.packingLists).toEqual([{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }]);
+    expect(after.stickerRuns).toEqual([{ id: 71, runNo: 'STK/26-27/1001' }]);
+    expect(after.masters.hsCodes).toEqual([{ code: '6109' }]);
+    expect(after.notifications).toEqual([{ id: 'n1', title: 'ETD in 3 days' }]);
   });
 });

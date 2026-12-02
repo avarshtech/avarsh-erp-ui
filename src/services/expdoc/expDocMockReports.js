@@ -150,12 +150,15 @@ export const shipmentRegisterReport = async (params = {}) => {
   }));
 
   const plById = new Map((db.packingLists || []).map((p) => [p.id, p]));
+  const shipmentNoById = new Map((db.shipments || []).map((s) => [s.id, s.shipmentNo]));
   (db.stickerRuns || []).forEach((run) => {
     const pl = plById.get(run.plId);
     out.push({
       id: `STK-${run.id}`,
-      shipmentNo: pl?.shipmentNo ?? null,
-      shipmentId: pl?.shipmentId ?? null,
+      // A deleted draft's run has no list: its shipment is its own
+      shipmentNo: pl?.shipmentNo ?? shipmentNoById.get(run.shipmentId) ?? null,
+      // A run carries its shipment: a deleted draft's run still names it
+      shipmentId: pl?.shipmentId ?? run.shipmentId ?? null,
       buyerName: pl?.buyerName ?? null,
       docType: DOC_TYPE.STICKER,
       docNo: run.runNo,
@@ -351,10 +354,11 @@ export const cartonMasterReport = async (params = {}) => {
 
   // Print counts come from the stored ranges, intersected — never a per-carton map — and
   // only from runs of the carton's own group, where numbers restart.
-  const runs = (db.stickerRuns || []).filter((run) => pls.some((pl) => pl.id === run.plId));
+  // A carton's print history is its list NUMBER's, whichever revision printed it
+  const runs = (db.stickerRuns || []).filter((run) => pls.some((pl) => pl.plNo === run.plNo));
   const content = cartons.map((c) => {
     const row = byId.get(c.sourceRowId);
-    const printed = runs.filter((run) => run.plId === row?.__plId
+    const printed = runs.filter((run) => run.plNo === row?.__plNo
       && (run.scope?.group == null || run.scope.group === row?.numberGroup))
       .reduce((n, run) => n + (intersectRanges(run.prints || [], [{ from: c.cartonNo, to: c.cartonNo }]).length ? 1 : 0), 0);
     return {

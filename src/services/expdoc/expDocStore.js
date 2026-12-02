@@ -1,182 +1,75 @@
 /**
- * The Export Documentation document store: sticker runs, the audit trail and the masters, kept by
- * the API (/export-docs/documents, expDocDocumentApi) and held here in memory for the modules that
- * hold the documents' rules (expDocMock*.js). Packing lists (since Export Docs Phase 1) and
- * invoices (since Phase 2) are the API's own records (/export-docs/packing-lists, /invoices): the
- * copies this store once saved as documents are archived on the server, and are neither read nor
- * written here.
+ * The Export Documentation document store: the export masters (HS codes, buyer commercial profiles,
+ * the exporter's extras, tenant config), kept by the API (/export-docs/documents, expDocDocumentApi)
+ * as one SETTINGS document and held here in memory for the modules that still run in the browser
+ * (expDocMock*.js: the reports, the dashboard, the document set, the notifications).
  *
- * Those modules read and write one `db` object synchronously — `loadDb()`, change it,
- * `saveDb(db)` — and stay as they were. What changed is where `db` lives:
+ * Those modules read one `db` object synchronously — `loadDb()` — and stay as they were. Everything
+ * else in it is the API's own records, held in in-memory mirrors laid over every load and never
+ * saved: shipments, packing lists (since Export Docs Phase 1), invoices (Phase 2), carton sticker runs
+ * (Phase 3) and Carton Packing entries (expDocShipmentMirror, expDocPlMirror, expDocInvoiceMirror,
+ * expDocStickerRunMirror, expDocPackingMirror). The copies the web app once saved as documents —
+ * packing lists, invoices, sticker runs and its audit lines — are archived on the server, and are
+ * neither read nor written here.
  *
- * - `syncDocuments()` loads every document the user may read, fresh within 30 s; a forced
- *   sync always reloads. Each record keeps a snapshot of its body and server version.
- * - `saveDb(db)` keeps the new state in memory. `flushDocuments()` diffs every record
- *   against its snapshot (new, changed, gone) and sends the changes as ONE batch, which the
- *   API saves whole or not at all; the saved bodies and versions are adopted. On any refusal
- *   the store reloads, so nothing half-done stays on screen, and the error is rethrown
- *   (a stale version opens the global ConflictDialog through axiosInstance).
- * - Writes go through `runWrite` (expDocService): one at a time, a forced sync first, the flush
- *   after.
- * - Numbers (`docSeq`) are worked out from the numbers of the documents loaded, so the next
- *   number follows the last one anybody issued; two users racing for it collide on the API's
- *   unique number and the loser reloads.
- * - New records take a time-ordered random id (`newDocId`), unique across users; it is the
- *   document's key on the API.
- *
- * Shipments, packing lists, invoices and Carton Packing entries are the API's own records:
- * `db.shipments`, `db.packingLists`, `db.invoices` and `db.packingEntries` are the in-memory
- * mirrors (expDocShipmentMirror, expDocPlMirror, expDocInvoiceMirror, expDocPackingMirror), laid
- * over every load and never saved. The template preview's sample cartons are a local constant. The notifications stay in
- * this browser (they carry a reader's read/dismissed state); nothing else is kept in localStorage.
+ * - `syncDocuments()` loads the masters, fresh within 30 s; a forced sync always reloads. Never
+ *   throws: the modules read the last good copy.
+ * - No masters on the API yet: the first user who may write them saves the seed (seedSettings).
+ * - `saveDb(db)` keeps only what is this browser's: the notifications, which carry a reader's
+ *   read/dismissed state (localStorage). The masters and the mirrors are never written here.
  */
 import { buildSampleEntries, buildSeedMasters } from './expDocMockData';
-import { nextDocNo, EXPDOC_PREFIX } from './expDocDocNumbers';
 import { mirroredShipments } from './expDocShipmentMirror';
 import { mirroredPackingEntries } from './expDocPackingMirror';
 import { mirroredPackingLists } from './expDocPlMirror';
 import { mirroredInvoices } from './expDocInvoiceMirror';
+import { mirroredStickerRuns } from './expDocStickerRunMirror';
 import { listDocuments, saveDocuments, DOCUMENT_KIND } from './expDocDocumentApi';
 import { EXPDOC_MODULE } from '../../utils/expDocConstants';
 import { hasPermission } from '../../utils/permissions';
 
-/** db table -> document kind. */
-const TABLES = {
-  stickerRuns: DOCUMENT_KIND.STICKER_RUN,
-  audit: DOCUMENT_KIND.AUDIT,
-};
-/** The kinds this store loads and saves: its tables and the masters. */
-const KINDS = [...Object.values(TABLES), DOCUMENT_KIND.SETTINGS];
 const SETTINGS_KEY = 'settings';
 const TTL_MS = 30 * 1000;
+const RETRY_MS = 5 * 1000;
 const NOTIFICATIONS_KEY = 'avarsh.expdoc.notifications.v1';
 /** The screens whose users read documents; anyone else never asks. */
 const READ_KEYS = [EXPDOC_MODULE.PACKING_LIST, EXPDOC_MODULE.INVOICE, EXPDOC_MODULE.STICKERS];
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-const emptyDocs = () => ({ stickerRuns: [], audit: [], masters: buildSeedMasters() });
-
-let docs = emptyDocs();
-let docSeq = {};
-/** key -> { kind, json, version }: each record as the API last returned it. */
-let snapshots = new Map();
+let masters = buildSeedMasters();
+/** Whether the API holds the masters: they were loaded, or this user seeded them. */
+let mastersSaved = false;
 let syncedAt = 0;
-// Bumped by every clear, so a load that started before a logout cannot put its rows back
+let failedAt = 0;
+// Bumped by every clear, so a load that started before a logout cannot put its masters back
 let epoch = 0;
 let queue = Promise.resolve();
 let local = null;
 let sampleEntries = null;
 
-// ── Ids and numbers ─────────────────────────────────────────────────────────
-
-let lastId = 0;
-
-/**
- * A new record's id: time-ordered (lists sort newest first by id, as before) and random in
- * its last three digits, so two users creating at the same millisecond still differ. Stays
- * a number below 2^53, which every `Number(id)` comparison in the modules relies on.
- */
-export const newDocId = () => {
-  const id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
-  lastId = Math.max(id, lastId + 1);
-  return lastId;
-};
-
-/** "STK/26-27/1004" and "EXP/26-27/1002-R1" -> ["STK/26-27", 1004]. */
-const seriesOf = (no) => {
-  const m = /^(.+\/\d{2}-\d{2})\/(\d+)(?:-R\d+)?$/.exec(String(no ?? '').trim());
-  return m ? [m[1], Number(m[2])] : null;
-};
-
-/**
- * The last number used per (prefix, FY), from every number the documents carry — the audit
- * trail too, so a deleted draft's number is not issued again.
- */
-const deriveDocSeq = () => {
-  const seq = {};
-  const note = (no) => {
-    const s = seriesOf(no);
-    if (s && s[1] > (seq[s[0]] || 0)) seq[s[0]] = s[1];
-  };
-  docs.stickerRuns.forEach((r) => note(r.runNo));
-  docs.audit.forEach((a) => note(a.entityNo));
-  return seq;
-};
-
-// ── Snapshots ───────────────────────────────────────────────────────────────
-
-const remember = (doc, body) => {
-  snapshots.set(doc.key, { kind: doc.kind, json: JSON.stringify(body), version: doc.version });
-};
-
-const adopt = (list) => {
-  const next = emptyDocs();
-  const byKind = Object.fromEntries(Object.entries(TABLES).map(([table, kind]) => [kind, table]));
-  snapshots = new Map();
-  list.forEach((doc) => {
-    if (doc.kind === DOCUMENT_KIND.SETTINGS) {
-      // A key the saved masters lack (added since they were seeded) reads from the seed
-      next.masters = { ...next.masters, ...clone(doc.body) };
-      remember(doc, next.masters);
-      return;
-    }
-    // A kind this store does not hold (the archived packing lists and invoices) is never tracked, or
-    // every save would try to delete it
-    if (!byKind[doc.kind]) return;
-    const { body } = doc;
-    // A record is tracked by its id; one whose body does not carry its own key was not written by
-    // these screens and is left alone, for the same reason
-    if (String(body?.id) !== doc.key) return;
-    remember(doc, body);
-    next[byKind[doc.kind]].push(clone(body));
-  });
-  docs = next;
-  docSeq = deriveDocSeq();
-};
-
-/** Every change since the last load: new and changed records, and the ones gone. */
-const pendingChanges = () => {
-  const upserts = [];
-  const present = new Set();
-  Object.entries(TABLES).forEach(([table, kind]) => {
-    docs[table].forEach((record) => {
-      const key = String(record.id);
-      present.add(key);
-      const snap = snapshots.get(key);
-      if (snap?.json === JSON.stringify(record)) return;
-      upserts.push({ key, kind, version: snap ? snap.version : null, body: record });
-    });
-  });
-  // The masters are saved once, when seeded (seedSettings); a change after that goes out like any other
-  const settings = snapshots.get(SETTINGS_KEY);
-  if (settings) {
-    present.add(SETTINGS_KEY);
-    if (settings.json !== JSON.stringify(docs.masters)) {
-      upserts.push({ key: SETTINGS_KEY, kind: DOCUMENT_KIND.SETTINGS, version: settings.version, body: docs.masters });
-    }
-  }
-  const deletes = [...snapshots.entries()]
-    .filter(([key]) => !present.has(key))
-    .map(([key, s]) => ({ key, version: s.version }));
-  return { upserts, deletes };
-};
-
 // ── Load ────────────────────────────────────────────────────────────────────
 
 const canRead = () => READ_KEYS.some((key) => hasPermission(key, 'view'));
+
+/** The masters the API returned, a key they lack (added since they were seeded) read from the seed. */
+const adopt = (list) => {
+  const saved = (list || []).find((doc) => doc.kind === DOCUMENT_KIND.SETTINGS);
+  masters = saved ? { ...buildSeedMasters(), ...clone(saved.body) } : buildSeedMasters();
+  mastersSaved = Boolean(saved);
+};
 
 /**
  * No masters on the API yet: the first user who may write them saves the seed, so every
  * user prints the same HS codes and buyer terms. Anyone else reads the seed from memory.
  */
 const seedSettings = async () => {
-  if (snapshots.has(SETTINGS_KEY) || !hasPermission(EXPDOC_MODULE.INVOICE, 'update')) return;
+  if (mastersSaved || !hasPermission(EXPDOC_MODULE.INVOICE, 'update')) return;
   try {
     const [saved] = await saveDocuments({
-      upserts: [{ key: SETTINGS_KEY, kind: DOCUMENT_KIND.SETTINGS, version: null, body: docs.masters }],
+      upserts: [{ key: SETTINGS_KEY, kind: DOCUMENT_KIND.SETTINGS, version: null, body: masters }],
     }, { silent: true });
-    if (saved) remember(saved, docs.masters);
+    if (saved) mastersSaved = true;
   } catch {
     // Someone else seeded them first, or the API refused: the next load reads theirs
   }
@@ -184,30 +77,14 @@ const seedSettings = async () => {
 
 const load = async ({ silent }) => {
   const started = epoch;
-  const list = await listDocuments(KINDS, { silent });
+  const list = await listDocuments([DOCUMENT_KIND.SETTINGS], { silent });
   if (started !== epoch) return;
   adopt(list || []);
   syncedAt = Date.now();
   await seedSettings();
 };
 
-const RETRY_MS = 5 * 1000;
-let failedAt = 0;
-
-/** The load itself, unqueued: `runWrite` calls it while it holds the queue. */
-const syncNow = async ({ force = false, silent = true } = {}) => {
-  if (!canRead()) return;
-  if (!force && (Date.now() - syncedAt < TTL_MS || Date.now() - failedAt < RETRY_MS)) return;
-  try {
-    await load({ silent });
-    failedAt = 0;
-  } catch (e) {
-    failedAt = Date.now();
-    throw e;
-  }
-};
-
-/** One write at a time, and no load in the middle of one. */
+/** One load at a time. */
 const exclusive = (fn) => {
   const run = queue.then(fn, fn);
   queue = run.catch(() => {});
@@ -215,79 +92,20 @@ const exclusive = (fn) => {
 };
 
 /**
- * Makes the documents fresh (30 s) for a read. Never throws: when the API cannot be
- * reached the modules read the last good copy. Waits for a write in progress.
+ * Makes the masters fresh (30 s) for a read, or reloads them now (`force`). Never throws: when the
+ * API cannot be reached the modules read the last good copy.
  */
-export const syncDocuments = ({ force = false } = {}) =>
-  exclusive(() => syncNow({ force, silent: true })).catch(() => {});
-
-// ── Save ────────────────────────────────────────────────────────────────────
-
-/** Puts the saved versions on whatever the call returned, so the screen's next save sends them. */
-const stampVersions = (result, versions) => {
-  const stamp = (o) => {
-    if (o && typeof o === 'object' && o.id != null && 'version' in o && versions.has(String(o.id))) {
-      o.version = versions.get(String(o.id));
-    }
-  };
-  stamp(result);
-  if (result && typeof result === 'object') Object.values(result).forEach(stamp);
-  return result;
-};
-
-/** Sends every pending change as one batch; returns key -> saved version. */
-const flushNow = async () => {
-  const { upserts, deletes } = pendingChanges();
-  const versions = new Map();
-  if (!upserts.length && !deletes.length) return versions;
-  const saved = await saveDocuments({ upserts, deletes });
-  deletes.forEach(({ key }) => snapshots.delete(key));
-  (saved || []).forEach((doc) => {
-    versions.set(doc.key, doc.version);
-    if (doc.kind === DOCUMENT_KIND.SETTINGS) {
-      docs.masters = { ...docs.masters, ...clone(doc.body) };
-      remember(doc, docs.masters);
-      return;
-    }
-    const { body } = doc;
-    remember(doc, body);
-    const table = Object.keys(TABLES).find((t) => TABLES[t] === doc.kind);
-    const rows = docs[table];
-    const at = rows.findIndex((r) => String(r.id) === doc.key);
-    if (at >= 0) rows[at] = clone(body);
-  });
-  docSeq = deriveDocSeq();
-  return versions;
-};
-
-/**
- * Sends what the last write changed, for the rare write outside `runWrite`. A refusal (a stale
- * version, a number just taken) reloads the documents, then is rethrown for the screen.
- */
-export const flushDocuments = () => exclusive(async () => {
+export const syncDocuments = ({ force = false } = {}) => exclusive(async () => {
+  if (!canRead()) return;
+  if (!force && (Date.now() - syncedAt < TTL_MS || Date.now() - failedAt < RETRY_MS)) return;
   try {
-    return await flushNow();
+    await load({ silent: true });
+    failedAt = 0;
   } catch (e) {
-    await syncNow({ force: true, silent: true }).catch(() => {});
+    failedAt = Date.now();
     throw e;
   }
-});
-
-/**
- * One document action: the documents are reloaded first (forced, so the numbers and versions
- * are the latest), `fn` runs and saves into memory, and its changes go to the API as one batch.
- * If anything fails, the store reloads before the error reaches the screen.
- */
-export const runWrite = (fn) => exclusive(async () => {
-  await syncNow({ force: true, silent: false });
-  try {
-    const result = await fn();
-    return stampVersions(result, await flushNow());
-  } catch (e) {
-    await syncNow({ force: true, silent: true }).catch(() => {});
-    throw e;
-  }
-});
+}).catch(() => {});
 
 // ── The db the modules read ─────────────────────────────────────────────────
 
@@ -311,43 +129,33 @@ const saveLocal = (db) => {
   } catch { /* kept in memory for this session */ }
 };
 
-/** A fresh copy of everything, so a module can change it freely until it calls saveDb. */
+/** A fresh copy of everything, so a module can change it freely: only its notifications are kept (saveDb). */
 export const loadDb = () => {
   const { notifications, dismissedNotifications } = loadLocal();
   if (!sampleEntries) sampleEntries = buildSampleEntries();
   return {
-    ...clone(docs),
-    docSeq: { ...docSeq },
+    masters: clone(masters),
     notifications: clone(notifications),
     dismissedNotifications: clone(dismissedNotifications),
     sampleEntries: clone(sampleEntries),
     shipments: mirroredShipments(),
     packingLists: mirroredPackingLists(),
     invoices: mirroredInvoices(),
+    stickerRuns: mirroredStickerRuns(),
     packingEntries: mirroredPackingEntries(),
   };
 };
 
-/** The sticker runs printed from one packing list, of the documents loaded: renumbering a printed list asks first. */
-export const countStickerRuns = (plId) => docs.stickerRuns.filter((r) => r.plId === Number(plId)).length;
-
-/** Keeps `db` as the new state; `flushDocuments` / `runWrite` sends it to the API. The mirrors are never saved. */
+/** Keeps the notifications `db` holds, in this browser; the masters and the mirrors are never written here. */
 export const saveDb = (db) => {
-  docs = clone({
-    stickerRuns: db.stickerRuns || [],
-    audit: db.audit || [],
-    masters: db.masters || docs.masters,
-  });
-  if (db.docSeq) docSeq = { ...db.docSeq };
   saveLocal(db);
 };
 
-/** Forgets every document: a new session starts empty and loads its own. */
+/** Forgets the masters: a new session starts from the seed and loads its own. */
 export const clearDocuments = () => {
   epoch += 1;
-  docs = emptyDocs();
-  docSeq = {};
-  snapshots = new Map();
+  masters = buildSeedMasters();
+  mastersSaved = false;
   syncedAt = 0;
   failedAt = 0;
 };
@@ -355,12 +163,3 @@ export const clearDocuments = () => {
 if (typeof window !== 'undefined') {
   window.addEventListener('authChange', clearDocuments);
 }
-
-// ── Numbering ──────────────────────────────────────────────────────────────
-// Every series follows the ERP standard <PREFIX>/<FY>/<NNNN> handed out by the
-// backend DocumentNumberService — see expDocDocNumbers.js. Shipments, packing lists
-// and invoices are numbered by the API itself. The caller runs inside `runWrite`, so
-// the documents are fresh.
-
-/** Sticker run, e.g. STK/26-27/1001. */
-export const nextStickerRunNo = (db) => nextDocNo(db, EXPDOC_PREFIX.STICKER_RUN);

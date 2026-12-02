@@ -13,7 +13,7 @@ const useStickerGenerate = ({
   ctx, preview, check, printedOverlap, onBatch, ...run
 }) => {
   const { modal } = App.useApp();
-  const { busy, generate } = useStickerRun({ ...run, ctx, renderCtx: preview.renderCtx });
+  const { busy, generate } = useStickerRun({ ...run, ctx });
   const [reason, setReason] = useState(null);
   const { spec } = preview;
 

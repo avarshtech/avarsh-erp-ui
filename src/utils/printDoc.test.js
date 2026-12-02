@@ -3,8 +3,8 @@
 //   npx vitest run src/utils/printDoc.test.js
 import { afterEach, describe, test, expect, vi } from 'vitest';
 import {
-  cell, documentFileName, documentShell, draftWatermarkCss, esc, escAttr, escInline, openPrintWindow,
-  pageCss, watermarkCss,
+  cell, documentFileName, documentShell, draftWatermarkCss, esc, escAttr, escInline, openPendingPrintWindow,
+  openPrintWindow, pageCss, watermarkCss,
 } from './printDoc';
 
 const XSS = '<img src=x onerror=alert(1)>';
@@ -139,5 +139,93 @@ describe('openPrintWindow', () => {
     expect(printWindow.print).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('openPendingPrintWindow', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const pending = () => {
+    const printWindow = {
+      closed: false,
+      document: {
+        // As a browser does: document.open() erases the window's handlers
+        write: vi.fn(), open: vi.fn(() => { printWindow.onload = null; }), close: vi.fn(), readyState: 'loading',
+      },
+      print: vi.fn(),
+      close: vi.fn(() => { printWindow.closed = true; }),
+    };
+    vi.stubGlobal('window', { open: vi.fn(() => printWindow) });
+    return printWindow;
+  };
+
+  test('is null when the browser blocks the pop-up: nothing is to be recorded', () => {
+    vi.stubGlobal('window', { open: vi.fn(() => null) });
+    expect(openPendingPrintWindow()).toBeNull();
+  });
+
+  test('opens inside the click saying what it waits for, escaped; prints the document once it has loaded, once', () => {
+    vi.useFakeTimers();
+    const printWindow = pending();
+    const job = openPendingPrintWindow({ waiting: 'Preparing <labels>', delayMs: 250 });
+
+    expect(window.open).toHaveBeenCalledWith('', '_blank');
+    expect(printWindow.document.write.mock.calls[0][0]).toContain('Preparing &lt;labels&gt;');
+    expect(printWindow.document.close).toHaveBeenCalledTimes(1);
+
+    expect(job.print('<p>labels</p>')).toBe(true);
+    expect(printWindow.document.open).toHaveBeenCalled();
+    expect(printWindow.document.write).toHaveBeenLastCalledWith('<p>labels</p>');
+    expect(printWindow.document.close).toHaveBeenCalledTimes(2);
+    printWindow.onload();
+    vi.advanceTimersByTime(250);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+    // The load and the fallback do not print twice
+    printWindow.document.readyState = 'complete';
+    vi.advanceTimersByTime(500);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('a rewritten window that fires no second load still prints, once complete', () => {
+    vi.useFakeTimers();
+    const printWindow = pending();
+    const job = openPendingPrintWindow({ delayMs: 100 });
+    printWindow.document.readyState = 'complete';
+
+    job.print('<p>labels</p>');
+    vi.advanceTimersByTime(200);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('a window still loading is looked at again until it is complete, then prints once', () => {
+    vi.useFakeTimers();
+    const printWindow = pending();
+    const job = openPendingPrintWindow({ delayMs: 100 });
+
+    job.print('<p>a large sheet</p>');
+    vi.advanceTimersByTime(1000);
+    expect(printWindow.print).not.toHaveBeenCalled();
+    printWindow.document.readyState = 'complete';
+    vi.advanceTimersByTime(200);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5000);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('a refusal closes it; a window the user closed meanwhile is not written', () => {
+    const refused = pending();
+    openPendingPrintWindow().close();
+    expect(refused.close).toHaveBeenCalledTimes(1);
+
+    const closed = pending();
+    const job = openPendingPrintWindow();
+    closed.closed = true;
+    expect(job.print('<p>labels</p>')).toBe(false);
+    expect(closed.document.open).not.toHaveBeenCalled();
+    job.close();
+    expect(closed.close).not.toHaveBeenCalled();
   });
 });

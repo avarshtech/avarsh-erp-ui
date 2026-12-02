@@ -39,13 +39,14 @@ vi.mock('./expDocShipmentMirror.js', () => ({
 // What the rest of the facade leans on, kept out of the run
 vi.mock('./packingListApi.js', () => ({}));
 vi.mock('./expDocPlMirror.js', () => ({ syncPlMirror: vi.fn(), mirrorPutPl: vi.fn(), mirrorRemovePl: vi.fn() }));
-vi.mock('./expDocStore.js', () => ({ syncDocuments: vi.fn(), runWrite: vi.fn(), countStickerRuns: vi.fn() }));
+vi.mock('./expDocStore.js', () => ({ syncDocuments: vi.fn() }));
+vi.mock('./stickerRunApi.js', () => ({}));
+vi.mock('./expDocStickerRunMirror.js', () => ({ syncStickerRunMirror: vi.fn(), mirrorPutStickerRun: vi.fn() }));
 vi.mock('./expDocPackingMirror.js', () => ({
   syncPackingMirror: vi.fn(), putPackingEntry: vi.fn(), removePackingEntry: vi.fn(), canReadPacking: vi.fn(),
 }));
 vi.mock('./expDocMockMasters.js', () => ({}));
 vi.mock('./expDocMockShipments.js', () => ({ documentShipmentIds: () => [], openShipmentOrderIds: () => [] }));
-vi.mock('./expDocMockStickers.js', () => ({}));
 vi.mock('./expDocMockReports.js', () => ({}));
 vi.mock('./expDocMockNotifications.js', () => ({ EXPDOC_NOTIFICATION: {} }));
 vi.mock('./expDocMockDashboard.js', () => ({}));

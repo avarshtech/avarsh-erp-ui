@@ -95,12 +95,14 @@ const StickerConsole = () => {
     { title: 'Run No', dataIndex: 'runNo', width: 170, fixed: 'left' },
     {
       title: 'Packing list', dataIndex: 'plNo', width: 180,
-      render: (t, r) => <RecordLink text={t} onClick={() => navigate(`/export-docs/stickers/${r.plId}`)} />,
+      // A draft printed with the override and deleted since keeps its runs, without the list to open
+      render: (t, r) => (r.plId == null ? t
+        : <RecordLink text={t} onClick={() => navigate(`/export-docs/stickers/${r.plId}`)} />),
     },
     { title: 'Cartons', dataIndex: 'cartonLabel', width: 170, ellipsis: true },
     { title: 'Labels', dataIndex: 'labelCount', width: 90, align: 'right' },
     { title: 'Paper', dataIndex: 'paper', width: 130 },
-    { title: 'PL version', dataIndex: 'plVersion', width: 100, align: 'right' },
+    { title: 'PL revision', dataIndex: 'plRevision', width: 110, align: 'right' },
     {
       title: 'Kind', key: 'kind', width: 150,
       render: (_, r) => (

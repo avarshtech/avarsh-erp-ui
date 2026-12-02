@@ -19,10 +19,10 @@ export const entriesOfShipment = (db, shipment) => {
 export const openShipmentOrderIds = () => [...new Set((loadDb().shipments || [])
   .filter((s) => s.status !== 'CLOSED').flatMap((s) => (s.orders || []).map((o) => o.orderId)))];
 
-/** Every shipment the packing lists and invoices were raised against. */
+/** Every shipment the packing lists, invoices and sticker runs were raised against. */
 export const documentShipmentIds = () => {
   const db = loadDb();
-  return [...new Set([...(db.packingLists || []), ...(db.invoices || [])]
+  return [...new Set([...(db.packingLists || []), ...(db.invoices || []), ...(db.stickerRuns || [])]
     .map((d) => d.shipmentId)
     .filter((id) => id != null))];
 };
@@ -107,9 +107,9 @@ export const getShipmentDocumentSet = async (shipmentId) => {
       route: `/export-docs/invoices/edit/${i.id}`,
     }));
 
-  const plIds = new Set(packingLists.map((p) => p.id));
+  // A run carries its shipment, so a draft printed with the override and deleted since keeps its runs here
   const stickerRuns = (db.stickerRuns || [])
-    .filter((r) => plIds.has(r.plId))
+    .filter((r) => r.shipmentId === id)
     .map((r) => ({
       kind: 'STICKER_RUN',
       id: r.id,
@@ -122,7 +122,7 @@ export const getShipmentDocumentSet = async (shipmentId) => {
       isLive: true,
       // Stickers are printed, not finalised (§16) — they have no readiness of their own.
       isReady: !r.fromDraft,
-      route: `/export-docs/stickers/${r.plId}`,
+      route: r.plId != null ? `/export-docs/stickers/${r.plId}` : '/export-docs/stickers',
     }));
 
   const liveDocs = [...packingLists, ...invoices].filter((d) => d.isLive);
