@@ -18,6 +18,13 @@ export const listApiTemplates = async (params = {}) =>
 
 export const getApiTemplate = async (id) => fromApi(await call(axiosInstance.get(`${BASE}/${id}`)));
 
+/**
+ * How many documents use each template revision, across the tenant and at every status, by template id:
+ * `{ 31: { packingLists, invoices, stickerRuns, total } }` (Export Docs Phase 6; no screen calls it until
+ * the switch). The standard layout's documents are not counted.
+ */
+export const getApiTemplateUsage = ({ silent = false } = {}) => call(axiosInstance.get(`${BASE}/usage`, { silent }));
+
 export const createApiTemplate = async (template) => fromApi(await call(axiosInstance.post(BASE, toApi(template))));
 
 /** The reviewed drafts read from one uploaded document, saved together. */

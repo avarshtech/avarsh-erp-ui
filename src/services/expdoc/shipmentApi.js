@@ -5,6 +5,7 @@
  */
 import axiosInstance from '../core/axiosInstance';
 import { fromApi, toApi, toSearchParams } from './shipmentAdapter';
+import { stampTimes } from './expDocApiTimes';
 
 const BASE = '/export-docs/shipments';
 
@@ -22,6 +23,16 @@ export const searchApiShipments = async (params = {}, { silent = false, timeout 
 
 export const getApiShipment = async (id, { silent = false } = {}) =>
   fromApi(await call(axiosInstance.get(`${BASE}/${id}`, { silent })));
+
+/**
+ * The shipment's document set: its packing lists, invoices and sticker runs, their counts and whether the
+ * set is ready to send (Export Docs Phase 6; no screen calls it until the switch). Date-times stamped.
+ */
+export const getApiShipmentDocuments = async (id, { silent = false } = {}) => {
+  const set = (await call(axiosInstance.get(`${BASE}/${id}/documents`, { silent }))) || {};
+  const rows = (list) => (list || []).map(stampTimes);
+  return { ...set, packingLists: rows(set.packingLists), invoices: rows(set.invoices), stickerRuns: rows(set.stickerRuns) };
+};
 
 export const createApiShipment = async (shipment) => fromApi(await call(axiosInstance.post(BASE, toApi(shipment))));
 
