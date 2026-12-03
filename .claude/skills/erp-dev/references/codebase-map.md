@@ -155,7 +155,7 @@ Recipe: `grep -rn "USE_MOCK" src/services` — every switch is a `USE_MOCK_*` ex
 | Module | Switch | Value | Consumers |
 |---|---|---|---|
 | TNA | `services/tna/tnaEnv.js:5` `USE_MOCK_TNA_DATA` | **true** — `tnaService.js:10` proxies to `tnaMockApi` | 12 files under `pages/tna/` |
-| Export Documentation | `services/expdoc/expDocEnv.js:7` `USE_MOCK_EXPDOC_DATA` | **true** — `expDocService.js:27` guard throws if flipped without a backend | 26 files under `pages/expdoc/` |
+| Export Documentation | none since Export Docs Phase 7 (2026-12-03): `expDocEnv.js` and its guard are deleted | real API — every rule, document and master is the server's; `expDocStore.loadDb` keeps only the template preview's sample cartons and the shipment mirror (retired in Phase 8) | `pages/expdoc/` via `services/expdoc/expDocService.js` |
 | Finishing (production) | `services/production/finishingService.js:8` `USE_MOCK_FINISHING_DATA` | **true** — every export delegates to `finishingMockApi` | `pages/production/finishing/*` (CheckingList, AlterationList, …) |
 | Production POs (cutting/work-order/finishing PO) | `services/po/production/productionEnv.js:6` `USE_MOCK_PRODUCTION_DATA` | false (real API); `cuttingPoService`, `workOrderService`, `finishingPoService`, `productionLookupService` still branch on it | `pages/po/cutting`, `workorder`, `finishing` |
 | Inventory | `services/inventory/inventoryService.js:26`, `openingStockService.js:33`, `returnToSupplierService.js:42` | all false (real API); `*MockData.js` files retained | `pages/inventory/*` |

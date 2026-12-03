@@ -5,26 +5,33 @@
  * Kinder Mode GmbH's ORD/INV-E2E on SHP/E2E/0002 (seed V20261201162500): EUR, two buyer POs to Hamburg priced
  * alike (S and M 8.75, L 9.10, XL unpriced), and the EUR customs rate 89.35 in force from 1 November 2026. No other
  * spec packs this order on this shipment.
- *  1. Made from the FINAL packing list in the create dialog, the form opens on DRAFT-….
+ *  1. Made from the FINAL packing list in the create dialog, the form opens on DRAFT-…; its line takes the style's
+ *     HS code, 61051000.
  *  2. The customs rate: EUR 89.35 tagged "customs rate"; dated before 1 November 2026 it has no rate; the date
  *     put back, the rate is back.
  *  3. The unpriced XL pieces show on the line, and Finalise is disabled with the V-12 sentence.
  *  4. A rate typed with a reason clears the block (V-11 stays quiet within 5%).
- *  5. Finalised: EXP/<fy>/…; its line names PO-4501, PO-4502 on screen, and the preview prints the rate to 4
- *     decimals (the standard layout's grain has no PO column, so the print names no POs).
- *  6. The packing list stays put under the final invoice: its revise is refused naming the invoice, by REST and
+ *  5. The line's HS code is picked from the HS code master (Phase 7), searched by the start of a code: 61059000
+ *     (seed V20261203161230), saved by Save.
+ *  6. Finalised: EXP/<fy>/…; its line names PO-4501, PO-4502 on screen, and the preview prints the rate to 4
+ *     decimals (the standard layout's grain has no PO column, so the print names no POs). It froze the template's
+ *     declarations (IGST paid) and Company Profile's Authorised Signatory, which the preview prints.
+ *  7. The packing list stays put under the final invoice: its revise is refused naming the invoice, by REST and
  *     in its workspace.
- *  7. Revised with a reason: DRAFT-…, no number yet.
- *  8. Under LUT: moved to an IGST-off template (another template: a reason), its finalise is refused for want of an
- *     LUT number; with the LUT set in Export settings, it finalises as EXP/…-R1.
- * Re-runnable: the run's invoices are cancelled, then its packing list, and its entries purged; the LUT is put back
- * and the run's template retired.
+ *  8. Revised with a reason: DRAFT-…, no number yet.
+ *  9. Under LUT: moved to an IGST-off template (another template: a reason), its finalise is refused for want of an
+ *     LUT number; with the LUT set in Export settings, it finalises as EXP/…-R1. It froze the LUT declaration, with
+ *     the LUT number and validity, in place of the IGST-paid line: the Declarations step and the preview show it.
+ * The invoice rules are pinned for the run (5%, SUFFIX), since export-settings.spec.js changes them.
+ * Re-runnable: the run's invoices are cancelled, then its packing list, and its entries purged; the LUT and the
+ * invoice rules are put back and the run's template retired.
  *
  *   E2E_BASE_URL=http://localhost:3001 E2E_PASSWORD=admin123 \
  *     npx playwright test e2e/specs/export-docs/export-invoice.spec.js --project=export-docs
  */
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
+import { antSelectSearch } from '../../helpers/antd-helpers.js';
 import {
   acknowledgeBlocking, getInvoice, packingListCommand, raisePackingList, retireShipmentInvoices,
 } from '../../helpers/export-documents-api.js';
@@ -47,6 +54,16 @@ const RATE = '8.9125';
 const SIZES = ['S', 'M', 'L', 'XL'];
 /** What a template snapshot says about the template itself rather than its layout. */
 const IDENTITY = ['id', 'templateCode', 'name', 'version', 'docType', 'status', 'buyerId', 'buyerName', 'isSystem'];
+/** The style's HS code (seed V20261201162500), and the other code the HS master holds (seed V20261203161230). */
+const STYLE_HS = '61051000';
+const PICKED_HS = '61059000';
+/** The IGST-paid declaration's words, however a template spells them out (the server's InvoiceDeclarations). */
+const IGST_PAID = /\bWITH\s+PAYMENT\s+OF\s+(IGST|INTEGRATED\s+TAX)\b/i;
+
+/** Declarations' texts as the print lays them out: by their order. */
+const textsByOrder = (declarations) => [...(declarations || [])]
+  .sort((a, b) => (a.order || 0) - (b.order || 0))
+  .map((d) => d.text);
 
 let api;
 let orderId;
@@ -104,7 +121,14 @@ test.beforeAll(async () => {
     if (String(t.templateCode).startsWith('E2E-LUT-') && t.status === 'ACTIVE') await api.post(`${TEMPLATES}/${t.id}/retire`, {});
   }
   ({ data: settingsBefore } = await api.get(SETTINGS));
-  await putSettings({ lutNumber: null, lutValidTo: null });
+  // No LUT on file, and the invoice rules this walk expects: V-11 at 5%, a revision numbered -R1
+  await putSettings({
+    lutNumber: null, lutValidTo: null, rateDeviationPercent: 5, invoiceRevisionMode: 'SUFFIX',
+  });
+  // Who signs: Company Profile's Authorised Signatory, as the server's exporter block names it
+  const { data: orgs } = await api.get('/organisation-info');
+  const org = (Array.isArray(orgs) ? orgs : orgs.content || []).find((o) => o.isActive !== false);
+  ctx.signatory = org?.authorisedSignatory?.trim() || 'Authorised Signatory';
 
   // The two POs packed, one entry each, and a FINAL packing list of both
   const entries = [
@@ -123,7 +147,14 @@ test.afterAll(async () => {
   if (shipment) await retireShipmentInvoices(api, [shipment.id]);
   if (orderId) await purgeMarked(api, orderId);
   if (ctx.template) await api.post(`${TEMPLATES}/${ctx.template.id}/retire`, {});
-  if (settingsBefore) await putSettings({ lutNumber: settingsBefore.lutNumber, lutValidTo: settingsBefore.lutValidTo });
+  if (settingsBefore) {
+    await putSettings({
+      lutNumber: settingsBefore.lutNumber,
+      lutValidTo: settingsBefore.lutValidTo,
+      rateDeviationPercent: settingsBefore.rateDeviationPercent,
+      invoiceRevisionMode: settingsBefore.invoiceRevisionMode,
+    });
+  }
   await api.dispose();
 });
 
@@ -147,6 +178,7 @@ test.describe('Export invoice', () => {
     ctx.draft = await getInvoice(api, ctx.id);
     expect(ctx.draft.provisionalNo).toMatch(/^DRAFT-\d{4,}$/);
     expect(ctx.draft.invoiceNo).toBeNull();
+    expect(ctx.draft.lines.map((l) => l.hsCode)).toEqual([STYLE_HS]);
     await expect(header(page)).toContainText(ctx.draft.provisionalNo, { timeout: 30000 });
   });
 
@@ -198,6 +230,28 @@ test.describe('Export invoice', () => {
     await expect(button(header(page), 'Finalise')).toBeEnabled();
   });
 
+  test('its HS code is picked from the HS code master, searched by the start of a code, and saved', async ({ page }) => {
+    const { lines: [line] } = await getInvoice(api, ctx.id);
+    await openInvoice(page, ctx.id, ctx.draft.provisionalNo);
+    await step(page, 'Lines').click();
+    const row = page.locator('.ant-table-row').first();
+    await expect(row).toContainText(STYLE_HS);
+
+    await antSelectSearch(page, page.locator(`#hsCode-${line.id}`), '6105');
+    // The master's two 6105 codes, each with its description
+    const options = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option');
+    await expect(options.filter({ hasText: PICKED_HS })).toContainText('of other textile materials', { timeout: 20000 });
+    await expect(options.filter({ hasText: STYLE_HS })).toContainText('of cotton');
+    await options.filter({ hasText: PICKED_HS }).click();
+    await expect(row).toContainText(PICKED_HS);
+
+    await button(header(page), 'Save').click();
+    await expectToast(page, 'Saved');
+    const saved = await getInvoice(api, ctx.id);
+    expect(saved.lines.map((l) => l.hsCode)).toEqual([PICKED_HS]);
+    expect(saved.canFinalise).toBe(true);
+  });
+
   test('finalised, it takes its EXP number; its line names both POs, and the preview prints the rate to 4 decimals', async ({ page }) => {
     await openInvoice(page, ctx.id, ctx.draft.provisionalNo);
     await button(header(page), 'Finalise').click();
@@ -209,6 +263,14 @@ test.describe('Export invoice', () => {
     expect(ctx.final.invoiceNo).toMatch(/^EXP\/\d{2}-\d{2}\/\d{4,}$/);
     await expect(header(page)).toContainText(ctx.final.invoiceNo, { timeout: 20000 });
 
+    // Frozen with it: the code picked, the template's declarations (IGST paid), Company Profile's signatory
+    const frozen = ctx.final.finalSnapshot.payload;
+    expect(ctx.final.lines.map((l) => l.hsCode)).toEqual([PICKED_HS]);
+    expect(textsByOrder(ctx.final.declarations)).toEqual(textsByOrder(ctx.final.template.declarations));
+    expect(ctx.final.declarations.some((d) => IGST_PAID.test(d.text))).toBe(true);
+    expect(frozen.declarations).toEqual(ctx.final.declarations);
+    expect(frozen.exporter.signatory).toBe(ctx.signatory);
+
     // The one line carries both POs, and the Lines step names them
     await step(page, 'Lines').click();
     await expect(page.locator('.ant-table-row').filter({ hasText: 'PO-4501, PO-4502' }).first()).toBeVisible();
@@ -219,6 +281,7 @@ test.describe('Export invoice', () => {
     const sheet = page.frameLocator(`iframe[title="${ctx.final.invoiceNo} preview"]`);
     await expect(sheet.locator('body')).toContainText('8.9125', { timeout: 20000 });
     await expect(sheet.locator('body')).toContainText(ctx.final.invoiceNo);
+    await expect(sheet.locator('body')).toContainText(ctx.signatory);
   });
 
   test('the packing list stays put under the final invoice: its revise is refused naming the invoice', async ({ page }) => {
@@ -301,5 +364,25 @@ test.describe('Export invoice', () => {
     expect(r1Final.invoiceNo).toBe(`${ctx.final.invoiceNo}-R1`);
     expect(r1Final.finalSnapshot.payload.exporter.lutNumber).toBe(`AD33${TAG}`);
     await expect(header(page)).toContainText(`${ctx.final.invoiceNo}-R1`, { timeout: 20000 });
+
+    // Under LUT: the LUT declaration, with the LUT on file, in place of the IGST-paid line, the others as they
+    // were; frozen with the signatory
+    const lutLine = r1Final.declarations.find((d) => d.code === 'LUT');
+    expect(lutLine.text).toContain('LETTER OF UNDERTAKING');
+    expect(lutLine.text).toContain(`(LUT No. AD33${TAG}, valid till 31-03-2040)`);
+    expect(r1Final.declarations.filter((d) => IGST_PAID.test(d.text))).toEqual([]);
+    expect(textsByOrder(r1Final.declarations)).toEqual([lutLine.text, ...textsByOrder(ctx.final.declarations).slice(1)]);
+    expect(r1Final.finalSnapshot.payload.declarations).toEqual(r1Final.declarations);
+    expect(r1Final.finalSnapshot.payload.exporter.signatory).toBe(ctx.signatory);
+
+    await step(page, 'Declarations').click();
+    await expect(page.getByText(lutLine.text, { exact: true })).toBeVisible();
+    await expect(page.getByText(IGST_PAID)).toHaveCount(0);
+
+    await button(header(page), 'Preview').click();
+    const sheet = page.frameLocator(`iframe[title="${r1Final.invoiceNo} preview"]`);
+    await expect(sheet.locator('body')).toContainText(lutLine.text, { timeout: 20000 });
+    await expect(sheet.locator('body')).not.toContainText(IGST_PAID);
+    await expect(sheet.locator('body')).toContainText(ctx.signatory);
   });
 });

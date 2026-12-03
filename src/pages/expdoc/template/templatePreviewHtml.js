@@ -118,7 +118,7 @@ const renderSample = (sample, exporter) => {
       ? `${sample.pl.sizes[0]}-${sample.pl.sizes[sample.pl.sizes.length - 1]}`
       : null,
     buyerPoNo: rows[0]?.buyerPoNo || null,
-    hsCode: '6109',
+    hsCode: '61091000',
     quantity: 1000,
     rate: 8.75,
     amount: 8750,

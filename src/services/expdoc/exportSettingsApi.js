@@ -1,7 +1,8 @@
 /**
  * Export settings REST client (/api/v1/export-docs/settings): the exporter's statutory references Company
- * Profile has no columns for (AD code, LUT, REX, AEPC, star export house). One record, kept from the Export
- * Invoices screen under its key; every export screen reads it for the exporter block it prints.
+ * Profile has no columns for (AD code, LUT, REX, AEPC, star export house), and the invoice rules (rate
+ * deviation %, revision numbering; Export Docs Phase 7). One record, kept from the Export Invoices screen under
+ * its key; every export screen reads it for the exporter block it prints.
  */
 import axiosInstance from '../core/axiosInstance';
 
@@ -22,7 +23,7 @@ export const getExportSettings = () => call(axiosInstance.get(BASE)).then((value
   return value;
 });
 
-/** Saves the references with the version they were read at; the answer is the saved record. */
+/** Saves the references and the invoice rules with the version they were read at; the answer is the saved record. */
 export const updateExportSettings = (settings) => call(axiosInstance.put(BASE, settings)).then((value) => {
   cache = { at: Date.now(), value, pending: null };
   return value;

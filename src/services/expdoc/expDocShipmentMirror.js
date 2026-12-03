@@ -3,7 +3,7 @@
  * synchronously (expDocStore).
  *
  * The template preview (expDocMockSamples) reads `db.shipments` synchronously. loadDb()
- * lays this mirror over the masters and nothing writes it back (expDocStore), so no
+ * returns copies of this mirror and nothing writes it back (expDocStore), so no
  * shipment is ever kept in the browser: the API holds the only record. The facade syncs
  * the mirror before each mock call that reads shipments.
  *
@@ -18,7 +18,6 @@
  * - A new session or working branch starts it empty.
  */
 import { searchApiShipments } from './shipmentApi';
-import { buyerCodeOf } from './expDocMockData';
 import { EXPDOC_MODULE, SHIPMENT_STATUS } from '../../utils/expDocConstants';
 import { hasPermission } from '../../utils/permissions';
 
@@ -46,8 +45,8 @@ const workingBranch = () => {
   }
 };
 
-/** A row as the mock modules read it: the API record, plus the buyer code their commercial lookups take. */
-const shaped = (s) => ({ ...s, buyerCode: s.buyerCode ?? buyerCodeOf(s.buyerName) });
+/** A row as the mirror keeps it: a copy of the API record, so a caller's later change never reaches it. */
+const shaped = (s) => ({ ...s });
 
 const fetchByIds = async (ids) => {
   if (!ids.length) return [];

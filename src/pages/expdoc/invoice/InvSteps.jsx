@@ -4,6 +4,7 @@ import {
 } from 'antd';
 import { LockOutlined } from '@ant-design/icons';
 import { FormSelect } from '../../../components/form';
+import HsCodeSelect from '../../../components/hscode/HsCodeSelect';
 import { integerInputProps, numericInputProps } from '../../../utils/inputHelpers';
 import { LINE_GRAIN, LINE_GRAIN_LABELS } from '../../../utils/expDocConstants';
 import { amountInWords } from '../../../utils/amountInWords';
@@ -248,12 +249,14 @@ export const InvStepLines = ({ inv, patch, locked, onRegenerate, onChangeGrain, 
         render: (v, r) => (locked
           ? <ReadCell value={v} source="the HS master" />
           : (
-            <Input
+            <HsCodeSelect
+              id={`hsCode-${r.id}`}
+              aria-label={`HS code, line ${r.seq}`}
               size="small"
-              value={v || ''}
+              value={v || null}
               status={!v ? 'error' : undefined}
               placeholder="required"
-              onChange={(e) => setLine(r.id, { hsCode: e.target.value })}
+              onChange={(code) => setLine(r.id, { hsCode: code })}
             />
           )),
       },
@@ -572,7 +575,8 @@ export const InvStepFinancials = ({ inv, patch, locked, onOverrideFx }) => {
 // ─── Step 5: declarations ───────────────────────────────────────────────────────
 
 export const InvStepDeclarations = ({ inv, patch, locked, exporter }) => {
-  const declarations = (inv.template?.declarations || [])
+  // The server's, for the invoice's tax mode (owner Q4); a final invoice's are the ones it froze
+  const declarations = (inv.declarations ?? inv.template?.declarations ?? [])
     .slice()
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
@@ -583,13 +587,15 @@ export const InvStepDeclarations = ({ inv, patch, locked, exporter }) => {
           {declarations.length ? (
             <Space orientation="vertical" size={8} style={{ width: '100%' }}>
               {declarations.map((d) => (
-                <div key={d.code}>
+                <div key={`${d.order}-${d.code}`}>
                   <Tag>{d.code}</Tag>
                   <Text style={{ fontSize: 12 }}>{d.text}</Text>
                 </div>
               ))}
               <Text type="secondary" style={{ fontSize: 12 }}>
-                Reproduced verbatim from the template. Regulatory text is configured, never composed here (§4.3).
+                The template&apos;s declarations, in its order. Under LUT the LUT declaration, with the LUT number and
+                validity from Export settings, prints in place of the IGST-paid line. A final invoice keeps the ones it
+                was finalised with.
               </Text>
             </Space>
           ) : <Text type="secondary">This template configures no declarations.</Text>}

@@ -9,6 +9,7 @@ import { uploadFile, deleteFile, getFilesByEntity, downloadFileAsBlob } from '..
 import FileUpload from '../../components/FileUpload';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import HsCodeSelect from '../../components/hscode/HsCodeSelect';
 import { SEASON_CODES, SEASON_YEARS } from '../../utils/costingConstants';
 
 const MODULE_ID = 'style-master';
@@ -467,11 +468,9 @@ const StyleMaster = ({ onDirtyChange }) => {
                   <Form.Item
                     name="hsCode"
                     label="HS Code (ITC-HS)"
-                    tooltip="The 8-digit ITC-HS code. Export invoice lines of this style start with it."
-                    normalize={(v) => (v || '').replace(/\D/g, '')}
-                    rules={[{ pattern: /^\d{8}$/, message: 'Enter the 8-digit ITC-HS code' }]}
+                    tooltip="The 8-digit ITC-HS code, from the HS master (Master Data → HS Codes). Export invoice lines of this style start with it."
                   >
-                    <Input maxLength={8} inputMode="numeric" />
+                    <HsCodeSelect />
                   </Form.Item>
                 </Col>
               </Row>

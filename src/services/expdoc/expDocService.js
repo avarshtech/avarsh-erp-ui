@@ -4,21 +4,20 @@
  * Everything is the API's: shipments (/api/v1/export-docs/shipments), packing lists, invoices and
  * carton sticker runs (/api/v1/export-docs/packing-lists, /invoices, /sticker-runs, rules and all),
  * the buyer templates for packing lists, invoices and carton stickers (/api/v1/export-docs/templates,
- * via expDocTemplateStore), the audit trail (/api/v1/export-docs/audit), and the export masters
- * (/api/v1/export-docs/documents, via expDocStore). Since Export Docs Phase 6 the server also computes
- * the reports (/export-docs/reports/*), the dashboard card (/dashboard/export-docs), each shipment's
- * document set (/export-docs/shipments/{id}/documents), how many documents use each template
- * (/export-docs/templates/usage) and each shipment's document counts. The notifications are the
- * server's (/api/v1/notifications, NotificationCenter) since Export Docs Phase 5.
+ * via expDocTemplateStore) and the audit trail (/api/v1/export-docs/audit). Since Export Docs Phase 6
+ * the server also computes the reports (/export-docs/reports/*), the dashboard card
+ * (/dashboard/export-docs), each shipment's document set (/export-docs/shipments/{id}/documents), how
+ * many documents use each template (/export-docs/templates/usage) and each shipment's document counts.
+ * The notifications are the server's (/api/v1/notifications, NotificationCenter) since Export Docs
+ * Phase 5. The masters the browser once kept are retired since Export Docs Phase 7: the HS codes are
+ * their master's (services/master/hsCodeService.js), the invoice rules the export settings'
+ * (exportSettingsApi.js), and the signatory Company Profile's.
  *
- * - A call that reads the masters syncs them first (withDocuments, fresh within 30 s).
  * - The template preview reads the API's shipments from an in-memory mirror (expDocShipmentMirror),
  *   synced before it runs; every shipment the API answers with lands there at once. The server closes
  *   or reopens a shipment as its packing lists and invoices move; their lifecycle actions read the
  *   shipment again after it.
  */
-import { USE_MOCK_EXPDOC_DATA } from './expDocEnv';
-import * as mockMasters from './expDocMockMasters';
 import { decorate } from './expDocMockShipments';
 import * as shipmentApi from './shipmentApi';
 import * as plApi from './packingListApi';
@@ -30,8 +29,6 @@ import { dashboardCard, documentSet } from './expDocReadAdapter';
 import { optionOf } from './shipmentAdapter';
 import { syncShipmentMirror, mirrorPut, mirrorRemove } from './expDocShipmentMirror';
 import { invoiceEdits } from './expDocInvoiceEdits';
-import { syncDocuments } from './expDocStore';
-import { buyerCodeOf } from './expDocMockData';
 import * as templateStore from './expDocTemplateStore';
 import {
   listTemplateCandidates as candidatesFor, findNewerTemplateRevision as newerRevision,
@@ -39,19 +36,6 @@ import {
 import { resolveStickerTemplate } from './expDocStickerTemplates';
 import { INCOTERMS, INVOICE_STATUS, SHIPMENT_STATUS } from '../../utils/expDocConstants';
 import { isSystemTemplateId } from '../../utils/expDocSystemTemplates';
-
-const notReady = () => {
-  throw new Error('Export Documentation documents are switched off (USE_MOCK_EXPDOC_DATA)');
-};
-const guard = (impl) => (USE_MOCK_EXPDOC_DATA ? impl : new Proxy({}, { get: () => notReady }));
-
-const masters = guard(mockMasters);
-
-/** A call that reads the masters reads the API's: they are synced first, fresh within 30 s. */
-const withDocuments = (fn) => async (...a) => {
-  await syncDocuments();
-  return fn(...a);
-};
 
 /** A call that reads shipments reads the API's: the mirror is synced first, fresh within 30 s. */
 const withShipments = (fn) => async (...a) => {
@@ -62,33 +46,26 @@ const withShipments = (fn) => async (...a) => {
 /** What Carton Packing asks of the packing lists: no toast (its screens degrade on their own), and never a long wait. */
 const QUIET = { silent: true, timeout: 10000 };
 
-// ── Masters ── GET /export-docs/masters/*
+// ── Masters ──
 // Incoterms are a fixed list (utils/expDocConstants.js); ports come from the port catalogue
-// (services/master/portService.js).
+// (services/master/portService.js), HS codes from their master (services/master/hsCodeService.js).
 export const listIncoterms = async () => INCOTERMS;
-export const listHsCodes = withDocuments((...a) => masters.listHsCodes(...a));
-export const getExporterProfileExtra = (...a) => masters.getExporterProfileExtra(...a);
-export const getTenantConfig = (...a) => masters.getTenantConfig(...a);
-export const getFxRate = withDocuments((...a) => masters.getFxRate(...a));
 
 // ── Shipments ── REAL API /export-docs/shipments
 // Every record carries its document counts, the server's (packingListCount, invoiceCount), and
-// every write lands in the mirror at once. A read syncs the masters alongside.
+// every write lands in the mirror at once.
 export const searchShipments = async (params = {}) => {
-  const [page] = await Promise.all([shipmentApi.searchApiShipments(params), syncDocuments()]);
+  const page = await shipmentApi.searchApiShipments(params);
   return { ...page, content: page.content.map(decorate) };
 };
 /** `silent` for a document's printed header, which shows a dash for a shipment it cannot read. */
-export const getShipment = async (id, { silent = false } = {}) => {
-  const [shipment] = await Promise.all([shipmentApi.getApiShipment(id, { silent }), syncDocuments()]);
-  return decorate(shipment);
-};
+export const getShipment = async (id, { silent = false } = {}) => decorate(await shipmentApi.getApiShipment(id, { silent }));
 /** The pickers' shipments: the OPEN ones for a new document, every one for a report filter. */
 export const listShipmentOptions = async ({ includeClosed = false } = {}) => {
   const page = await shipmentApi.searchApiShipments({
     status: includeClosed ? undefined : SHIPMENT_STATUS.OPEN, page: 0, size: 200,
   });
-  return page.content.map((s) => optionOf({ ...s, buyerCode: buyerCodeOf(s.buyerName) }));
+  return page.content.map((s) => optionOf(s));
 };
 export const createShipment = async (shipment) => decorate(mirrorPut(await shipmentApi.createApiShipment(shipment)));
 export const updateShipment = async (id, shipment) =>
@@ -149,11 +126,8 @@ const apiTemplateId = (templateId) => (isSystemTemplateId(templateId) ? null : (
 
 /** The register: the API's page, each list with its stored totals and findings. */
 export const searchPackingLists = (params = {}) => plApi.searchApiPackingLists(params);
-/** One list as the workspace reads it; the masters loaded alongside. */
-export const getPackingList = async (id) => {
-  const [pl] = await Promise.all([plApi.getApiPackingList(id), syncDocuments()]);
-  return pl;
-};
+/** One list as the workspace reads it. */
+export const getPackingList = (id) => plApi.getApiPackingList(id);
 /**
  * `templateId` is the template the user chose (null or a SYSTEM-* id: the standard layout); the
  * server numbers the list (PKL/…), snapshots the template and reads the shipment's orders.
@@ -403,11 +377,10 @@ export const deleteInvoice = async (record) => {
 
 // ── Buyer document templates ── REAL API /export-docs/templates (packing list,
 //    invoice and carton sticker). Writes take the template object. A template shows how
-//    many documents use it: the server's count, tenant-wide (expDocTemplateStore). The
-//    reads that open a template screen, and its preview's sample, still sync the masters
-//    first, as before: the preview prints the exporter block they hold.
-export const listAllTemplates = withDocuments((...a) => templateStore.listAllTemplates(...a));
-export const getTemplate = withDocuments((...a) => templateStore.getTemplate(...a));
+//    many documents use it: the server's count, tenant-wide (expDocTemplateStore). Its
+//    preview's sample reads the API's open shipments from the mirror, synced first.
+export const listAllTemplates = (...a) => templateStore.listAllTemplates(...a);
+export const getTemplate = (...a) => templateStore.getTemplate(...a);
 export const createTemplate = (...a) => templateStore.createTemplate(...a);
 export const saveUploadedTemplates = (...a) => templateStore.saveUploadedTemplates(...a);
 export const cloneTemplate = (...a) => templateStore.cloneTemplate(...a);
@@ -417,7 +390,7 @@ export const publishTemplate = (...a) => templateStore.publishTemplate(...a);
 export const retireTemplate = (...a) => templateStore.retireTemplate(...a);
 export const deleteTemplate = (...a) => templateStore.deleteTemplate(...a);
 export const compareTemplates = (...a) => templateStore.compareTemplates(...a);
-export const getTemplateSample = withDocuments(withShipments((...a) => templateStore.getTemplateSample(...a)));
+export const getTemplateSample = withShipments((...a) => templateStore.getTemplateSample(...a));
 export const listTemplateCandidates = (...a) => candidatesFor(...a);
 export const findNewerTemplateRevision = (...a) => newerRevision(...a);
 export {

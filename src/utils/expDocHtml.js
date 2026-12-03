@@ -618,11 +618,15 @@ const chargeRow = (label, value, span, currency, negative = false) => (value
  * Commercial / export invoice.
  *
  * Renders from the snapshot the server froze at finalise (BR-08): its lines, header,
- * template, exporter and shipment, so re-printing a six-month-old invoice after the
- * exporter's address changed still yields the document the buyer received. Only what the
- * snapshot does not hold (the signatory, the declaration text) comes from the live exporter.
- * A draft prints as it stands. Nothing time-varying appears in the body (§7.6), so two
- * prints of the same version are byte-identical.
+ * template, exporter (the signatory with it, since Export Docs Phase 7) and shipment, so
+ * re-printing a six-month-old invoice after the exporter's address changed still yields the
+ * document the buyer received. A snapshot from before Phase 7 holds no signatory, which then
+ * comes from the live exporter. The declarations are the invoice's as the server answers them
+ * (owner Q4: under LUT the LUT declaration in place of the IGST-paid one): a final invoice's
+ * the ones it froze (worked out from its frozen template and LUT when it was frozen before they
+ * were, whose snapshot then holds none), a draft's those of its tax mode now. A template
+ * preview, whose sample has none, prints the template's own. Nothing time-varying appears in
+ * the body (§7.6), so two prints of the same version are byte-identical.
  */
 /**
  * The references an EDI shipping bill is filed against (`ediAccounts`).
@@ -761,7 +765,9 @@ export const buildExportInvoiceHtml = (inv, options = {}) => {
       </td>
     </tr>`;
 
-  const declarations = (template.declarations || [])
+  // The invoice's own first: a snapshot frozen before Phase 7 holds `declarations: null`, which the
+  // spread into `source` would otherwise lay over the ones the server worked out for it
+  const declarations = (inv.declarations ?? snapshot?.declarations ?? template.declarations ?? [])
     .slice()
     .sort((a, b) => (a.order || 0) - (b.order || 0))
     .map((d) => `<div class="muted">${esc(d.text)}</div>`)

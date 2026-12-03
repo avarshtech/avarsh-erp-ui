@@ -108,7 +108,7 @@ export const pageGeometry = (paper, faces, cartonCount) => {
  * carries every namespace the field catalogue offers (the list, the shipment, `buyer.name`, the
  * exporter, `styles` by style number), and the run's answers (`ask`). The exporter is the server's,
  * laid over the one this screen composes, which still supplies what the server's block does not
- * hold (the signatory, the logo).
+ * hold (the logo).
  */
 export const renderContext = (context, exporter, ask) => ({
   ...(context || {}),

@@ -26,6 +26,15 @@ export async function antSelect(page, selectLocator, optionText, { first = false
 }
 
 /**
+ * Opens a searchable Select and types into its search. `input` is the Select's search input (by its `#id`). The click
+ * goes to the Select around it: in AntD 6 the value it shows sits over the input and takes the click.
+ */
+export async function antSelectSearch(page, input, text) {
+  await page.locator('.ant-select').filter({ has: input }).click();
+  await input.fill(text);
+}
+
+/**
  * Click today in an Ant Design DatePicker.
  */
 export async function antDatePickerToday(page, pickerLocator) {

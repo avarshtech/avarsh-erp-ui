@@ -98,3 +98,84 @@ describe('the export-invoice print: the shipment', () => {
     expect(final).not.toContain('Mumbai (INBOM1)');
   });
 });
+
+/** A template's declarations: the IGST-paid line the standard layout carries, and one more. */
+const DECLARING_TEMPLATE = {
+  ...INVOICE_TEMPLATE,
+  declarations: [
+    { order: 2, code: 'ORIGIN', text: 'We declare that the goods are of Indian origin.' },
+    { order: 1, code: 'IGST', text: 'SUPPLY MEANT FOR EXPORT WITH PAYMENT OF IGST' },
+  ],
+};
+const LUT_LINE = 'SUPPLY MEANT FOR EXPORT UNDER LETTER OF UNDERTAKING WITHOUT PAYMENT OF INTEGRATED TAX '
+  + '(LUT No. AD3311250012345, valid till 31-03-2027)';
+/** What the server answers for that template under LUT (owner Q4): the LUT line in place of the IGST-paid one. */
+const UNDER_LUT = [
+  { order: 1, code: 'LUT', text: LUT_LINE },
+  { order: 2, code: 'ORIGIN', text: 'We declare that the goods are of Indian origin.' },
+];
+
+describe('the export-invoice print: declarations and the signatory (Export Docs Phase 7)', () => {
+  test('a draft prints the declarations the server works out for its tax mode, not the template\'s as they stand', () => {
+    const html = buildExportInvoiceHtml(
+      { ...invoiceBase, template: DECLARING_TEMPLATE, status: 'DRAFT', provisionalNo: 'DRAFT-0077', declarations: UNDER_LUT },
+      { exporter: { signatory: 'R. Kumar' } },
+    );
+    expect(html).toContain(LUT_LINE);
+    expect(html).not.toContain('WITH PAYMENT OF IGST');
+    expect(html.indexOf('LETTER OF UNDERTAKING')).toBeLessThan(html.indexOf('Indian origin'));
+    expect(html).toContain('R. Kumar');
+  });
+
+  test('a template preview, whose sample has no declarations, prints the template\'s own in their order', () => {
+    const html = buildExportInvoiceHtml({ ...invoiceBase, template: DECLARING_TEMPLATE, provisionalNo: 'SAMPLE' }, { draft: true });
+    expect(html).toContain('WITH PAYMENT OF IGST');
+    expect(html.indexOf('WITH PAYMENT OF IGST')).toBeLessThan(html.indexOf('Indian origin'));
+  });
+
+  test('a final invoice prints the declarations and the signatory it froze, not its template\'s or the live ones', () => {
+    // As the API answers a final one: its declarations are the ones its snapshot froze
+    const html = buildExportInvoiceHtml({
+      ...invoiceBase,
+      template: DECLARING_TEMPLATE,
+      status: 'FINAL',
+      invoiceNo: 'EXP/26-27/1062',
+      declarations: UNDER_LUT,
+      finalSnapshot: {
+        at: '2026-12-03 10:05',
+        by: 'Asha Raman',
+        payload: {
+          invoiceNo: 'EXP/26-27/1062', lines: [], totals: {}, plTotals: {}, template: DECLARING_TEMPLATE,
+          declarations: UNDER_LUT, exporter: { block: 'Avarsh Apparels', signatory: 'R. Kumar' },
+        },
+      },
+    }, { exporter: { signatory: 'Someone Else' } });
+    expect(html).toContain(LUT_LINE);
+    expect(html).not.toContain('WITH PAYMENT OF IGST');
+    expect(html).toContain('R. Kumar');
+    expect(html).not.toContain('Someone Else');
+  });
+
+  test('a final invoice frozen before Phase 7 prints the declarations the server works out for it, and the live signatory', () => {
+    // Its snapshot holds no signatory, and `declarations: null` (the API writes the empty field):
+    // the server works them out from the frozen template and LUT, here under LUT
+    const html = buildExportInvoiceHtml({
+      ...invoiceBase,
+      template: DECLARING_TEMPLATE,
+      status: 'FINAL',
+      invoiceNo: 'EXP/26-27/1050',
+      declarations: UNDER_LUT,
+      finalSnapshot: {
+        at: '2026-12-01 10:05',
+        by: 'Asha Raman',
+        payload: {
+          invoiceNo: 'EXP/26-27/1050', lines: [], totals: {}, plTotals: {}, template: DECLARING_TEMPLATE,
+          declarations: null, exporter: { block: 'Avarsh Apparels' },
+        },
+      },
+    }, { exporter: { signatory: 'R. Kumar' } });
+    expect(html).toContain(LUT_LINE);
+    expect(html).not.toContain('WITH PAYMENT OF IGST');
+    expect(html).toContain('R. Kumar');
+  });
+});

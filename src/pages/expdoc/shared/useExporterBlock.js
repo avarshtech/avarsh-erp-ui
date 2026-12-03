@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { getExporterProfileExtra } from '../../../services/expdoc/expDocService';
 import { readExportSettings } from '../../../services/expdoc/exportSettingsApi';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../../../services/admin/organisationService';
 import { composeExporter } from './exporterBlock';
@@ -8,8 +7,9 @@ import { composeExporter } from './exporterBlock';
  * The exporter block that every printed document in this module carries.
  *
  * It is a printable address, not just a name: Company Profile supplies the address, the IEC,
- * SWIFT, PAN and GST state code, and the export settings the references Company Profile has
- * no columns for (AD code, LUT, REX, AEPC), when set. See composeExporter.
+ * SWIFT, PAN and GST state code and the Authorised Signatory, and the export settings the
+ * references Company Profile has no columns for (AD code, LUT, REX, AEPC), when set. See
+ * composeExporter. A final invoice prints the block the server froze over this one.
  *
  * Shared by the packing list and the stickers so the same header cannot drift
  * between two documents describing the same shipment.
@@ -21,7 +21,6 @@ const useExporterBlock = () => {
 
   useEffect(() => {
     let alive = true;
-    const extra = getExporterProfileExtra();
     // The cached organisation resolves without a request; wrapping it in a promise
     // anyway keeps one code path and one place where state is set.
     const cached = getCachedOrganisation();
@@ -29,7 +28,7 @@ const useExporterBlock = () => {
       Promise.resolve(cached || fetchAndCacheOrganisation()).catch(() => null),
       // Never throws: unreadable settings print the references blank
       readExportSettings(),
-    ]).then(([org, settings]) => { if (alive) setExporter(composeExporter(org, extra, settings)); });
+    ]).then(([org, settings]) => { if (alive) setExporter(composeExporter(org, settings)); });
     return () => { alive = false; };
   }, []);
 

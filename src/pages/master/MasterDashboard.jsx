@@ -17,6 +17,7 @@ import {
   CarOutlined,
   BankOutlined,
   ClusterOutlined,
+  FieldNumberOutlined,
 } from '@ant-design/icons';
 import CategoryMaster from './CategoryMaster';
 import SubCategoryMaster from './SubCategoryMaster';
@@ -29,6 +30,7 @@ import SupplierMaster from './SupplierMaster';
 import VendorMaster from './VendorMaster';
 import TermsConditionsMaster from './TermsConditionsMaster';
 import StyleMaster from './StyleMaster';
+import HsCodeMaster from './HsCodeMaster';
 import PaymentTermsMaster from './PaymentTermsMaster';
 import SizePresetMaster from './SizePresetMaster';
 import ProcessMaster from './ProcessMaster';
@@ -190,6 +192,15 @@ const NAV_GROUPS = [
         Component: StyleMaster,
         loadingKey: 'styles',
         description: 'Garment style references by buyer and season',
+      },
+      {
+        key: 'hs-codes',
+        label: 'HS Codes',
+        icon: <FieldNumberOutlined />,
+        moduleId: 'style-master',
+        Component: HsCodeMaster,
+        loadingKey: null,
+        description: '8-digit ITC-HS codes for styles and export invoice lines',
       },
       {
         key: 'size-presets',

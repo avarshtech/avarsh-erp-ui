@@ -1,23 +1,40 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Alert, App, Button, Col, Drawer, Form, Input, Row, Space, Spin } from 'antd';
+import {
+  Alert, App, Button, Col, Divider, Drawer, Form, Input, InputNumber, Row, Select, Space, Spin,
+} from 'antd';
 import dayjs from 'dayjs';
 import FormDatePicker from '../../../components/form/FormDatePicker';
 import { formatDate } from '../../../utils/formatters';
 import { hasPermission } from '../../../utils/permissions';
+import { numericInputProps } from '../../../utils/inputHelpers';
 import { EXPDOC_MODULE } from '../../../utils/expDocConstants';
 import { getExportSettings, updateExportSettings } from '../../../services/expdoc/exportSettingsApi';
 
 const TEXT_FIELDS = ['adCode', 'lutNumber', 'rexNumber', 'aepcRegnNo', 'starExportHouse'];
 
+/** How a revised invoice is numbered at finalise (the server's InvoiceFinaliseChecks). */
+const REVISION_MODES = [
+  { value: 'SUFFIX', label: 'Same number, with -R1, -R2 …' },
+  { value: 'NEW_NUMBER', label: 'A new EXP number' },
+];
+const FULL_WIDTH = { width: '100%' };
+const RATE_RULES = [{ required: true, message: 'Enter a percentage; 0 turns the warning off' }];
+
 const toForm = (s) => ({
   ...Object.fromEntries(TEXT_FIELDS.map((key) => [key, s[key] || ''])),
   lutValidTo: s.lutValidTo ? dayjs(s.lutValidTo) : null,
+  rateDeviationPercent: s.rateDeviationPercent ?? null,
+  invoiceRevisionMode: s.invoiceRevisionMode || 'SUFFIX',
 });
 
 /**
- * The exporter's statutory references (owner, 2026-12-01): the ones Company Profile has no columns
- * for, printed under "Other References" on every export document. A finalised invoice keeps the
- * values it was finalised with, so a change here never alters one already made.
+ * The export settings, one record:
+ * - the exporter's statutory references (owner, 2026-12-01): the ones Company Profile has no columns
+ *   for, printed under "Other References" on every export document. A finalised invoice keeps the
+ *   values it was finalised with, so a change here never alters one already made;
+ * - the invoice rules (Export Docs Phase 7): how far a line's rate may drift from the order's before
+ *   V-11 warns, and how a revision is numbered. Each invoice keeps the numbering it was first
+ *   finalised under (owner Q2), so a change applies to invoices first numbered after it.
  */
 const ExportSettingsDrawer = ({ open, onClose }) => {
   const { message } = App.useApp();
@@ -48,6 +65,8 @@ const ExportSettingsDrawer = ({ open, onClose }) => {
     const payload = {
       ...Object.fromEntries(TEXT_FIELDS.map((key) => [key, values[key]?.trim() || null])),
       lutValidTo: values.lutValidTo ? values.lutValidTo.format('YYYY-MM-DD') : null,
+      rateDeviationPercent: values.rateDeviationPercent,
+      invoiceRevisionMode: values.invoiceRevisionMode,
       version: record.version,
     };
     setSaving(true);
@@ -121,6 +140,28 @@ const ExportSettingsDrawer = ({ open, onClose }) => {
               <Col xs={24} sm={12}>
                 <Form.Item name="starExportHouse" label="Star export house" rules={[{ max: 100, message: 'At most 100 characters' }]}>
                   <Input maxLength={100} />
+                </Form.Item>
+              </Col>
+            </Row>
+            <Divider titlePlacement="start">Invoice rules</Divider>
+            <Row gutter={12}>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="rateDeviationPercent"
+                  label="Rate deviation allowed"
+                  rules={RATE_RULES}
+                  extra="A line priced further than this from the order's rate is flagged (V-11) and needs a reason before finalise. 0 turns the warning off."
+                >
+                  <InputNumber {...numericInputProps} min={0} max={100} precision={2} suffix="%" style={FULL_WIDTH} />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="invoiceRevisionMode"
+                  label="Revision numbering"
+                  extra="A change applies to invoices first numbered after it. An invoice's revisions keep the numbering it was first finalised under."
+                >
+                  <Select options={REVISION_MODES} />
                 </Form.Item>
               </Col>
             </Row>

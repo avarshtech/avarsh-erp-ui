@@ -1,7 +1,7 @@
 /**
- * Seed data for Export Documentation: the masters the first permitted user saves to the API
- * (expDocStore), and the sample cartons the template preview prints. No document is seeded:
- * packing lists, invoices and sticker runs are the API's (/export-docs/documents).
+ * Seed data for Export Documentation: the sample cartons the template preview prints (expDocStore).
+ * Nothing here is saved. Packing lists, invoices and sticker runs are the API's, and so are the
+ * masters since Export Docs Phase 7 (the HS code master, the signatory, the invoice rules).
  *
  * Conventions carried over from srMockData.js:
  *  - Every date is relative to today via d(offset), so the demo never goes stale.
@@ -18,7 +18,6 @@ import {
   SECTION_KEY,
   PACKING_ENTRY_STATUS,
   LINE_GRAIN,
-  DEFAULT_TENANT_CONFIG,
 } from '../../utils/expDocConstants';
 
 const FY = fiscalYearLabel();
@@ -29,92 +28,6 @@ const ts = (offsetDays, time = '10:00') => `${d(offsetDays)} ${time}`;
 const MENS_SIZES = ['M', 'L', 'XL', 'XXL', 'XXXL'];
 const KIDS_EU_SIZES = ['74', '80', '86', '92', '98', '104', '110', '116', '122', '128', '134', '140'];
 const BABY_SIZES = ['50/56', '62/68', '74/80', '86/92'];
-
-// ─── Masters ────────────────────────────────────────────────────────────────────
-// Incoterms are a fixed list in utils/expDocConstants.js; ports are the API's port catalogue.
-
-// Garment HS codes with their IGST rate. The rate is fiscal rather than stylistic,
-// which is why it lives on the code and not on the style.
-const SEED_HS_CODES = [
-  { code: '6109', description: 'T-shirts, singlets and other vests, knitted', igstRate: 12, defaultForCategory: 'Knit' },
-  { code: '6110', description: 'Jerseys, pullovers, cardigans, knitted', igstRate: 12, defaultForCategory: 'Sweater' },
-  { code: '6203', description: "Men's or boys' suits, trousers, woven", igstRate: 12, defaultForCategory: 'Denim' },
-  { code: '6204', description: "Women's or girls' suits, trousers, woven", igstRate: 12, defaultForCategory: 'Woven' },
-  { code: '6206', description: "Women's or girls' blouses and shirts, woven", igstRate: 12, defaultForCategory: 'Woven' },
-  { code: '6111', description: 'Babies garments and clothing accessories, knitted', igstRate: 12, defaultForCategory: 'Baby' },
-  { code: '6217', description: 'Other made-up clothing accessories', igstRate: 12, defaultForCategory: 'Default' },
-];
-
-/**
- * Buyer commercial profiles — keyed by buyerCode AND buyerName, because the real
- * buyer master supplies ids we cannot know at seed time. Lookup falls back to a
- * neutral default so an unseeded buyer still produces a usable document.
- *
- * Only the demo buyer codes are still read (buyerCodeOf, the reports' buyer list). An
- * invoice's currency and payment terms come from the orders, the tolerance is set on
- * the packing list and the discount on the invoice (owner, 2026-11-17). The consignee
- * and notify party are NOT here — a shipment takes them from the real buyer master.
- */
-const SEED_BUYER_COMMERCIAL = [
-  {
-    buyerCode: 'JOMO',
-    buyerName: 'JOMO BV',
-    currency: 'EUR',
-    incoterm: 'FOB',
-    paymentTerms: 'TT 60 DAYS FROM BL DATE',
-    tolerancePercent: 2,
-    allowMultiInvoicePerPl: false,
-  },
-  {
-    buyerCode: 'VGT',
-    buyerName: 'Van Gennip Textiles BV',
-    currency: 'EUR',
-    incoterm: 'CIF',
-    paymentTerms: 'TT 45 DAYS',
-    tolerancePercent: 0,
-    allowMultiInvoicePerPl: false,
-  },
-  {
-    buyerCode: 'PRENATAL',
-    buyerName: 'Prénatal Moeder en Kind BV',
-    currency: 'EUR',
-    incoterm: 'FOB',
-    paymentTerms: 'D/A 45 DAYS',
-    tolerancePercent: 0,
-    allowMultiInvoicePerPl: false,
-    discountPercent: 3, // the Prénatal 3% discount line (PRD §8.4)
-  },
-];
-
-/** The demo buyer code a real buyer's name maps to, or null; the profiles are keyed by both. */
-export const buyerCodeOf = (buyerName) => {
-  const name = String(buyerName ?? '').trim().toLowerCase();
-  return SEED_BUYER_COMMERCIAL.find((b) => b.buyerName.toLowerCase() === name)?.buyerCode ?? null;
-};
-
-/**
- * Exporter fields the org master does not carry. Mirrors the shape of the SR
- * module's SEED_COMPANY_PROFILE_EXTRA; the real org record supplies name, address,
- * GSTIN, PAN and the bank block.
- */
-const SEED_EXPORTER_PROFILE_EXTRA = {
-  iecNumber: 'AAACS1234F',
-  panNumber: 'AAACS1234F',
-  adCode: '6390004-1900001',
-  lutNumber: 'AD330324000123X',
-  gstStateCode: '33',
-  swiftCode: 'UCBAINBB033',
-  aepcRegnNo: 'TN/12345/2019',
-  rexNumber: 'INREX3300123',
-  starExportHouse: 'Two Star Export House — Cert. 33/2024',
-  signatory: 'Authorised Signatory',
-  declarations: [
-    { order: 1, code: 'IGST', text: 'SUPPLY MEANT FOR EXPORT WITH PAYMENT OF IGST' },
-    { order: 2, code: 'ORIGIN', text: 'We declare that the goods are wholly obtained / produced in India.' },
-    { order: 3, code: 'TRUE_VALUE', text: 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.' },
-  ],
-  invoiceSeries: [{ code: 'EXP', label: 'Export commercial invoice' }],
-};
 
 // ─── Packing entries ────────────────────────────────────────────────────────────
 
@@ -200,8 +113,6 @@ const buildPackingEntries = () => [
     buyerName: 'JOMO BV',
     styleNo: 'ST-2026-0441',
     garmentName: "Men's Slim Fit Polo",
-    // Drives the HS-code default. No such field exists on the real style master —
-    // see the data-gap ledger; the API phase owes stl_styles.hs_code.
     garmentCategory: 'Knit',
     compositionText: '95% COTTON 5% ELASTANE',
     // What a sticker prints as `carton.season` for every carton of this entry.
@@ -389,27 +300,3 @@ export const buildSampleEntries = () => {
   groupSeq = 0;
   return buildPackingEntries();
 };
-
-/**
- * The statutory references an exporter prints on a customs invoice. The demo values in
- * SEED_EXPORTER_PROFILE_EXTRA are not this exporter's, so the masters the API keeps start
- * without them: IEC, SWIFT, PAN and GST state code come from the organisation master (Company
- * Profile), the rest from the export settings (owner, 2026-12-01).
- */
-const STATUTORY_REFERENCES = new Set([
-  'iecNumber', 'panNumber', 'gstStateCode', 'adCode', 'lutNumber', 'swiftCode', 'aepcRegnNo', 'rexNumber',
-  'starExportHouse',
-]);
-
-/**
- * The export masters as first saved to the API: HS codes, buyer commercial profiles, exporter
- * profile, tenant config. Exchange rates are not here: an invoice reads the customs rate list.
- */
-export const buildSeedMasters = () => ({
-  hsCodes: SEED_HS_CODES,
-  buyerCommercial: SEED_BUYER_COMMERCIAL,
-  exporterProfileExtra: Object.fromEntries(
-    Object.entries(SEED_EXPORTER_PROFILE_EXTRA).filter(([k]) => !STATUTORY_REFERENCES.has(k)),
-  ),
-  tenantConfig: { ...DEFAULT_TENANT_CONFIG },
-});

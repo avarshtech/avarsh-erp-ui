@@ -415,30 +415,14 @@ export const FIELD_CLASS_LABELS = {
 // Only confirmed / in-production orders with unshipped balance may be packed.
 export const PACKABLE_ORDER_STATUSES = ['CONFIRMED', 'IN_PRODUCTION'];
 
-// ─── Defaults, overridable per tenant ───────────────────────────────────────────
+// ─── Calculation constants ──────────────────────────────────────────────────────
+// The same as the server's TenantConfig defaults, and never stored or edited (owner Q5, Export Docs
+// Phase 7): stored totals and V-10's comparisons are made at these scales. The invoice rules (rate
+// deviation %, revision numbering) are the export settings' (/export-docs/settings).
 export const DEFAULT_TENANT_CONFIG = {
-  fourEyesEnabled: true,
   cbmDivisor: 1000000,
   cbmDecimals: 3,
   weightDecimals: 3,
   weightPerPieceDecimals: 5, // the DM 5-decimal requirement (PRD §7.4)
   defaultTolerancePercent: 0,
-  // V-11: how far an invoice rate may drift from the order's FOB price before the
-  // approver is warned. Per PRD §8.5 this is "configurable %", not a fixed rule.
-  rateDeviationPercent: 5,
-  // §17: default revision style for an approved invoice. 'SUFFIX' keeps the number
-  // and appends R1/R2 so the approved series stays gapless (BR-02); the alternative
-  // the PRD allows is cancel-and-reissue.
-  invoiceRevisionMode: 'SUFFIX',
-  /*
-   * §16 / BR-11: an OPTIONAL second approval, by Finance, of the invoice's
-   * financial block — rate, FX, charges, tax, total. Off by default because the PRD
-   * makes it optional; on, an invoice cannot be approved until someone in
-   * `financeRoles` has signed the figures off.
-   *
-   * The ERP has no field-level rights, so this approximates them: rather than
-   * restricting who may EDIT the money, it requires a second person to CONFIRM it.
-   */
-  financeApprovalRequired: false,
-  financeRoles: ['Finance', 'Finance Manager', 'Admin', 'Super Admin'],
 };
