@@ -34,6 +34,22 @@ export const fromApi = (dto) => {
   };
 };
 
+/**
+ * What the screens and the template preview print beside a shipment's own fields: a copy of the record, its consignee
+ * and notify party null when it has none, with the order numbers and the container count derived. Read-only, and
+ * never sent back. It is the shipment's display decoration, kept in `expDocMockShipments` as `decorate` until Export
+ * Docs Phase 8.
+ */
+export const decorateShipment = (shipment) => {
+  if (!shipment) return shipment;
+  const out = JSON.parse(JSON.stringify(shipment));
+  out.consignee = shipment.consignee || null;
+  out.notify = shipment.notify || null;
+  out.orderNos = (shipment.orders || []).map((o) => o.orderNo).filter(Boolean);
+  out.containerCount = (shipment.containerNos || []).length;
+  return out;
+};
+
 const textOrNull = (v) => {
   const t = typeof v === 'string' ? v.trim() : v;
   return t === '' || t == null ? null : t;
