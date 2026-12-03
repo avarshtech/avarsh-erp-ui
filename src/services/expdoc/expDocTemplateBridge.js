@@ -7,7 +7,7 @@
  * call the API themselves: expDocService fetches the chosen template here and hands
  * the snapshot in.
  */
-import { apiTemplateSummaries, getTemplate } from './expDocTemplateStore';
+import { apiTemplateSummaries, readTemplate } from './expDocTemplateStore';
 import { TEMPLATE_STATUS } from '../../utils/expDocConstants';
 import { rankTemplateCandidates } from '../../utils/expDocTemplateSchema';
 import { isSystemTemplateId, pickLayout } from '../../utils/expDocSystemTemplates';
@@ -42,7 +42,7 @@ export const loadTemplateSnapshot = async (id) => {
   if (!id) return null;
   const key = String(id);
   if (!snapshots.has(key)) {
-    const snapshot = snapshotOf(await getTemplate(id));
+    const snapshot = snapshotOf(await readTemplate(id));
     if (!snapshot?.isSystem && snapshot?.status !== TEMPLATE_STATUS.ACTIVE) return snapshot;
     snapshots.set(key, snapshot);
     if (snapshots.size > SNAPSHOT_CACHE_SIZE) snapshots.delete(snapshots.keys().next().value);

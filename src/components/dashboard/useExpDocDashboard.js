@@ -1,16 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
-import { hasModuleAccess } from '../../utils/permissions';
+import { hasPermission } from '../../utils/permissions';
 import { getExpDocDashboard } from '../../services/expdoc/expDocService';
 
 /**
- * Permission-gated Export Documentation dashboard fetch.
+ * Permission-gated Export Documentation dashboard fetch: the server's card
+ * (GET /dashboard/export-docs), which needs packing-list view.
  *
- * Returns null data when the user cannot see packing lists, so every export widget
+ * Returns null data when the user cannot view packing lists, so every export widget
  * renders nothing and the Dashboard is byte-for-byte what it was before this module
- * existed — the same contract `useSampleDashboard` holds.
+ * existed — the same contract `useSampleDashboard` holds. Asked quietly: a card that
+ * cannot load renders empty rather than toasting on the dashboard.
  */
 const useExpDocDashboard = () => {
-  const enabled = hasModuleAccess('export-packing-list');
+  const enabled = hasPermission('export-packing-list', 'view');
   const [state, setState] = useState({ data: null, loading: enabled });
   const [tick, setTick] = useState(0);
 
@@ -19,7 +21,7 @@ const useExpDocDashboard = () => {
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelled = false;
-    getExpDocDashboard()
+    getExpDocDashboard({ silent: true })
       .then((data) => { if (!cancelled) setState({ data, loading: false }); })
       .catch(() => { if (!cancelled) setState({ data: null, loading: false }); });
     return () => { cancelled = true; };

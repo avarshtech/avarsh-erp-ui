@@ -1,6 +1,7 @@
-// Node-only: the export document store against a stubbed API — the masters loaded and seeded, and
-// everything else the API's own records, laid over every load from the mirrors and never written:
-// shipments, packing lists, invoices, sticker runs and Carton Packing entries.
+// Node-only: the export document store against a stubbed API — the masters loaded and seeded, the template
+// preview's sample cartons, and the API's shipments laid over every load from their mirror and never written.
+// The packing lists, invoices, sticker runs and Carton Packing entries are the server's to read (Export Docs
+// Phase 6): the store holds none of them.
 //   npx vitest run src/services/expdoc/expDocStore.test.js
 import {
   describe, test, expect, vi, beforeEach,
@@ -8,9 +9,7 @@ import {
 
 const api = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn() }));
 const perms = vi.hoisted(() => ({ granted: new Set() }));
-const mirrors = vi.hoisted(() => ({
-  lists: [], invoices: [], runs: [], shipments: [], entries: [],
-}));
+const mirror = vi.hoisted(() => ({ shipments: [] }));
 
 vi.mock('./expDocDocumentApi.js', () => ({
   DOCUMENT_KIND: {
@@ -19,11 +18,7 @@ vi.mock('./expDocDocumentApi.js', () => ({
   listDocuments: (...a) => api.list(...a),
   saveDocuments: (...a) => api.save(...a),
 }));
-vi.mock('./expDocShipmentMirror.js', () => ({ mirroredShipments: () => mirrors.shipments.map((s) => ({ ...s })) }));
-vi.mock('./expDocPackingMirror.js', () => ({ mirroredPackingEntries: () => mirrors.entries.map((e) => ({ ...e })) }));
-vi.mock('./expDocPlMirror.js', () => ({ mirroredPackingLists: () => mirrors.lists.map((pl) => ({ ...pl })) }));
-vi.mock('./expDocInvoiceMirror.js', () => ({ mirroredInvoices: () => mirrors.invoices.map((inv) => ({ ...inv })) }));
-vi.mock('./expDocStickerRunMirror.js', () => ({ mirroredStickerRuns: () => mirrors.runs.map((run) => ({ ...run })) }));
+vi.mock('./expDocShipmentMirror.js', () => ({ mirroredShipments: () => mirror.shipments.map((s) => ({ ...s })) }));
 vi.mock('../../utils/permissions.js', () => ({
   hasPermission: (key, op) => perms.granted.has(`${key}:${op}`),
 }));
@@ -55,7 +50,7 @@ beforeEach(() => {
   api.list.mockReset();
   api.save.mockReset();
   perms.granted = new Set(['export-packing-list:view', 'export-invoice:view']);
-  Object.keys(mirrors).forEach((k) => { mirrors[k] = []; });
+  mirror.shipments = [];
 });
 
 describe('the masters', () => {
@@ -76,8 +71,8 @@ describe('the masters', () => {
     api.list.mockResolvedValue([...archived, settings]);
     await syncDocuments();
     const db = loadDb();
-    expect(db.stickerRuns).toEqual([]);
-    expect(db.packingLists).toEqual([]);
+    expect(db).not.toHaveProperty('packingLists');
+    expect(db).not.toHaveProperty('stickerRuns');
     expect(db).not.toHaveProperty('audit');
     expect(db).not.toHaveProperty('docSeq');
   });
@@ -126,40 +121,33 @@ describe('the masters', () => {
   });
 });
 
-describe('the API\'s records', () => {
-  test('are the mirrors, laid over every load: shipments, packing lists, invoices, sticker runs and entries', async () => {
-    mirrors.shipments = [{ id: 4, shipmentNo: 'SHP/26-27/1004' }];
-    mirrors.lists = [{ id: 41, plNo: 'PKL/26-27/1041', status: 'FINAL', version: 3 }];
-    mirrors.invoices = [{ id: 77, invoiceNo: 'EXP/26-27/1061', status: 'FINAL', version: 4 }];
-    mirrors.runs = [{ id: 71, runNo: 'STK/26-27/1001', plNo: 'PKL/26-27/1041', shipmentId: 4 }];
-    mirrors.entries = [{ id: 5, packingNo: 'CPK/26-27/1005' }];
+describe('what a load holds besides the masters', () => {
+  test('the template preview\'s sample cartons and the mirrored shipments, and none of the server\'s documents', async () => {
+    mirror.shipments = [{ id: 4, shipmentNo: 'SHP/26-27/1004' }];
     api.list.mockResolvedValue([settings]);
     await syncDocuments();
 
     const db = loadDb();
-    expect(db.shipments).toEqual(mirrors.shipments);
-    expect(db.packingLists).toEqual(mirrors.lists);
-    expect(db.invoices).toEqual(mirrors.invoices);
-    expect(db.stickerRuns).toEqual(mirrors.runs);
-    expect(db.packingEntries).toEqual(mirrors.entries);
+    expect(Object.keys(db).sort()).toEqual(['masters', 'sampleEntries', 'shipments']);
+    expect(db.shipments).toEqual(mirror.shipments);
+    expect(db.sampleEntries.length).toBeGreaterThan(0);
   });
 
   test('a module that changes them, or the masters, writes nothing: the next load is the API\'s again', async () => {
-    mirrors.lists = [{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }];
-    mirrors.runs = [{ id: 71, runNo: 'STK/26-27/1001' }];
+    mirror.shipments = [{ id: 4, shipmentNo: 'SHP/26-27/1004', status: 'OPEN' }];
     api.list.mockResolvedValue([settings]);
     api.save.mockImplementation(echo);
     await syncDocuments();
 
     const db = loadDb();
-    db.packingLists[0].status = 'FINAL';
-    db.stickerRuns.push({ id: 72, runNo: 'STK/26-27/1002' });
+    db.shipments[0].status = 'CLOSED';
+    db.sampleEntries.length = 0;
     db.masters.hsCodes = [];
 
     expect(api.save).not.toHaveBeenCalled();
     const after = loadDb();
-    expect(after.packingLists).toEqual([{ id: 41, plNo: 'PKL/26-27/1041', status: 'DRAFT', version: 3 }]);
-    expect(after.stickerRuns).toEqual([{ id: 71, runNo: 'STK/26-27/1001' }]);
+    expect(after.shipments).toEqual([{ id: 4, shipmentNo: 'SHP/26-27/1004', status: 'OPEN' }]);
+    expect(after.sampleEntries.length).toBeGreaterThan(0);
     expect(after.masters.hsCodes).toEqual([{ code: '6109' }]);
   });
 });

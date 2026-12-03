@@ -1,15 +1,14 @@
 /**
- * The API's shipments, mirrored in memory for the export document rules that read them
+ * The API's shipments, mirrored in memory for the browser modules that read them
  * synchronously (expDocStore).
  *
- * Packing lists, invoices, stickers, reports and the dashboard are modules that read
- * `db.shipments` synchronously. loadDb() lays this mirror over the documents and
- * nothing writes it back (expDocStore), so no shipment is ever kept in the browser:
- * the API holds the only record. The facade syncs the mirror before each mock call
- * that reads shipments.
+ * The template preview (expDocMockSamples) reads `db.shipments` synchronously. loadDb()
+ * lays this mirror over the masters and nothing writes it back (expDocStore), so no
+ * shipment is ever kept in the browser: the API holds the only record. The facade syncs
+ * the mirror before each mock call that reads shipments.
  *
- * - It holds the OPEN shipments of the working branch, plus every shipment a document
- *   loaded names (any status, any of the user's branches).
+ * - It holds the OPEN shipments of the working branch, plus every shipment a call names
+ *   (any status, any of the user's branches).
  * - It is fresh for 30 s, and concurrent syncs share one request. A failed refresh
  *   keeps the last good copy.
  * - Saves, closes, reopens and deletes write it at once, so a document never waits

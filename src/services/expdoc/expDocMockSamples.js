@@ -71,7 +71,7 @@ export const getTemplateSample = async (template) => {
     template: t,
     pl: samplePl,
     // Decorated, so the preview prints the consignee, notify party and orders.
-    shipment: shipment ? decorateShipment(shipment, db) : null,
+    shipment: shipment ? decorateShipment(shipment) : null,
     entry: { garmentName: entry.garmentName, compositionText: entry.compositionText, orderNo: entry.orderNo },
     // A sticker prints `style.*` and the season per carton, from the carton's own entry.
     ...(t.docType === DOC_TYPE.STICKER ? { styleByEntry: { [entry.id]: entryStyle(entry) } } : {}),

@@ -7,10 +7,11 @@
  */
 /*
  * The report sources whose rows carry a currency, from the API catalog (SalesDataSources.ORDERS,
- * StyleDataSources.COST_SHEETS). The catalog endpoint is open to report designers only, so a report
- * viewer cannot ask it; a report built without its currency column is still one of these sources.
+ * StyleDataSources.COST_SHEETS, ExportDocDataSources' export_invoices). The catalog endpoint is open
+ * to report designers only, so a report viewer cannot ask it; a report built without its currency
+ * column is still one of these sources.
  */
-const SOURCES_WITH_CURRENCY = new Set(['orders', 'cost_sheets']);
+const SOURCES_WITH_CURRENCY = new Set(['orders', 'cost_sheets', 'export_invoices']);
 
 /** Whether a report's rows can be in more than one currency: its source has a currency field. */
 export const sourceHasCurrency = (definition) => SOURCES_WITH_CURRENCY.has(definition?.dataSourceKey)

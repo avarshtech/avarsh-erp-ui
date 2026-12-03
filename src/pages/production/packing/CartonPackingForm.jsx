@@ -25,7 +25,7 @@ import { getAllSizePresets } from '../../../services/master/sizePresetService';
 import {
   getPackingEntry, createPackingEntry, updatePackingEntry, setPackingEntryStatus,
 } from '../../../services/production/packingService';
-import { afterPackingEntrySaved, packingListsOfEntries } from '../../../services/expdoc/expDocService';
+import { packingListsOfEntries } from '../../../services/expdoc/expDocService';
 import { resolveOrderSizes, orderPosOf } from '../../../utils/orderSizes';
 import CartonGroupEditor from './CartonGroupEditor';
 import PackAsPlan from './PackAsPlan';
@@ -262,7 +262,6 @@ const CartonPackingForm = () => {
     setGroups(saved.groups || []);
     setIsDirty(false);
     clearDirty();
-    afterPackingEntrySaved(saved);
     return saved;
   }, [form, orderId, sizes, orderBreakdown, groups, isSaved, entryId, record, clearDirty]);
 
@@ -291,7 +290,6 @@ const CartonPackingForm = () => {
           // Unsaved edits are saved first; the complete command goes with the version the entry holds then
           const current = isDirty ? await persist() : record;
           const saved = await setPackingEntryStatus(current.id, PACKING_ENTRY_STATUS.COMPLETED, current.version);
-          afterPackingEntrySaved(saved);
           setRecord(saved);
           setGroups(saved.groups || []);
           message.success(`${saved.packingNo} marked complete`);
@@ -316,7 +314,6 @@ const CartonPackingForm = () => {
         setBusy('reopen');
         try {
           const saved = await setPackingEntryStatus(record.id, PACKING_ENTRY_STATUS.OPEN, record.version);
-          afterPackingEntrySaved(saved);
           setRecord(saved);
           setGroups(saved.groups || []);
           message.success(`${saved.packingNo} reopened`);

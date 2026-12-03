@@ -8,6 +8,7 @@ import { PL_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { PL_STATUS_LABELS } from '../../../utils/expDocConstants';
 import { buildPackingListHtml, buildExportInvoiceHtml } from '../../../utils/expDocHtml';
 import { openPrintWindow, documentFileName } from '../../../utils/printDoc';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import {
   getShipmentDocumentSet, getPackingList, getInvoice, getShipment,
 } from '../../../services/expdoc/expDocService';
@@ -49,7 +50,8 @@ const ShipmentDocumentSet = ({ open, shipmentId, onClose }) => {
     try {
       setData(await getShipmentDocumentSet(shipmentId));
     } catch (e) {
-      message.error(e.message || 'Failed to load the document set');
+      // The set is the server's (/export-docs/shipments/{id}/documents): the interceptor has shown its refusal
+      toastUnlessHandled(message, e, 'Failed to load the document set');
       setData(null);
     } finally {
       setLoading(false);

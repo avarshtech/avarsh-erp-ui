@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Card, Progress, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { hasModuleAccess } from '../../utils/permissions';
+import { hasPermission } from '../../utils/permissions';
 import { EXPDOC_MODULE } from '../../utils/expDocConstants';
 import { packingStatusReport } from '../../services/expdoc/expDocService';
 
@@ -14,20 +14,21 @@ const int = (v) => (Number(v) || 0).toLocaleString('en-IN');
  *
  * The integration map is bidirectional: the packing list reads the order, and the
  * order should be able to see what has been packed against it without anyone leaving
- * the screen.
+ * the screen. The figures are the server's packing-status report for the whole order
+ * (/export-docs/reports/packing-status), asked quietly: a refusal shows no toast here.
  *
- * Renders NOTHING when the module is inaccessible or the order has no packing, so
- * OrderView is unchanged for everyone else — the same contract OrderSampleRequestSummaryCard
- * already keeps.
+ * Renders NOTHING when the user cannot view packing lists or the order has no packing,
+ * so OrderView is unchanged for everyone else — the same contract
+ * OrderSampleRequestSummaryCard already keeps.
  */
 const OrderPackingSummaryCard = ({ orderNo }) => {
   const navigate = useNavigate();
   const [rows, setRows] = useState(null);
-  const enabled = hasModuleAccess(EXPDOC_MODULE.PACKING_LIST);
+  const enabled = hasPermission(EXPDOC_MODULE.PACKING_LIST, 'view');
 
   useEffect(() => {
     if (!enabled || !orderNo) return;
-    packingStatusReport({ orderNo, size: 500 })
+    packingStatusReport({ orderNo, size: 500 }, { silent: true })
       .then((r) => setRows(r.content || []))
       .catch(() => setRows([]));
   }, [enabled, orderNo]);

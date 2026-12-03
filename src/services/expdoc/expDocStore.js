@@ -2,15 +2,15 @@
  * The Export Documentation document store: the export masters (HS codes, buyer commercial profiles,
  * the exporter's extras, tenant config), kept by the API (/export-docs/documents, expDocDocumentApi)
  * as one SETTINGS document and held here in memory for the modules that still run in the browser
- * (expDocMock*.js: the reports, the dashboard, the document set).
+ * (expDocMock*.js: the masters' lookups and the template preview).
  *
- * Those modules read one `db` object synchronously — `loadDb()` — and stay as they were. Everything
- * else in it is the API's own records, held in in-memory mirrors laid over every load and never
- * saved: shipments, packing lists (since Export Docs Phase 1), invoices (Phase 2), carton sticker runs
- * (Phase 3) and Carton Packing entries (expDocShipmentMirror, expDocPlMirror, expDocInvoiceMirror,
- * expDocStickerRunMirror, expDocPackingMirror). The copies the web app once saved as documents —
- * packing lists, invoices, sticker runs and its audit lines — are archived on the server, and are
- * neither read nor written here.
+ * Those modules read one `db` object synchronously — `loadDb()` — and stay as they were. Besides the
+ * masters it holds the template preview's sample cartons and the API's open shipments, mirrored in
+ * memory (expDocShipmentMirror), laid over every load and never saved. The packing lists, invoices,
+ * sticker runs and Carton Packing entries are read on the server, by every report, card and count
+ * that shows them (Export Docs Phase 6). The copies the web app once saved as documents — packing
+ * lists, invoices, sticker runs and its audit lines — are archived on the server, and are neither
+ * read nor written here.
  *
  * - `syncDocuments()` loads the masters, fresh within 30 s; a forced sync always reloads. Never
  *   throws: the modules read the last good copy.
@@ -20,10 +20,6 @@
  */
 import { buildSampleEntries, buildSeedMasters } from './expDocMockData';
 import { mirroredShipments } from './expDocShipmentMirror';
-import { mirroredPackingEntries } from './expDocPackingMirror';
-import { mirroredPackingLists } from './expDocPlMirror';
-import { mirroredInvoices } from './expDocInvoiceMirror';
-import { mirroredStickerRuns } from './expDocStickerRunMirror';
 import { listDocuments, saveDocuments, DOCUMENT_KIND } from './expDocDocumentApi';
 import { EXPDOC_MODULE } from '../../utils/expDocConstants';
 import { hasPermission } from '../../utils/permissions';
@@ -116,10 +112,6 @@ export const loadDb = () => {
     masters: clone(masters),
     sampleEntries: clone(sampleEntries),
     shipments: mirroredShipments(),
-    packingLists: mirroredPackingLists(),
-    invoices: mirroredInvoices(),
-    stickerRuns: mirroredStickerRuns(),
-    packingEntries: mirroredPackingEntries(),
   };
 };
 

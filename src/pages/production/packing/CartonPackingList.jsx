@@ -14,7 +14,7 @@ import {
   PACKING_ENTRY_STATUS, PACKING_ENTRY_STATUS_LABELS,
 } from '../../../utils/expDocConstants';
 import { searchPackingEntries, deletePackingEntry } from '../../../services/production/packingService';
-import { packingListsOfEntries, afterPackingEntryDeleted } from '../../../services/expdoc/expDocService';
+import { packingListsOfEntries } from '../../../services/expdoc/expDocService';
 import { buildCartonPackingColumns } from './CartonPackingColumns';
 import CartonPackingView from './CartonPackingView';
 import DailyPackingSummary from './DailyPackingSummary';
@@ -91,7 +91,6 @@ const CartonPackingList = () => {
     async (record) => {
       try {
         await deletePackingEntry(record.id);
-        afterPackingEntryDeleted(record);
         message.success(`${record.packingNo} deleted`);
         fetchData();
         setSummaryKey((k) => k + 1);

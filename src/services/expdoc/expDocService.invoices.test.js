@@ -1,7 +1,7 @@
-// Node-only: the facade's export-invoice section against a stubbed invoice client and mirrors —
-// a draft's edits sent as the header, the rates (with their reason) and the HS codes, each at the
-// version the step before answered with; every answer in the invoice mirror; the lifecycle
-// actions reading the shipment again; a revision and a delete re-reading the mirror.
+// Node-only: the facade's export-invoice section against a stubbed invoice client — a draft's edits sent as
+// the header, the rates (with their reason) and the HS codes, each at the version the step before answered
+// with; every answer handed back as the server gave it (no browser copy is kept since Export Docs Phase 6);
+// the lifecycle actions, a revision and a delete reading the shipment again.
 //   npx vitest run src/services/expdoc/expDocService.invoices.test.js
 import {
   describe, test, expect, vi, beforeEach,
@@ -25,30 +25,22 @@ const inv = vi.hoisted(() => ({
   cancelApiInvoice: vi.fn(),
   reviseApiInvoice: vi.fn(),
 }));
-const mirror = vi.hoisted(() => ({
-  syncInvoiceMirror: vi.fn(), mirrorPutInvoice: vi.fn((x) => x), mirrorRemoveInvoice: vi.fn(),
-}));
 const shipments = vi.hoisted(() => ({ getApiShipment: vi.fn(), mirrorPut: vi.fn() }));
 
 vi.mock('./invoiceApi.js', () => inv);
-vi.mock('./expDocInvoiceMirror.js', () => mirror);
 vi.mock('./shipmentApi.js', () => ({ getApiShipment: (...a) => shipments.getApiShipment(...a) }));
 vi.mock('./expDocShipmentMirror.js', () => ({
   syncShipmentMirror: vi.fn(), mirrorPut: (...a) => shipments.mirrorPut(...a), mirrorRemove: vi.fn(),
 }));
 // What the rest of the facade leans on, kept out of the run
 vi.mock('./packingListApi.js', () => ({}));
-vi.mock('./expDocPlMirror.js', () => ({ syncPlMirror: vi.fn(), mirrorPutPl: vi.fn(), mirrorRemovePl: vi.fn() }));
-vi.mock('./expDocStore.js', () => ({ syncDocuments: vi.fn() }));
 vi.mock('./stickerRunApi.js', () => ({}));
-vi.mock('./expDocStickerRunMirror.js', () => ({ syncStickerRunMirror: vi.fn(), mirrorPutStickerRun: vi.fn() }));
-vi.mock('./expDocPackingMirror.js', () => ({
-  syncPackingMirror: vi.fn(), putPackingEntry: vi.fn(), removePackingEntry: vi.fn(), canReadPacking: vi.fn(),
-}));
+vi.mock('./exportReportsApi.js', () => ({}));
+vi.mock('./expDocDashboardApi.js', () => ({}));
+vi.mock('./expDocReadAdapter.js', () => ({}));
+vi.mock('./expDocStore.js', () => ({ syncDocuments: vi.fn() }));
 vi.mock('./expDocMockMasters.js', () => ({}));
-vi.mock('./expDocMockShipments.js', () => ({ documentShipmentIds: () => [], openShipmentOrderIds: () => [] }));
-vi.mock('./expDocMockReports.js', () => ({}));
-vi.mock('./expDocMockDashboard.js', () => ({}));
+vi.mock('./expDocMockShipments.js', () => ({ decorate: (s) => s }));
 vi.mock('./expDocMockData.js', () => ({ buyerCodeOf: () => null }));
 vi.mock('./expDocTemplateStore.js', () => ({}));
 vi.mock('./expDocTemplateBridge.js', () => ({ listTemplateCandidates: vi.fn(), findNewerTemplateRevision: vi.fn() }));
@@ -80,22 +72,21 @@ const answer = (version, extra = {}) => Promise.resolve(draftInvoice({ version, 
 
 beforeEach(() => {
   Object.values(inv).forEach((fn) => fn.mockReset());
-  Object.values(mirror).forEach((fn) => fn.mockClear());
   shipments.getApiShipment.mockReset();
   shipments.getApiShipment.mockResolvedValue({ id: 7, status: 'OPEN' });
   shipments.mirrorPut.mockReset();
 });
 
 describe('a draft\'s edits', () => {
-  test('the header alone goes whole, at the version read', async () => {
-    inv.updateApiInvoiceHeader.mockReturnValue(answer(4, { reference: 'LC 4471' }));
+  test('the header alone goes whole, at the version read, and the answer is the server\'s', async () => {
+    const reply = draftInvoice({ version: 4, reference: 'LC 4471' });
+    inv.updateApiInvoiceHeader.mockResolvedValue(reply);
     const saved = await facade.updateInvoice(draftInvoice(), { reference: 'LC 4471' });
 
     expect(inv.updateApiInvoiceHeader).toHaveBeenCalledWith(77, expect.objectContaining({ version: 3, reference: 'LC 4471' }));
     expect(inv.overrideApiRates).not.toHaveBeenCalled();
     expect(inv.setApiHsCodes).not.toHaveBeenCalled();
-    expect(saved).toMatchObject({ version: 4, reference: 'LC 4471' });
-    expect(mirror.mirrorPutInvoice).toHaveBeenCalledWith(saved);
+    expect(saved).toBe(reply);
   });
 
   test('header, then rates with their reason, then HS codes, each at the version the step before answered with', async () => {
@@ -113,7 +104,6 @@ describe('a draft\'s edits', () => {
     expect(inv.overrideApiRates).toHaveBeenCalledWith(77, 4, [{ lineId: 400, rate: 9 }], 'Agreed with the buyer by mail');
     expect(inv.setApiHsCodes).toHaveBeenCalledWith(77, 5, [{ lineId: 401, hsCode: '61059000' }]);
     expect(saved.version).toBe(6);
-    expect(mirror.mirrorPutInvoice).toHaveBeenCalledTimes(3);
   });
 
   test('a changed rate needs a reason; nothing changed sends nothing', async () => {
@@ -161,15 +151,21 @@ describe('the commands of a draft', () => {
     expect(inv.acknowledgeApiInvoiceFinding).toHaveBeenCalledWith(77, 3, finding, 'One carton is a sample box');
     expect(shipments.getApiShipment).not.toHaveBeenCalled();
   });
+
+  test('one invoice is the server\'s answer as it is', async () => {
+    const reply = draftInvoice({ version: 9 });
+    inv.getApiInvoice.mockResolvedValue(reply);
+    expect(await facade.getInvoice(77)).toBe(reply);
+    expect(inv.getApiInvoice).toHaveBeenCalledWith(77);
+  });
 });
 
 describe('the lifecycle', () => {
-  test('finalise, release and cancel land in the mirror and read the shipment again', async () => {
+  test('finalise, release and cancel answer as the server does and read the shipment again', async () => {
     inv.finaliseApiInvoice.mockReturnValue(answer(4, { status: 'FINAL', invoiceNo: 'EXP/26-27/1061' }));
     const final = await facade.changeInvoiceStatus(draftInvoice(), 'FINAL');
     expect(inv.finaliseApiInvoice).toHaveBeenCalledWith(77, 3);
     expect(final.invoiceNo).toBe('EXP/26-27/1061');
-    expect(mirror.mirrorPutInvoice).toHaveBeenCalledWith(final);
     expect(shipments.getApiShipment).toHaveBeenCalledWith(7, { silent: true });
     expect(shipments.mirrorPut).toHaveBeenCalledWith({ id: 7, status: 'OPEN' });
 
@@ -185,24 +181,28 @@ describe('the lifecycle', () => {
     await expect(facade.changeInvoiceStatus(draftInvoice(), 'EXPORTED')).rejects.toThrow('not moved to EXPORTED directly');
   });
 
-  test('a revision answers with the new draft and reads the mirror again: the invoice it supersedes changed too', async () => {
+  test('a shipment that cannot be read again leaves the action standing', async () => {
+    shipments.getApiShipment.mockRejectedValue(new Error('Network Error'));
+    inv.finaliseApiInvoice.mockReturnValue(answer(4, { status: 'FINAL' }));
+    await expect(facade.changeInvoiceStatus(draftInvoice(), 'FINAL')).resolves.toMatchObject({ status: 'FINAL' });
+    expect(shipments.mirrorPut).not.toHaveBeenCalled();
+  });
+
+  test('a revision answers with the new draft and reads the shipment again', async () => {
     inv.reviseApiInvoice.mockReturnValue(answer(0, { id: 78, revision: 1 }));
     const draft = await facade.reviseInvoice(draftInvoice({ status: 'FINAL', version: 5 }), 'Buyer asked for a new reference');
     expect(inv.reviseApiInvoice).toHaveBeenCalledWith(77, 5, 'Buyer asked for a new reference');
     expect(draft).toMatchObject({ id: 78, revision: 1 });
-    expect(mirror.syncInvoiceMirror).toHaveBeenCalledWith({ force: true });
     expect(shipments.getApiShipment).toHaveBeenCalledWith(7, { silent: true });
   });
 
-  test('a delete by the record: a draft revision reads the mirror again, as the invoice it revised comes back', async () => {
+  test('a delete by the record, a draft revision\'s too, reads the shipment again', async () => {
     inv.deleteApiInvoice.mockResolvedValue('');
     await facade.deleteInvoice({ id: 77, version: 3, revision: 0, shipmentId: 7 });
     expect(inv.deleteApiInvoice).toHaveBeenCalledWith(77, 3);
-    expect(mirror.mirrorRemoveInvoice).toHaveBeenCalledWith(77);
-    expect(mirror.syncInvoiceMirror).not.toHaveBeenCalled();
 
     await facade.deleteInvoice({ id: 78, version: 1, revision: 1, shipmentId: 7 });
-    expect(mirror.syncInvoiceMirror).toHaveBeenCalledWith({ force: true });
+    expect(inv.deleteApiInvoice).toHaveBeenCalledWith(78, 1);
     expect(shipments.getApiShipment).toHaveBeenCalledTimes(2);
   });
 });

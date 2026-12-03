@@ -383,7 +383,7 @@ const buildPackingEntries = () => [
 
 /**
  * Sample cartons for the template preview only: packing lists bind the REAL Carton
- * Packing entries (expDocPackingMirror), never these. Never saved anywhere.
+ * Packing entries (on the server), never these. Never saved anywhere.
  */
 export const buildSampleEntries = () => {
   groupSeq = 0;

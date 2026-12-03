@@ -12,19 +12,10 @@
  * locking (the mock throws the same 409 shape axiosInstance already routes to the
  * global ConflictDialog).
  */
-import { getCurrentUser } from '../../utils/permissions';
-
 export const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
 /** Deep copy on every read so callers can never mutate the store in place. */
 export const clone = (v) => JSON.parse(JSON.stringify(v));
-
-/** Throw with a typed `.code` so screens can branch, mirroring backend error codes. */
-export const fail = (code, msg) => {
-  const e = new Error(msg);
-  e.code = code;
-  throw e;
-};
 
 /** Optimistic-lock rejection in the exact shape axiosInstance detects. */
 export const failConflict = (entity, expected, actual) => {
@@ -36,43 +27,11 @@ export const failConflict = (entity, expected, actual) => {
   throw e;
 };
 
-export const currentUserName = () => {
-  const u = getCurrentUser();
-  if (!u) return 'User';
-  if (typeof u === 'string') return u;
-  return u.name || u.fullName || u.username || u.email || 'User';
-};
-
 const pad = (n) => String(n).padStart(2, '0');
 
 export const todayStr = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-
-export const nowStamp = () => {
-  const d = new Date();
-  return `${todayStr()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
-/** Spring Page envelope, so list screens need no reshaping at cutover. */
-export const pageOf = (rows, params = {}) => {
-  const size = Number(params.size ?? 10);
-  const page = Number(params.page ?? 0);
-  const start = page * size;
-  return {
-    content: rows.slice(start, start + size),
-    totalElements: rows.length,
-    totalPages: Math.max(1, Math.ceil(rows.length / size)),
-    size,
-    number: page,
-  };
-};
-
-/** Case-insensitive "contains" used by every list filter. */
-export const matchesText = (haystack, needle) => {
-  if (!needle) return true;
-  return String(haystack ?? '').toLowerCase().includes(String(needle).toLowerCase());
 };
 
 /**
