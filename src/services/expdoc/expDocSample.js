@@ -116,15 +116,19 @@ let last = empty();
 let pending = null;
 // Bumped by every clear, so a read that started before a sign-out cannot keep its rows
 let epoch = 0;
+// Bumped by every write that may change the open shipments: a read that started before one still answers its
+// callers, but is not kept as fresh
+let changes = 0;
 
 const read = async () => {
   const started = epoch;
+  const seen = changes;
   const branch = workingBranch();
   try {
     const page = await searchApiShipments({ status: SHIPMENT_STATUS.OPEN, size: PAGE_SIZE }, QUIET);
     if (started === epoch) {
       last = {
-        branch, at: Date.now(), failedAt: 0, rows: page.content || [],
+        branch, at: seen === changes ? Date.now() : 0, failedAt: 0, rows: page.content || [],
       };
     }
   } catch {
@@ -159,6 +163,16 @@ export const openShipmentsForSample = async () => {
 export const clearOpenShipments = () => {
   epoch += 1;
   last = empty();
+};
+
+/**
+ * The open shipments may have changed: a shipment was saved, reopened or deleted here, or a packing list or invoice
+ * moved, for which the server may close or reopen its shipment (expDocService). The next caller reads them again, so
+ * the preview shows the write at once. Nothing is asked here, and a read under way still answers its callers.
+ */
+export const openShipmentsChanged = () => {
+  changes += 1;
+  last = { ...last, at: 0, failedAt: 0 };
 };
 
 if (typeof window !== 'undefined') {

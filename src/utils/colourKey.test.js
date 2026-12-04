@@ -3,9 +3,6 @@
 //   npx vitest run src/utils/colourKey.test.js
 import { describe, test, expect } from 'vitest';
 import { colourKey } from './colourKey';
-// Export Docs Phase 8, step D only: the function this one replaces. E deletes this import, and the comparison below,
-// with expDocMockCommon.
-import { colourKey as replacedColourKey } from '../services/expdoc/expDocMockCommon';
 
 const CASES = [
   // A Pantone code wins, wherever it sits in the name
@@ -34,11 +31,5 @@ describe('colourKey', () => {
   test('two spellings of one colour share a key; two colours do not', () => {
     expect(colourKey('Classic Blue 19-4052')).toBe(colourKey('19-4052 TCX'));
     expect(colourKey('Navy')).not.toBe(colourKey('Navy Blue'));
-  });
-});
-
-describe('Export Docs Phase 8, step D only (E deletes this with expDocMockCommon)', () => {
-  test.each(CASES)('%j: the key the function it replaces gives', (name) => {
-    expect(colourKey(name)).toBe(replacedColourKey(name));
   });
 });

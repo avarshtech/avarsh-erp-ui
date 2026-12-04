@@ -22,7 +22,6 @@ const api = vi.hoisted(() => ({
 
 vi.mock('./exportTemplateApi.js', () => api);
 vi.mock('../core/fileService.js', () => ({ uploadFile: vi.fn() }));
-vi.mock('./expDocMockSamples.js', () => ({ getTemplateSample: vi.fn() }));
 
 const store = await import('./expDocTemplateStore.js');
 

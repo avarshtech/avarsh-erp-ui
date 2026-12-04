@@ -148,14 +148,14 @@ disagree, the code wins — re-run the `ls`/`grep` shown rather than trusting a 
   `ApprovalOutcomeEvent` (`grep -rl ApprovalOutcomeEvent erp/ --include='*Listener.java'`): costing, hr, billpassing, grn, qc,
   order, cutting, finishing, workorder, purchaseorder, jobwork (`CppApprovalListener`, `GpoApprovalListener`; verified 2026-10-06).
 
-## 5. Mock vs API status, as of 2026-10-06
+## 5. Mock vs API status, as of 2026-10-06 (Export Documentation: 2026-12-03)
 
 Recipe: `grep -rn "USE_MOCK" src/services` — every switch is a `USE_MOCK_*` export in a `…Env.js` or at the top of the service.
 
 | Module | Switch | Value | Consumers |
 |---|---|---|---|
 | TNA | `services/tna/tnaEnv.js:5` `USE_MOCK_TNA_DATA` | **true** — `tnaService.js:10` proxies to `tnaMockApi` | 12 files under `pages/tna/` |
-| Export Documentation | none since Export Docs Phase 7 (2026-12-03): `expDocEnv.js` and its guard are deleted | real API — every rule, document and master is the server's; `expDocStore.loadDb` keeps only the template preview's sample cartons and the shipment mirror (retired in Phase 8) | `pages/expdoc/` via `services/expdoc/expDocService.js` |
+| Export Documentation | none since Export Docs Phase 7: `expDocEnv.js` and its guard are deleted | real API — every rule, document and master is the server's, and since Phase 8 the browser keeps no document: only the template import review's unsaved draft, in session storage (`importDraftStore.js`). The template preview lays a template over sample cartons (`expDocSample.js`, `expDocSampleEntries.js`) with the buyer's open shipment read from the API, read again after a write that may change it; `expDocRetired.test.js` fails if the retired store comes back | `pages/expdoc/` via `services/expdoc/expDocService.js` |
 | Finishing (production) | `services/production/finishingService.js:8` `USE_MOCK_FINISHING_DATA` | **true** — every export delegates to `finishingMockApi` | `pages/production/finishing/*` (CheckingList, AlterationList, …) |
 | Production POs (cutting/work-order/finishing PO) | `services/po/production/productionEnv.js:6` `USE_MOCK_PRODUCTION_DATA` | false (real API); `cuttingPoService`, `workOrderService`, `finishingPoService`, `productionLookupService` still branch on it | `pages/po/cutting`, `workorder`, `finishing` |
 | Inventory | `services/inventory/inventoryService.js:26`, `openingStockService.js:33`, `returnToSupplierService.js:42` | all false (real API); `*MockData.js` files retained | `pages/inventory/*` |
@@ -169,7 +169,7 @@ The lists page on the server (`hooks/useServerList.js`, `useFilterOptions.js`); 
 In-house cutting POs and work orders issue against an approved Cut Panel / Garment Process PO
 (`pages/production/cutting/PanelIssueFromPo.jsx`, `finishing/GarmentIssueFromPo.jsx`); e2e fixtures: `e2e/helpers/job-work-api.js`.
 
-Carton Packing (`pages/production/packing/`) calls the real API through `services/production/packingService.js` (`/api/v1/packing`, package `production.packing`, tables `prd_pack_*`) since 2026-09-26. Export Documentation packing lists are still a mock, but since 2026-10-10 they bind the **live** entries: `services/expdoc/expDocPackingMirror.js` reads them per order and `expDocMockStore` lays them over `db.packingEntries` (never stored). A list is built in blocks per order and buyer PO (`expDocPlBlocks.js`, `expDocPlAssemble.js`), takes "an entry's cartons for one PO", and numbers what prints by the buyer's rule (`utils/expDocPlNumbering.js`). Shipments say which POs of each order travel (`exp_shipment_order_pos`). The old seeded entries survive only as `db.sampleEntries` for the template preview; `expDocMockPacking.js` is gone. Design: `~/.claude/plans/eport-documentation-packing-concurrent-alpaca.md`.
+Carton Packing (`pages/production/packing/`) calls the real API through `services/production/packingService.js` (`/api/v1/packing`, package `production.packing`, tables `prd_pack_*`) since 2026-09-26. Export Documentation packing lists are the server's since Export Docs Phase 1 (`/api/v1/export-docs/packing-lists`), and they bind the **live** entries: a list is built in blocks per order and buyer PO, takes "an entry's cartons for one PO", and numbers what prints by the buyer's rule (the browser's copy of that rule, `utils/expDocPlNumbering.js`, is kept as the parity reference). Shipments say which POs of each order travel (`exp_shipment_order_pos`). Three made-up entries survive only as the template preview's sample cartons (`services/expdoc/expDocSampleEntries.js`). Design: `~/.claude/plans/eport-documentation-packing-concurrent-alpaca.md`.
 
 ## 6. Read next
 

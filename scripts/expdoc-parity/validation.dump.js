@@ -1,22 +1,23 @@
 // Parity fixtures for src/utils/expDocValidation.js -> erp-purchase com.avarsh.erp.exportdoc.validation (README.md).
 //   npx vitest run --config scripts/expdoc-parity/vitest.config.js
 //
-// The contexts are built the way the browser builds them today, from the browser's own helpers:
-//  - a packing list's SAVE / SUBMIT check as expDocMockPackingLists.decoratePl assembles it (the list, its shipment,
-//    template, totals, tolerance, order breakdown, the shipment's lists, packedElsewhere, the colourKey matcher,
-//    the order blocks with their buyer-plan matches, coveredPos);
+// The contexts are built the way the browser built them before the server took the rules over, from the browser's
+// own helpers:
+//  - a packing list's SAVE / SUBMIT check as the browser's packing-list store assembled it (decoratePl: the list,
+//    its shipment, template, totals, tolerance, order breakdown, the shipment's lists, packedElsewhere, the
+//    colourKey matcher, the order blocks with their buyer-plan matches, coveredPos);
 //  - the finalise re-check at APPROVE (changeStatus), which leaves out shipment, blocks and coveredPos;
-//  - the sticker pre-flight at STICKER (expDocMockStickers.checkStickerGeneration);
+//  - the sticker pre-flight at STICKER (the browser's checkStickerGeneration);
 //  - Carton Packing's check of one entry (CartonPackingForm): only rows, without numbering groups;
-//  - an invoice as expDocMockInvoices.decorateInvoice assembles it.
+//  - an invoice as the browser's decorateInvoice assembled it.
 // Acknowledgements are built by the browser's buildAcknowledgement from the browser's own findings, so a case that
 // says one applies, or no longer applies after an edit, is true by construction. A case about one rule leaves out
 // the context keys that rule does not read (ruleCtx), so the fixture stays lean and the rule's findings are not
 // buried under the quantity rules'; the whole context is in the jomo, V-01, quantity, V-15 and gate cases.
 //
 // Named adapters (README.md):
-//  - validate(ctx, options): ctx.matchColour 'colourKey' is services/expdoc/expDocMockCommon.js's colourKey (left
-//    out, the browser's default); ctx.coveredPos is written as an array and made the Set the browser keeps;
+//  - validate(ctx, options): ctx.matchColour 'colourKey' is src/utils/colourKey.js's colourKey (left out, the
+//    browser's default); ctx.coveredPos is written as an array and made the Set the browser keeps;
 //    options.rules, when given, names rules by code and becomes those RULES entries in that order.
 //  - RULES: the catalogue as data: each rule's code, title, phases, and its severity at every phase (V-08's is a
 //    function of the phase).
@@ -27,7 +28,7 @@ import {
 } from '../../src/utils/expDocCalc.js';
 import { aggregatePlTotals } from './frozenInvoiceCalc.js';
 import { matchPlan, planChip } from '../../src/utils/expDocPlanMatch.js';
-import { colourKey } from '../../src/services/expdoc/expDocMockCommon.js';
+import { colourKey } from '../../src/utils/colourKey.js';
 import { SYSTEM_TEMPLATES, STANDARD_PL_HEADER_FIELDS } from '../../src/utils/expDocSystemTemplates.js';
 import { PHASE } from '../../src/utils/expDocConstants.js';
 import { writeFixtures } from './writeFixtures.js';

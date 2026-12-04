@@ -1,7 +1,8 @@
 // Node-only: the facade's export-invoice section against a stubbed invoice client — a draft's edits sent as
 // the header, the rates (with their reason) and the HS codes, each at the version the step before answered
 // with; every answer handed back as the server gave it (no browser copy is kept since Export Docs Phase 6);
-// the lifecycle actions, a revision and a delete reading the shipment again.
+// the lifecycle actions, a revision and a delete reading no shipment, and once they succeed having the template
+// preview read the open shipments again (Export Docs Phase 8).
 //   npx vitest run src/services/expdoc/expDocService.invoices.test.js
 import {
   describe, test, expect, vi, beforeEach,
@@ -25,24 +26,24 @@ const inv = vi.hoisted(() => ({
   cancelApiInvoice: vi.fn(),
   reviseApiInvoice: vi.fn(),
 }));
-const shipments = vi.hoisted(() => ({ getApiShipment: vi.fn(), mirrorPut: vi.fn() }));
+const shipments = vi.hoisted(() => ({ getApiShipment: vi.fn() }));
+const preview = vi.hoisted(() => ({
+  buildTemplateSample: vi.fn(), openShipmentsForSample: vi.fn(), openShipmentsChanged: vi.fn(),
+}));
 
 vi.mock('./invoiceApi.js', () => inv);
 vi.mock('./shipmentApi.js', () => ({ getApiShipment: (...a) => shipments.getApiShipment(...a) }));
-vi.mock('./expDocShipmentMirror.js', () => ({
-  syncShipmentMirror: vi.fn(), mirrorPut: (...a) => shipments.mirrorPut(...a), mirrorRemove: vi.fn(),
-}));
 // What the rest of the facade leans on, kept out of the run
 vi.mock('./packingListApi.js', () => ({}));
 vi.mock('./stickerRunApi.js', () => ({}));
 vi.mock('./exportReportsApi.js', () => ({}));
 vi.mock('./expDocDashboardApi.js', () => ({}));
 vi.mock('./expDocReadAdapter.js', () => ({}));
-vi.mock('./expDocMockShipments.js', () => ({ decorate: (s) => s }));
 vi.mock('./expDocTemplateStore.js', () => ({}));
+vi.mock('./expDocSample.js', () => preview);
 vi.mock('./expDocTemplateBridge.js', () => ({ listTemplateCandidates: vi.fn(), findNewerTemplateRevision: vi.fn() }));
 vi.mock('./expDocStickerTemplates.js', () => ({ resolveStickerTemplate: vi.fn() }));
-vi.mock('./shipmentAdapter.js', () => ({ optionOf: (s) => s }));
+vi.mock('./shipmentAdapter.js', () => ({ optionOf: (s) => s, decorateShipment: (s) => s }));
 vi.mock('./exportTemplateAiApi.js', () => ({
   extractTemplate: vi.fn(), templateAiErrorMessage: vi.fn(), isAiNotConfigured: vi.fn(), isNotATemplateDocument: vi.fn(),
 }));
@@ -71,7 +72,7 @@ beforeEach(() => {
   Object.values(inv).forEach((fn) => fn.mockReset());
   shipments.getApiShipment.mockReset();
   shipments.getApiShipment.mockResolvedValue({ id: 7, status: 'OPEN' });
-  shipments.mirrorPut.mockReset();
+  preview.openShipmentsChanged.mockReset();
 });
 
 describe('a draft\'s edits', () => {
@@ -147,6 +148,8 @@ describe('the commands of a draft', () => {
     await facade.acknowledgeInvoiceWarning(draftInvoice(), finding, 'One carton is a sample box');
     expect(inv.acknowledgeApiInvoiceFinding).toHaveBeenCalledWith(77, 3, finding, 'One carton is a sample box');
     expect(shipments.getApiShipment).not.toHaveBeenCalled();
+    // A draft's commands leave its shipment as it is
+    expect(preview.openShipmentsChanged).not.toHaveBeenCalled();
   });
 
   test('one invoice is the server\'s answer as it is', async () => {
@@ -158,48 +161,53 @@ describe('the commands of a draft', () => {
 });
 
 describe('the lifecycle', () => {
-  test('finalise, release and cancel answer as the server does and read the shipment again', async () => {
-    inv.finaliseApiInvoice.mockReturnValue(answer(4, { status: 'FINAL', invoiceNo: 'EXP/26-27/1061' }));
-    const final = await facade.changeInvoiceStatus(draftInvoice(), 'FINAL');
-    expect(inv.finaliseApiInvoice).toHaveBeenCalledWith(77, 3);
-    expect(final.invoiceNo).toBe('EXP/26-27/1061');
-    expect(shipments.getApiShipment).toHaveBeenCalledWith(7, { silent: true });
-    expect(shipments.mirrorPut).toHaveBeenCalledWith({ id: 7, status: 'OPEN' });
+  test('finalise, release and cancel answer as the server does, read no shipment, and have the preview read again',
+    async () => {
+      inv.finaliseApiInvoice.mockReturnValue(answer(4, { status: 'FINAL', invoiceNo: 'EXP/26-27/1061' }));
+      const final = await facade.changeInvoiceStatus(draftInvoice(), 'FINAL');
+      expect(inv.finaliseApiInvoice).toHaveBeenCalledWith(77, 3);
+      expect(final).toEqual(draftInvoice({ version: 4, status: 'FINAL', invoiceNo: 'EXP/26-27/1061' }));
 
-    inv.releaseApiInvoice.mockReturnValue(answer(5, { status: 'EXPORTED' }));
-    await facade.markInvoiceExported(final);
-    expect(inv.releaseApiInvoice).toHaveBeenCalledWith(77, 4, undefined);
+      inv.releaseApiInvoice.mockReturnValue(answer(5, { status: 'EXPORTED' }));
+      await facade.markInvoiceExported(final);
+      expect(inv.releaseApiInvoice).toHaveBeenCalledWith(77, 4, undefined);
 
-    inv.cancelApiInvoice.mockReturnValue(answer(6, { status: 'CANCELLED' }));
-    await facade.changeInvoiceStatus({ ...final, version: 5 }, 'CANCELLED', { reason: 'Buyer cancelled the order' });
-    expect(inv.cancelApiInvoice).toHaveBeenCalledWith(77, 5, 'Buyer cancelled the order');
-    expect(shipments.getApiShipment).toHaveBeenCalledTimes(3);
+      inv.cancelApiInvoice.mockReturnValue(answer(6, { status: 'CANCELLED' }));
+      await facade.changeInvoiceStatus({ ...final, version: 5 }, 'CANCELLED', { reason: 'Buyer cancelled the order' });
+      expect(inv.cancelApiInvoice).toHaveBeenCalledWith(77, 5, 'Buyer cancelled the order');
+      expect(shipments.getApiShipment).not.toHaveBeenCalled();
+      expect(preview.openShipmentsChanged).toHaveBeenCalledTimes(3);
 
-    await expect(facade.changeInvoiceStatus(draftInvoice(), 'EXPORTED')).rejects.toThrow('not moved to EXPORTED directly');
-  });
+      await expect(facade.changeInvoiceStatus(draftInvoice(), 'EXPORTED')).rejects.toThrow('not moved to EXPORTED directly');
+      expect(preview.openShipmentsChanged).toHaveBeenCalledTimes(3);
+    });
 
-  test('a shipment that cannot be read again leaves the action standing', async () => {
-    shipments.getApiShipment.mockRejectedValue(new Error('Network Error'));
-    inv.finaliseApiInvoice.mockReturnValue(answer(4, { status: 'FINAL' }));
-    await expect(facade.changeInvoiceStatus(draftInvoice(), 'FINAL')).resolves.toMatchObject({ status: 'FINAL' });
-    expect(shipments.mirrorPut).not.toHaveBeenCalled();
-  });
-
-  test('a revision answers with the new draft and reads the shipment again', async () => {
+  test('a revision answers with the new draft, reads no shipment, and has the preview read again', async () => {
     inv.reviseApiInvoice.mockReturnValue(answer(0, { id: 78, revision: 1 }));
     const draft = await facade.reviseInvoice(draftInvoice({ status: 'FINAL', version: 5 }), 'Buyer asked for a new reference');
     expect(inv.reviseApiInvoice).toHaveBeenCalledWith(77, 5, 'Buyer asked for a new reference');
     expect(draft).toMatchObject({ id: 78, revision: 1 });
-    expect(shipments.getApiShipment).toHaveBeenCalledWith(7, { silent: true });
+    expect(shipments.getApiShipment).not.toHaveBeenCalled();
+    expect(preview.openShipmentsChanged).toHaveBeenCalledTimes(1);
   });
 
-  test('a delete by the record, a draft revision\'s too, reads the shipment again', async () => {
+  test('a delete by the record, a draft revision\'s too, reads no shipment, and has the preview read again', async () => {
     inv.deleteApiInvoice.mockResolvedValue('');
     await facade.deleteInvoice({ id: 77, version: 3, revision: 0, shipmentId: 7 });
     expect(inv.deleteApiInvoice).toHaveBeenCalledWith(77, 3);
 
     await facade.deleteInvoice({ id: 78, version: 1, revision: 1, shipmentId: 7 });
     expect(inv.deleteApiInvoice).toHaveBeenCalledWith(78, 1);
-    expect(shipments.getApiShipment).toHaveBeenCalledTimes(2);
+    expect(shipments.getApiShipment).not.toHaveBeenCalled();
+    expect(preview.openShipmentsChanged).toHaveBeenCalledTimes(2);
+  });
+
+  test('a refused action rejects with the server\'s error, and the preview keeps its read', async () => {
+    const refusal = Object.assign(new Error('A final invoice cannot be finalised again.'), { code: 'VALIDATION_ERROR' });
+    inv.finaliseApiInvoice.mockRejectedValue(refusal);
+    await expect(facade.changeInvoiceStatus(draftInvoice(), 'FINAL')).rejects.toBe(refusal);
+    inv.deleteApiInvoice.mockRejectedValue(refusal);
+    await expect(facade.deleteInvoice({ id: 77, version: 3 })).rejects.toBe(refusal);
+    expect(preview.openShipmentsChanged).not.toHaveBeenCalled();
   });
 });

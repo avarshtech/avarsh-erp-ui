@@ -1,7 +1,8 @@
 /**
  * Export shipments REST client (/api/v1/export-docs/shipments). Every record comes back
  * through the adapter. `silent` keeps the global error toast off for a caller that
- * degrades on its own: the mirror's refresh, a document's printed header.
+ * degrades on its own: the template preview's read of the open shipments, a document's
+ * printed header.
  */
 import axiosInstance from '../core/axiosInstance';
 import { fromApi, toApi, toSearchParams } from './shipmentAdapter';
@@ -15,7 +16,7 @@ const call = (request) => request.then((res) => res.data).catch((e) => {
   throw e;
 });
 
-/** `timeout` for a caller that must not hang (the mirror): axios otherwise waits a minute. */
+/** `timeout` for a caller that must not hang (the template preview): axios otherwise waits a minute. */
 export const searchApiShipments = async (params = {}, { silent = false, timeout } = {}) => {
   const page = await call(axiosInstance.get(BASE, { params: toSearchParams(params), silent, ...(timeout ? { timeout } : {}) }));
   return { ...page, content: (page.content || []).map(fromApi) };
@@ -26,7 +27,7 @@ export const getApiShipment = async (id, { silent = false } = {}) =>
 
 /**
  * The shipment's document set: its packing lists, invoices and sticker runs, their counts and whether the
- * set is ready to send (Export Docs Phase 6; no screen calls it until the switch). Date-times stamped.
+ * set is ready to send (Export Docs Phase 6). Date-times stamped.
  */
 export const getApiShipmentDocuments = async (id, { silent = false } = {}) => {
   const set = (await call(axiosInstance.get(`${BASE}/${id}/documents`, { silent }))) || {};

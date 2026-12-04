@@ -4,6 +4,10 @@ import App from './App.jsx'
 import { initSentry, rootErrorOptions, sentryEnabled } from './observability/sentry'
 import { installDiagnostics } from './services/feedback/installDiagnostics'
 import { isFeedbackConfigured } from './services/feedback/feedbackConfig'
+import { clearRetiredStorage } from './utils/retiredStorage'
+
+// The browser stores Export Docs once kept are retired (Phase 8): their keys are removed at every page load.
+clearRetiredStorage()
 
 // Error reporting is on only in a build with a Sentry DSN. Without one, `sentryEnabled` is false at
 // build time, both branches that use it are dropped, and the root is created exactly as before.

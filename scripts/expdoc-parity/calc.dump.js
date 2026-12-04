@@ -2,9 +2,9 @@
 // CartonExpansion, OrderVsPacked and BindingPaths (README.md).
 //   npx vitest run --config scripts/expdoc-parity/vitest.config.js
 //
-// The rows are the demo cartons of services/expdoc/expDocMockData.js (JOMO's five packing types,
-// VGT's 900-carton scale case, Prenatal's master polybags), written out here so the fixtures never
-// change with today's date or fiscal year, plus the edge cases each rule has to survive.
+// The rows are the template preview's sample cartons, services/expdoc/expDocSampleEntries.js (JOMO's
+// four packing types, VGT's 900-carton scale case, Prenatal's master polybags), written out here so the
+// fixtures never change with today's date or fiscal year, plus the edge cases each rule has to survive.
 import { test, expect } from 'vitest';
 import * as calc from '../../src/utils/expDocCalc.js';
 import { writeFixtures } from './writeFixtures.js';

@@ -16,8 +16,6 @@ import {
 } from '../../utils/expDocSystemTemplates';
 import { diffTemplates } from '../../utils/expDocTemplateDiff';
 
-export { getTemplateSample } from './expDocMockSamples';
-
 const TTL_MS = 60 * 1000;
 let cache = { at: 0, rows: null, pending: null };
 

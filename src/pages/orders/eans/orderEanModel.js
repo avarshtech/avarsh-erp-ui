@@ -1,4 +1,4 @@
-import { colourKey } from '../../../services/expdoc/expDocMockCommon';
+import { colourKey } from '../../../utils/colourKey';
 
 /**
  * The buyer's EANs on an order (Export Docs Phase 3a), as the EANs window edits them: one per colour row and size.

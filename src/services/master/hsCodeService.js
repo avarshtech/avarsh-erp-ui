@@ -1,7 +1,7 @@
 /**
  * The HS code master (/api/v1/hs-codes): the 8-digit ITC-HS codes a style and an export invoice line take (Export
  * Docs Phase 7). Pickers read the active codes; the Master Data list also shows retired ones. A code is fixed once
- * added: a wrong one is retired and the right one added. Groundwork for the switch: no screen imports it yet.
+ * added: a wrong one is retired and the right one added.
  *
  * - `e.message` is the backend's text and `e.code` its error code, as the other clients map them.
  * - `silent` keeps the global error toast off for a caller that degrades on its own (a picker's search).

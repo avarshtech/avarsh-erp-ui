@@ -1,8 +1,7 @@
 /**
  * Carton sticker runs REST client (/api/v1/export-docs/sticker-runs): the server checks, numbers and
  * records the runs, and hands the web app the cartons and the context it renders them in (Export Docs
- * Phase 3). Groundwork for the switch: until then no screen imports it, and the runs stay the web
- * app's documents.
+ * Phase 3).
  *
  * - One function per endpoint. A request carries the API's fields only. Making a run carries the
  *   version of the packing list the screen read; the server decides whether the run is a reprint, and
@@ -94,10 +93,6 @@ export const searchApiStickerRuns = async (p = {}, options) => {
   }));
   return { ...page, content: (page.content || []).map(fromApi) };
 };
-
-/** How many runs printed with each template, by template id (`{ 31: 4 }`); the standard layout's are not counted. */
-export const getApiStickerTemplateUsage = (options) =>
-  call(axiosInstance.get(`${BASE}/template-usage`, quiet(options)));
 
 /** One run as recorded, with the layout it printed with (`templateSnapshot`). */
 export const getApiStickerRun = async (id) => fromApi(await call(axiosInstance.get(`${BASE}/${id}`)));

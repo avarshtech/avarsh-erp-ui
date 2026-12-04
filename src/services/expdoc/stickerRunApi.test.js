@@ -117,11 +117,7 @@ describe('reads', () => {
     });
   });
 
-  test('the runs per template, quietly when asked; one run, with its layout', async () => {
-    http.get.mockReturnValueOnce(answer({ 31: 4 }));
-    expect(await stkApi.getApiStickerTemplateUsage({ silent: true })).toEqual({ 31: 4 });
-    expect(http.get).toHaveBeenCalledWith(`${BASE}/template-usage`, { silent: true });
-
+  test('one run, with its layout', async () => {
     http.get.mockReturnValueOnce(answer({ ...RUN, templateSnapshot: { templateCode: 'JOMO-STK' } }));
     expect(await stkApi.getApiStickerRun(71)).toEqual({ ...SHAPED, templateSnapshot: { templateCode: 'JOMO-STK' } });
     expect(http.get).toHaveBeenLastCalledWith(`${BASE}/71`);

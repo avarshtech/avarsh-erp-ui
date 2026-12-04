@@ -2,9 +2,6 @@
 //   npx vitest run src/services/expdoc/shipmentAdapter.test.js
 import { describe, test, expect } from 'vitest';
 import { decorateShipment } from './shipmentAdapter';
-// Export Docs Phase 8, step D only: the function this one replaces. E deletes this import, and the comparison below,
-// with expDocMockShipments.
-import { decorate } from './expDocMockShipments';
 
 /** Frozen all the way down, so code that changed the record it was given would fail here. */
 const frozen = (value) => {
@@ -59,15 +56,5 @@ describe('decorateShipment', () => {
   test('no shipment stays no shipment', () => {
     expect(decorateShipment(null)).toBeNull();
     expect(decorateShipment(undefined)).toBeUndefined();
-  });
-});
-
-describe('Export Docs Phase 8, step D only (E deletes this with expDocMockShipments)', () => {
-  test.each([
-    ['a full record', SHIPMENT],
-    ['a bare record', BARE],
-    ['no record', null],
-  ])('%s: the same as the decorate it replaces', (_, shipment) => {
-    expect(decorateShipment(shipment)).toStrictEqual(decorate(shipment));
   });
 });

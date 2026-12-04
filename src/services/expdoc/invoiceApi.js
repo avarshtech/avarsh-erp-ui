@@ -1,7 +1,6 @@
 /**
  * Export invoices REST client (/api/v1/export-docs/invoices): the server holds the invoices and runs
- * their rules (Export Docs Phase 2). Groundwork for the switch: until then no screen imports it, and
- * the invoices stay the web app's documents.
+ * their rules (Export Docs Phase 2).
  *
  * - One function per endpoint, and every write takes the version the screen read and answers with the
  *   whole invoice (revise with the new draft revision, delete with nothing). A request body carries
@@ -9,7 +8,6 @@
  * - `e.message` is the backend's text and `e.code` its error code, as the other export clients map them.
  * - The times the server keeps as date-times come back stamped as the web app stamped its own
  *   ("2026-12-01 10:05"), so the screens, the prints and the reports show them as before.
- * - `silent` keeps the global error toast off for a caller that degrades on its own: the mirror's refresh.
  */
 import axiosInstance from '../core/axiosInstance';
 
@@ -22,9 +20,6 @@ const call = (request) => request.then((res) => res.data).catch((e) => {
   throw e;
 });
 
-/** Request options: `silent` for a caller that degrades on its own, `timeout` for one that must not hang. */
-const quiet = ({ silent = false, timeout } = {}) => ({ silent, ...(timeout ? { timeout } : {}) });
-
 /** "2026-12-01T10:05:12.345" -> "2026-12-01 10:05"; anything else as it is. */
 const stamp = (v) => {
   const m = typeof v === 'string' ? /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(v) : null;
@@ -33,7 +28,7 @@ const stamp = (v) => {
 
 const STAMPED = ['createdAt', 'updatedAt', 'finalisedAt', 'exportedAt', 'cancelledAt'];
 
-/** An invoice, a register or mirror row or a revision, its times stamped as the web app stamps them. */
+/** An invoice, a register row or a revision, its times stamped as the web app stamps them. */
 export const fromApi = (inv) => {
   if (!inv || typeof inv !== 'object') return inv;
   const out = { ...inv };
@@ -97,10 +92,6 @@ export const getApiInvoiceablePls = (p = {}) => call(axiosInstance.get(`${BASE}/
     size: p.size ?? 50,
   },
 }));
-
-/** Every invoice at the caller's branches, its stored values only. */
-export const getApiInvoiceMirror = async (options) =>
-  (await call(axiosInstance.get(`${BASE}/mirror`, quiet(options)))).map(fromApi);
 
 // ── Create, header, delete ────────────────────────────────────────────────────
 

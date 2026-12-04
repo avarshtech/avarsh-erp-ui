@@ -210,7 +210,7 @@ ROW_CASES.push(
 );
 
 // ─── cartonHash ───────────────────────────────────────────────────────────────────
-// The print context a sticker run binds against (expDocMockStickers printScope): the list, its shipment, the
+// The print context a sticker run binds against (the browser's printScope): the list, its shipment, the
 // carton's style, the buyer and the exporter. The carton itself is added as `carton`.
 const CTX = {
   pl: { id: 7, plNo: 'PKL/26-27/1007', plDate: '2026-10-12', revision: 0 },

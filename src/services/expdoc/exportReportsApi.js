@@ -1,7 +1,6 @@
 /**
  * Export Docs reports REST client (/api/v1/export-docs/reports): the server computes the seven reports of
  * the Reports screen from its own tables, under its permissions and branch rules (Export Docs Phase 6).
- * Groundwork for the switch: until then no screen imports it, and the screen reads the browser's reports.
  *
  * - One function per report. A request carries the filters given and the page; each answers a page
  *   (`content`, `totalElements`, `page`, `size`) plus the report's extras (the invoice register's gaps,

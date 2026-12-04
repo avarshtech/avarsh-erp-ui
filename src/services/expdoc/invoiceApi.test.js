@@ -99,17 +99,6 @@ describe('reads', () => {
     expect(http.get).toHaveBeenLastCalledWith(`${BASE}/invoiceable-pls`, { params: { page: 0, size: 50 } });
   });
 
-  test('the mirror: every invoice, quietly when asked so, times stamped', async () => {
-    http.get.mockReturnValueOnce(answer([{ id: 77, createdAt: '2026-11-30T09:00:00', exportedAt: null }]));
-    expect(await invApi.getApiInvoiceMirror({ silent: true, timeout: 10000 }))
-      .toEqual([{ id: 77, createdAt: '2026-11-30 09:00', exportedAt: null }]);
-    expect(http.get).toHaveBeenLastCalledWith(`${BASE}/mirror`, { silent: true, timeout: 10000 });
-
-    http.get.mockReturnValueOnce(answer([]));
-    await invApi.getApiInvoiceMirror();
-    expect(http.get).toHaveBeenLastCalledWith(`${BASE}/mirror`, { silent: false });
-  });
-
   test('fromApi leaves what is not an invoice as it is', () => {
     expect(invApi.fromApi(null)).toBeNull();
     expect(invApi.fromApi('')).toBe('');

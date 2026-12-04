@@ -115,8 +115,9 @@ const g = (over) => {
 
 const buildPackingEntries = () => [
   {
-    // The reference entry: all five packing types in one document, and the
-    // 1–47 solid + extra-carton-48 control case from PRD §25.
+    // The reference entry: four of the five packing types in one document (the
+    // master polybag is Prenatal's), and the 1–47 solid + extra-carton-48 control
+    // case from PRD §25.
     id: 1,
     packingNo: docNo(PACKING_ENTRY_PREFIX, 1001, FY),
     status: PACKING_ENTRY_STATUS.COMPLETED,

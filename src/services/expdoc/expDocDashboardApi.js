@@ -1,7 +1,7 @@
 /**
  * The Export Docs dashboard card's REST client (/api/v1/dashboard/export-docs): the drafts, the shipments
  * at risk, shipment readiness and the documents waiting on someone, computed on the server (Export Docs
- * Phase 6). Groundwork for the switch: until then no screen imports it, and the card reads the browser's.
+ * Phase 6).
  *
  * - Date-times come back stamped as the web app shows them ("2026-12-02 10:05").
  * - `e.message` is the backend's text and `e.code` its error code, as the other export clients map them.

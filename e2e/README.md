@@ -149,8 +149,9 @@ On 2026-10-13, `npx playwright test --list` counted 919 tests in 126 files in
 | `rbac-soak-setup`, `rbac-soak-merch`, `rbac-soak-store`, `rbac-soak-costing` (demo config) | `rbac-soak-setup.js`, `specs/rbac-soak/` | Non-admin roles that exist only in the e2e seed, with their own setup. |
 | `full-flow` (demo config) | `specs/full-flow.spec.js` | A headed, slowed-down demo of costing, order, BOM and PO, with its own login. |
 
-Tests tagged `@dev-server` (three export-docs files) import `/src` modules in the browser, which
-only the dev server serves; CI runs them in its dev-server lane.
+Tests tagged `@dev-server` (three export-docs files) run in CI's dev-server lane. They once imported
+`/src` modules in the browser, which only the dev server serves; since their documents moved to the API
+they make them through REST and import nothing from `/src`, so they could join the preview lane.
 
 ## Fixtures
 

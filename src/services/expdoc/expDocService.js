@@ -13,12 +13,12 @@
  * their master's (services/master/hsCodeService.js), the invoice rules the export settings'
  * (exportSettingsApi.js), and the signatory Company Profile's.
  *
- * - The template preview reads the API's shipments from an in-memory mirror (expDocShipmentMirror),
- *   synced before it runs; every shipment the API answers with lands there at once. The server closes
- *   or reopens a shipment as its packing lists and invoices move; their lifecycle actions read the
- *   shipment again after it.
+ * - No document or shipment is kept in the browser since Export Docs Phase 8; the template import
+ *   review keeps only its unsaved draft, in session storage. The template preview lays the template
+ *   over sample cartons, with the buyer's open shipment read from the API (expDocSample), and reads
+ *   the shipments again after a write here that may change them. The server closes or reopens a
+ *   shipment itself as its packing lists and invoices move.
  */
-import { decorate } from './expDocMockShipments';
 import * as shipmentApi from './shipmentApi';
 import * as plApi from './packingListApi';
 import * as invoiceApi from './invoiceApi';
@@ -26,8 +26,8 @@ import * as stickerApi from './stickerRunApi';
 import * as reportsApi from './exportReportsApi';
 import { getApiExpDocDashboard } from './expDocDashboardApi';
 import { dashboardCard, documentSet } from './expDocReadAdapter';
-import { optionOf } from './shipmentAdapter';
-import { syncShipmentMirror, mirrorPut, mirrorRemove } from './expDocShipmentMirror';
+import { decorateShipment, optionOf } from './shipmentAdapter';
+import { buildTemplateSample, openShipmentsForSample, openShipmentsChanged } from './expDocSample';
 import { invoiceEdits } from './expDocInvoiceEdits';
 import * as templateStore from './expDocTemplateStore';
 import {
@@ -37,14 +37,19 @@ import { resolveStickerTemplate } from './expDocStickerTemplates';
 import { INCOTERMS, INVOICE_STATUS, SHIPMENT_STATUS } from '../../utils/expDocConstants';
 import { isSystemTemplateId } from '../../utils/expDocSystemTemplates';
 
-/** A call that reads shipments reads the API's: the mirror is synced first, fresh within 30 s. */
-const withShipments = (fn) => async (...a) => {
-  await syncShipmentMirror();
-  return fn(...a);
-};
-
 /** What Carton Packing asks of the packing lists: no toast (its screens degrade on their own), and never a long wait. */
 const QUIET = { silent: true, timeout: 10000 };
+
+/**
+ * A write after which the open shipments may differ: a shipment saved, reopened or deleted, or a packing list or
+ * invoice moved, for which the server may close or reopen its shipment. Once it succeeds, the template preview reads
+ * the shipments again next time (expDocSample), so it shows the write at once. It asks nothing itself.
+ */
+const changesShipments = (fn) => async (...a) => {
+  const answer = await fn(...a);
+  openShipmentsChanged();
+  return answer;
+};
 
 // ── Masters ──
 // Incoterms are a fixed list (utils/expDocConstants.js); ports come from the port catalogue
@@ -52,14 +57,14 @@ const QUIET = { silent: true, timeout: 10000 };
 export const listIncoterms = async () => INCOTERMS;
 
 // ── Shipments ── REAL API /export-docs/shipments
-// Every record carries its document counts, the server's (packingListCount, invoiceCount), and
-// every write lands in the mirror at once.
+// Every record carries its document counts, the server's (packingListCount, invoiceCount).
 export const searchShipments = async (params = {}) => {
   const page = await shipmentApi.searchApiShipments(params);
-  return { ...page, content: page.content.map(decorate) };
+  return { ...page, content: page.content.map(decorateShipment) };
 };
 /** `silent` for a document's printed header, which shows a dash for a shipment it cannot read. */
-export const getShipment = async (id, { silent = false } = {}) => decorate(await shipmentApi.getApiShipment(id, { silent }));
+export const getShipment = async (id, { silent = false } = {}) =>
+  decorateShipment(await shipmentApi.getApiShipment(id, { silent }));
 /** The pickers' shipments: the OPEN ones for a new document, every one for a report filter. */
 export const listShipmentOptions = async ({ includeClosed = false } = {}) => {
   const page = await shipmentApi.searchApiShipments({
@@ -67,16 +72,17 @@ export const listShipmentOptions = async ({ includeClosed = false } = {}) => {
   });
   return page.content.map((s) => optionOf(s));
 };
-export const createShipment = async (shipment) => decorate(mirrorPut(await shipmentApi.createApiShipment(shipment)));
-export const updateShipment = async (id, shipment) =>
-  decorate(mirrorPut(await shipmentApi.updateApiShipment(id, shipment)));
-/** A closed shipment opened again by hand (decision 7's remedy): the answer lands in the mirror like a save's. */
-export const reopenShipment = async (shipment) => decorate(mirrorPut(await shipmentApi.reopenApiShipment(shipment.id)));
+export const createShipment = changesShipments(async (shipment) =>
+  decorateShipment(await shipmentApi.createApiShipment(shipment)));
+export const updateShipment = changesShipments(async (id, shipment) =>
+  decorateShipment(await shipmentApi.updateApiShipment(id, shipment)));
+/** A closed shipment opened again by hand (decision 7's remedy). */
+export const reopenShipment = changesShipments(async (shipment) =>
+  decorateShipment(await shipmentApi.reopenApiShipment(shipment.id)));
 /** Takes the record (id, version). The API refuses it while packing lists, invoices or sticker runs name it. */
-export const deleteShipment = async (shipment) => {
+export const deleteShipment = changesShipments(async (shipment) => {
   await shipmentApi.deleteApiShipment(shipment.id, shipment.version);
-  mirrorRemove(shipment.id);
-};
+});
 /** The consignee's orders for the Orders picker: every status but cancelled, at the working branch. */
 export const listConsigneeOrders = (buyerId, search, shipmentId) => shipmentApi.listApiOrderOptions(buyerId, search, 50, shipmentId);
 
@@ -101,25 +107,7 @@ export const packingListsOfEntries = async (entryIds = []) => {
 // ── Packing lists ── REAL API /export-docs/packing-lists (packingListApi)
 //    The server holds the lists and runs their rules. A command on a draft's blocks or plan
 //    takes (id, …, version); the header, the warnings, the template and the lifecycle take the
-//    list itself and send its version. The server closes or reopens the shipment itself; a
-//    lifecycle action reads it again for the shipment mirror.
-
-/** The shipment read again, as the server may have closed or reopened it. Quiet: the action stands either way. */
-const refreshShipment = async (shipmentId) => {
-  if (shipmentId == null) return;
-  try {
-    mirrorPut(await shipmentApi.getApiShipment(shipmentId, { silent: true }));
-  } catch {
-    // The mirror's next refresh reads it
-  }
-};
-
-/** A lifecycle action: its shipment is read again. */
-const lifecycle = (fn) => async (...a) => {
-  const pl = await fn(...a);
-  await refreshShipment(pl?.shipmentId);
-  return pl;
-};
+//    list itself and send its version. The server closes or reopens the shipment itself.
 
 /** The standard layout is the API's null template; the pickers name it SYSTEM-PACKING_LIST. */
 const apiTemplateId = (templateId) => (isSystemTemplateId(templateId) ? null : (templateId ?? null));
@@ -155,21 +143,21 @@ export const listOpenPlansForOrder = (orderId) => plApi.getApiOpenPlans(orderId,
 export const changePlTemplate = async (pl, templateId, reason) =>
   plApi.changeApiPlTemplate(pl.id, pl.version, apiTemplateId(templateId), reason);
 /** Finalise a draft: final at once, frozen with its template version. */
-export const finalisePackingList = lifecycle((pl) => plApi.finaliseApiPackingList(pl.id, pl.version));
+export const finalisePackingList = changesShipments((pl) => plApi.finaliseApiPackingList(pl.id, pl.version));
 /** Release a final list with the export documents; `detail` says how. */
-export const markPackingListExported = lifecycle((pl, { detail } = {}) => plApi.releaseApiPackingList(pl.id, pl.version, detail));
-export const cancelPackingList = lifecycle((pl, reason) => plApi.cancelApiPackingList(pl.id, pl.version, reason));
+export const markPackingListExported = changesShipments((pl, { detail } = {}) =>
+  plApi.releaseApiPackingList(pl.id, pl.version, detail));
+export const cancelPackingList = changesShipments((pl, reason) => plApi.cancelApiPackingList(pl.id, pl.version, reason));
 /** A final or released list revised: the answer is the new draft. */
-export const revisePackingList = lifecycle((pl, reason) => plApi.reviseApiPackingList(pl.id, pl.version, reason));
+export const revisePackingList = changesShipments((pl, reason) => plApi.reviseApiPackingList(pl.id, pl.version, reason));
 export const comparePackingLists = (idA, idB) => plApi.compareApiPackingLists(idA, idB);
 /**
  * Takes the record (id, version, revision, shipmentId). A draft revision deleted brings back the
  * revision it superseded, and the shipment follows what remains.
  */
-export const deletePackingList = async (record) => {
+export const deletePackingList = changesShipments(async (record) => {
   await plApi.deleteApiPackingList(record.id, record.version);
-  await refreshShipment(record.shipmentId);
-};
+});
 /** What a new packing list of a shipment could take, order by order and PO by PO. */
 export const listBindableForShipment = (shipmentId) => plApi.getApiBindable(shipmentId);
 
@@ -300,15 +288,7 @@ export const cartonPrintHistory = async (plId, cartonNo, group = null) => {
 // ── Export invoices ── REAL API /export-docs/invoices (invoiceApi)
 //    The server holds the invoices and runs their rules: it prices, checks, numbers (EXP/… at
 //    finalise, gapless) and freezes them. Every write takes the invoice and sends its version.
-//    The server closes or reopens the shipment itself; a lifecycle action reads it again for the
-//    shipment mirror.
-
-/** A lifecycle action: its shipment is read again. */
-const invoiceLifecycle = (fn) => async (...a) => {
-  const inv = await fn(...a);
-  await refreshShipment(inv?.shipmentId);
-  return inv;
-};
+//    The server closes or reopens the shipment itself.
 
 /** The register: the API's page, each invoice with its stored totals. */
 export const searchInvoices = (params = {}) => invoiceApi.searchApiInvoices(params);
@@ -356,29 +336,28 @@ export const regenerateInvoiceLines = async (inv, { grain, reason } = {}) =>
 export const acknowledgeInvoiceWarning = async (inv, finding, reason) =>
   invoiceApi.acknowledgeApiInvoiceFinding(inv.id, inv.version, finding, reason);
 /** Finalise a draft (numbered and final at once), or cancel a final or released invoice with a reason (it keeps its number). */
-export const changeInvoiceStatus = invoiceLifecycle((inv, next, { reason } = {}) => {
+export const changeInvoiceStatus = changesShipments((inv, next, { reason } = {}) => {
   if (next === INVOICE_STATUS.FINAL) return invoiceApi.finaliseApiInvoice(inv.id, inv.version);
   if (next === INVOICE_STATUS.CANCELLED) return invoiceApi.cancelApiInvoice(inv.id, inv.version, reason);
   throw new Error(`An invoice is not moved to ${next} directly.`);
 });
 /** Release a final invoice with the export documents; `detail` says how. */
-export const markInvoiceExported = invoiceLifecycle((inv, { detail } = {}) =>
+export const markInvoiceExported = changesShipments((inv, { detail } = {}) =>
   invoiceApi.releaseApiInvoice(inv.id, inv.version, detail));
 /** A final or released invoice revised: the answer is the new draft. */
-export const reviseInvoice = invoiceLifecycle((inv, reason) => invoiceApi.reviseApiInvoice(inv.id, inv.version, reason));
+export const reviseInvoice = changesShipments((inv, reason) => invoiceApi.reviseApiInvoice(inv.id, inv.version, reason));
 /**
  * Takes the record (id, version, revision, shipmentId). A draft revision deleted brings back the
  * invoice it superseded, and the shipment follows what remains.
  */
-export const deleteInvoice = async (record) => {
+export const deleteInvoice = changesShipments(async (record) => {
   await invoiceApi.deleteApiInvoice(record.id, record.version);
-  await refreshShipment(record.shipmentId);
-};
+});
 
 // ── Buyer document templates ── REAL API /export-docs/templates (packing list,
 //    invoice and carton sticker). Writes take the template object. A template shows how
 //    many documents use it: the server's count, tenant-wide (expDocTemplateStore). Its
-//    preview's sample reads the API's open shipments from the mirror, synced first.
+//    preview lays it over sample cartons, with the buyer's open shipment (expDocSample).
 export const listAllTemplates = (...a) => templateStore.listAllTemplates(...a);
 export const getTemplate = (...a) => templateStore.getTemplate(...a);
 export const createTemplate = (...a) => templateStore.createTemplate(...a);
@@ -390,7 +369,8 @@ export const publishTemplate = (...a) => templateStore.publishTemplate(...a);
 export const retireTemplate = (...a) => templateStore.retireTemplate(...a);
 export const deleteTemplate = (...a) => templateStore.deleteTemplate(...a);
 export const compareTemplates = (...a) => templateStore.compareTemplates(...a);
-export const getTemplateSample = withShipments((...a) => templateStore.getTemplateSample(...a));
+/** The preview's sample document for any template: it never fails for want of a shipment, and prints dashes without one. */
+export const getTemplateSample = async (template) => buildTemplateSample(template, await openShipmentsForSample());
 export const listTemplateCandidates = (...a) => candidatesFor(...a);
 export const findNewerTemplateRevision = (...a) => newerRevision(...a);
 export {

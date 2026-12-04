@@ -1,9 +1,12 @@
 // Node-only: the template preview's sample document, and the open shipments it reads for its header (Export Docs
-// Phase 8). The sample cartons are dated from today, so the day is fixed.
+// Phase 8). The sample cartons are dated from today, so the day is fixed. They are pinned whole in
+// expDocSampleEntries.golden.json, written in step E from the retired browser store's expDocMockData.js, and each
+// distinct sample is pinned whole against them: the preview prints what it printed before.
 //   npx vitest run src/services/expdoc/expDocSample.test.js
 import {
   describe, test, expect, vi, beforeEach, afterAll,
 } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 const api = vi.hoisted(() => ({ searchApiShipments: vi.fn() }));
 const user = vi.hoisted(() => ({ viewable: new Set(), branch: null }));
@@ -12,11 +15,6 @@ vi.mock('./shipmentApi.js', () => api);
 vi.mock('../../utils/permissions.js', () => ({
   hasPermission: (key, operation) => operation === 'view' && user.viewable.has(key),
 }));
-
-// Export Docs Phase 8, step D only: today's preview reads its shipments through the browser store's mirror. E deletes
-// this mock, and the comparisons that need it, with the store.
-const mirror = vi.hoisted(() => ({ shipments: [] }));
-vi.mock('./expDocShipmentMirror.js', () => ({ mirroredShipments: () => mirror.shipments.map((s) => ({ ...s })) }));
 
 vi.stubGlobal('localStorage', {
   getItem: (key) => (key === 'activeBranchId' ? user.branch : null),
@@ -30,6 +28,13 @@ vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(NOW);
 
 const sample = await import('./expDocSample.js');
+const { buildSampleEntries } = await import('./expDocSampleEntries.js');
+
+/** The sample cartons as the retired browser store built them on NOW. */
+const GOLDEN = JSON.parse(readFileSync(new URL('./expDocSampleEntries.golden.json', import.meta.url), 'utf8'));
+const goldenEntry = (buyerCode) => GOLDEN.find((e) => e.buyerCode === buyerCode);
+/** A sample's carton rows: its entry's groups, each naming the entry it came from. */
+const rowsFrom = (entry) => entry.groups.map((g) => ({ ...g, sourceEntryId: entry.id, sourceEntryNo: entry.packingNo }));
 
 /** Frozen all the way down, so code that changed a shipment or template it was given would fail here. */
 const frozen = (value) => {
@@ -95,7 +100,6 @@ beforeEach(() => {
   api.searchApiShipments.mockReset();
   user.viewable = new Set(['export-shipments']);
   user.branch = '3';
-  mirror.shipments = [];
   sample.clearOpenShipments();
 });
 
@@ -105,72 +109,94 @@ afterAll(() => {
 });
 
 describe('the sample document', () => {
+  test('the sample cartons are the retired browser store\'s, field for field, the ones the preview never prints included',
+    () => {
+      // As the preview takes them: a JSON copy
+      expect(JSON.parse(JSON.stringify(buildSampleEntries()))).toStrictEqual(GOLDEN);
+      expect(GOLDEN.map((e) => [e.id, e.packingNo, e.buyerCode])).toEqual([
+        [1, 'CPK/26-27/1001', 'JOMO'], [2, 'CPK/26-27/1002', 'VGT'], [3, 'CPK/26-27/1003', 'PRENATAL'],
+      ]);
+    });
+
   test('a buyer\'s template: that buyer\'s cartons, headed by the buyer\'s first open shipment', () => {
     const s = sample.buildTemplateSample(JOMO_TEMPLATE, [OTHER_OPEN, JOMO_OPEN, JOMO_LATER]);
 
-    expect(s).toMatchObject({ docType: 'PACKING_LIST', template: JOMO_TEMPLATE, empty: false });
-    expect(s.entry).toEqual({
-      garmentName: "Men's Slim Fit Polo", compositionText: '95% COTTON 5% ELASTANE', orderNo: 'SG/26-27/1042',
-    });
-    expect(s.pl).toMatchObject({
-      id: 0,
-      plNo: 'PKL/SAMPLE/0001',
-      plDate: '2026-06-15',
-      status: 'DRAFT',
-      buyerCode: 'JOMO',
-      buyerName: 'JOMO BV',
-      shipmentNo: 'SHP/26-27/1005',
-      shipmentId: 5,
-      sizes: MENS,
-      orderNos: ['SG/26-27/1042'],
-      finalSnapshot: null,
-      template: JOMO_TEMPLATE,
-      templateId: 31,
-      templateVersion: 2,
-    });
-    expect(s.pl.sections.map(({ key, title, order }) => [key, title, order])).toEqual([
-      ['MAIN', 'Main cartons', 0],
-      ['EXTRA', 'Extra cartons', 1],
-    ]);
     expect(rowsOf(s.pl)).toEqual([
       ['MAIN', 'SOLID', 1, 47, 'Navy'],
       ['MAIN', 'RATIO', 48, 57, 'Flame Scarlet 18-1662 TCX'],
       ['MAIN', 'MIXED', 58, 60, null],
       ['EXTRA', 'EXTRA', 61, 61, 'Navy'],
     ]);
-    expect(s.pl.sections[0].rows[0]).toMatchObject({
-      danNo: 'DAN-4471',
-      buyerPoNo: 'PO-884213',
-      destination: 'Rotterdam',
-      sizeQty: { M: 10, L: 20, XL: 30 },
-      netWeightKg: 12.48,
-      grossWeightKg: 13.5,
+    const jomo = goldenEntry('JOMO');
+    const rows = rowsFrom(jomo);
+    expect(s).toStrictEqual({
+      docType: 'PACKING_LIST',
+      template: JOMO_TEMPLATE,
+      pl: {
+        id: 0,
+        plNo: 'PKL/SAMPLE/0001',
+        plDate: '2026-06-15',
+        status: 'DRAFT',
+        buyerCode: 'JOMO',
+        buyerName: 'JOMO BV',
+        shipmentNo: 'SHP/26-27/1005',
+        shipmentId: 5,
+        sizes: MENS,
+        orderNos: ['SG/26-27/1042'],
+        orderBreakdown: jomo.orderBreakdown,
+        sections: [
+          { key: 'MAIN', title: 'Main cartons', order: 0, rows: rows.slice(0, 3) },
+          { key: 'EXTRA', title: 'Extra cartons', order: 1, rows: rows.slice(3) },
+        ],
+        finalSnapshot: null,
+        template: JOMO_TEMPLATE,
+        templateId: 31,
+        templateVersion: 2,
+      },
+      shipment: { ...JOMO_OPEN, orderNos: ['SG/26-27/1042'], containerCount: 1 },
+      entry: { garmentName: "Men's Slim Fit Polo", compositionText: '95% COTTON 5% ELASTANE', orderNo: 'SG/26-27/1042' },
+      empty: false,
     });
-    expect(s.pl.sections.flatMap((section) => section.rows).map((r) => [r.sourceEntryId, r.sourceEntryNo]))
-      .toEqual(Array(4).fill([1, 'CPK/26-27/1001']));
-    expect(s.pl.orderBreakdown).toHaveLength(7);
-    expect(s.shipment).toEqual({ ...JOMO_OPEN, orderNos: ['SG/26-27/1042'], containerCount: 1 });
-    expect(s).not.toHaveProperty('styleByEntry');
+    expect(jomo.orderBreakdown).toHaveLength(7);
   });
 
   test('a template whose buyer code the samples lack: the cartons matched on the buyer\'s name', () => {
     const s = sample.buildTemplateSample(VGT_TEMPLATE, [JOMO_OPEN, VGT_OPEN]);
 
-    expect(s.pl).toMatchObject({
-      buyerCode: 'VGT',
-      buyerName: 'Van Gennip Textiles BV',
-      sizes: KIDS_EU,
-      orderNos: ['SG/26-27/1055'],
-      shipmentNo: 'SHP/26-27/1008',
-      shipmentId: 8,
-    });
     expect(rowsOf(s.pl)).toEqual([
       ['MAIN', 'SOLID', 1, 300, 'Ecru'],
       ['MAIN', 'SOLID', 301, 600, 'Ecru'],
       ['MAIN', 'SOLID', 601, 860, 'Dusty Rose'],
       ['MAIN', 'SOLID', 861, 900, 'Dusty Rose'],
     ]);
-    expect(s.entry.garmentName).toBe("Girls' Printed Tee");
+    const vgt = goldenEntry('VGT');
+    expect(s).toStrictEqual({
+      docType: 'PACKING_LIST',
+      template: VGT_TEMPLATE,
+      pl: {
+        id: 0,
+        plNo: 'PKL/SAMPLE/0001',
+        plDate: '2026-06-15',
+        status: 'DRAFT',
+        buyerCode: 'VGT',
+        buyerName: 'Van Gennip Textiles BV',
+        shipmentNo: 'SHP/26-27/1008',
+        shipmentId: 8,
+        sizes: KIDS_EU,
+        orderNos: ['SG/26-27/1055'],
+        orderBreakdown: vgt.orderBreakdown,
+        sections: [{ key: 'MAIN', title: 'Main cartons', order: 0, rows: rowsFrom(vgt) }],
+        finalSnapshot: null,
+        template: VGT_TEMPLATE,
+        templateId: 40,
+        templateVersion: 1,
+      },
+      shipment: {
+        ...VGT_OPEN, consignee: null, notify: null, orderNos: ['SG/26-27/1055'], containerCount: 0,
+      },
+      entry: { garmentName: "Girls' Printed Tee", compositionText: vgt.compositionText, orderNo: 'SG/26-27/1055' },
+      empty: false,
+    });
   });
 
   test('a buyer the samples lack: the first sample buyer\'s cartons, headed by that buyer\'s shipment if one is open',
@@ -196,16 +222,40 @@ describe('the sample document', () => {
   test('a sticker template also gets the style and season its cartons print', () => {
     const s = sample.buildTemplateSample(STICKER_TEMPLATE, []);
 
-    expect(s.docType).toBe('STICKER');
-    expect(s.pl).toMatchObject({ buyerCode: 'PRENATAL', sizes: BABY, orderNos: ['SG/26-27/1061'], shipmentNo: null });
     expect(rowsOf(s.pl)).toEqual([
       ['MAIN', 'MPB', 1, 24, 'White'],
       ['MAIN', 'SOLID', 25, 36, 'Soft Blue'],
     ]);
-    expect(s.styleByEntry).toEqual({
-      3: {
-        styleNo: 'ST-2026-0588', garmentName: 'Baby 3-pack Bodysuit', compositionText: '100% COTTON INTERLOCK', season: 'SS27',
+    const prenatal = goldenEntry('PRENATAL');
+    expect(s).toStrictEqual({
+      docType: 'STICKER',
+      template: STICKER_TEMPLATE,
+      pl: {
+        id: 0,
+        plNo: 'PKL/SAMPLE/0001',
+        plDate: '2026-06-15',
+        status: 'DRAFT',
+        buyerCode: 'PRENATAL',
+        buyerName: prenatal.buyerName,
+        shipmentNo: null,
+        shipmentId: null,
+        sizes: BABY,
+        orderNos: ['SG/26-27/1061'],
+        orderBreakdown: prenatal.orderBreakdown,
+        sections: [{ key: 'MAIN', title: 'Main cartons', order: 0, rows: rowsFrom(prenatal) }],
+        finalSnapshot: null,
+        template: STICKER_TEMPLATE,
+        templateId: 60,
+        templateVersion: 1,
       },
+      shipment: null,
+      entry: { garmentName: 'Baby 3-pack Bodysuit', compositionText: '100% COTTON INTERLOCK', orderNo: 'SG/26-27/1061' },
+      styleByEntry: {
+        3: {
+          styleNo: 'ST-2026-0588', garmentName: 'Baby 3-pack Bodysuit', compositionText: '100% COTTON INTERLOCK', season: 'SS27',
+        },
+      },
+      empty: false,
     });
   });
 
@@ -223,31 +273,6 @@ describe('the sample document', () => {
     expect(second.pl.orderBreakdown).toHaveLength(7);
     expect(second.shipment.orderNos).toEqual(['SG/26-27/1042']);
     expect(second.template.docType).toBe('PACKING_LIST');
-  });
-});
-
-// Export Docs Phase 8, step D only: today's preview (expDocMockSamples, over the store and its mirror) builds the same
-// document from the same shipments. E deletes this block with them; the pins above stay.
-describe('the same document as today\'s preview (step D only)', () => {
-  test('the sample cartons are today\'s, field for field, the ones the preview never prints included', async () => {
-    const { buildSampleEntries: todays } = await import('./expDocMockData.js');
-    const { buildSampleEntries } = await import('./expDocSampleEntries.js');
-
-    expect(buildSampleEntries()).toStrictEqual(todays());
-  });
-
-  test.each([
-    ['a buyer\'s template', JOMO_TEMPLATE, [OTHER_OPEN, JOMO_OPEN, JOMO_LATER]],
-    ['a buyer matched on name', VGT_TEMPLATE, [JOMO_OPEN, VGT_OPEN]],
-    ['a buyer the samples lack', NEW_BUYER_TEMPLATE, [OTHER_OPEN, JOMO_LATER]],
-    ['a template under import review', REVIEW_TEMPLATE, [OTHER_OPEN, JOMO_OPEN]],
-    ['a sticker template', STICKER_TEMPLATE, []],
-    ['no open shipment at all', JOMO_TEMPLATE, []],
-  ])('%s', async (_, template, shipments) => {
-    const { getTemplateSample } = await import('./expDocMockSamples.js');
-    mirror.shipments = shipments;
-
-    expect(sample.buildTemplateSample(template, shipments)).toStrictEqual(await getTemplateSample(template));
   });
 });
 
@@ -348,5 +373,42 @@ describe('the open shipments the preview reads', () => {
     expect(await underWay).toEqual([]);
     expect(await sample.openShipmentsForSample()).toEqual([JOMO_OPEN]);
     expect(api.searchApiShipments).toHaveBeenCalledTimes(4);
+  });
+
+  test('a write that may change the open shipments has the next caller read them again at once, and only once',
+    async () => {
+      api.searchApiShipments.mockResolvedValueOnce(page(JOMO_OPEN)).mockResolvedValueOnce(page(JOMO_OPEN, JOMO_LATER));
+
+      expect(await sample.openShipmentsForSample()).toEqual([JOMO_OPEN]);
+      sample.openShipmentsChanged();
+      expect(api.searchApiShipments).toHaveBeenCalledTimes(1);
+      expect(await sample.openShipmentsForSample()).toEqual([JOMO_OPEN, JOMO_LATER]);
+      expect(await sample.openShipmentsForSample()).toEqual([JOMO_OPEN, JOMO_LATER]);
+      expect(api.searchApiShipments).toHaveBeenCalledTimes(2);
+    });
+
+  test('a read under way at such a write still answers its callers, and the next caller reads again', async () => {
+    let land;
+    api.searchApiShipments
+      .mockReturnValueOnce(new Promise((resolve) => { land = resolve; }))
+      .mockResolvedValueOnce(page(JOMO_LATER));
+
+    const underWay = sample.openShipmentsForSample();
+    expect(api.searchApiShipments).toHaveBeenCalledTimes(1);
+    sample.openShipmentsChanged();
+    land(page(JOMO_OPEN));
+
+    expect(await underWay).toEqual([JOMO_OPEN]);
+    expect(await sample.openShipmentsForSample()).toEqual([JOMO_LATER]);
+    expect(api.searchApiShipments).toHaveBeenCalledTimes(2);
+  });
+
+  test('a write after a failed read does not wait out the 5 s: the next caller tries again', async () => {
+    api.searchApiShipments.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValueOnce(page(JOMO_OPEN));
+
+    expect(await sample.openShipmentsForSample()).toEqual([]);
+    sample.openShipmentsChanged();
+    expect(await sample.openShipmentsForSample()).toEqual([JOMO_OPEN]);
+    expect(api.searchApiShipments).toHaveBeenCalledTimes(2);
   });
 });

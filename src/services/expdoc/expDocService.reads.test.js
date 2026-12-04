@@ -1,8 +1,7 @@
 // Node-only: the facade's reads that the server computes since Export Docs Phase 6, against stubbed clients —
-// each report asks its endpoint with the screen's filters, page and options and syncs nothing in the browser;
-// the carton master without a shipment asks nothing; the dashboard card and the document set come back in the
-// shape the screens read; a shipment's document counts are the server's, and no masters are synced beside them
-// (the browser keeps none since Export Docs Phase 7).
+// each report asks its endpoint with the screen's filters, page and options, and nothing else; the carton master
+// without a shipment asks nothing; the dashboard card and the document set come back in the shape the screens
+// read; a shipment's document counts are the server's, read with the shipment, and kept nowhere in the browser.
 //   npx vitest run src/services/expdoc/expDocService.reads.test.js
 import {
   describe, test, expect, vi, beforeEach,
@@ -22,19 +21,19 @@ const dashboard = vi.hoisted(() => ({ getApiExpDocDashboard: vi.fn() }));
 const shipments = vi.hoisted(() => ({
   searchApiShipments: vi.fn(), getApiShipment: vi.fn(), getApiShipmentDocuments: vi.fn(), createApiShipment: vi.fn(),
 }));
-const sync = vi.hoisted(() => ({ shipments: vi.fn(), mirrorPut: vi.fn((s) => s) }));
+const preview = vi.hoisted(() => ({
+  buildTemplateSample: vi.fn(), openShipmentsForSample: vi.fn(), openShipmentsChanged: vi.fn(),
+}));
 
 vi.mock('./exportReportsApi.js', () => reports);
 vi.mock('./expDocDashboardApi.js', () => dashboard);
 vi.mock('./shipmentApi.js', () => shipments);
-vi.mock('./expDocShipmentMirror.js', () => ({
-  syncShipmentMirror: (...a) => sync.shipments(...a), mirrorPut: (...a) => sync.mirrorPut(...a), mirrorRemove: vi.fn(),
-}));
 // What the rest of the facade leans on, kept out of the run
 vi.mock('./packingListApi.js', () => ({}));
 vi.mock('./invoiceApi.js', () => ({}));
 vi.mock('./stickerRunApi.js', () => ({}));
 vi.mock('./expDocTemplateStore.js', () => ({}));
+vi.mock('./expDocSample.js', () => preview);
 vi.mock('./expDocTemplateBridge.js', () => ({ listTemplateCandidates: vi.fn(), findNewerTemplateRevision: vi.fn() }));
 vi.mock('./expDocStickerTemplates.js', () => ({ resolveStickerTemplate: vi.fn() }));
 vi.mock('./exportTemplateAiApi.js', () => ({
@@ -48,10 +47,8 @@ const page = (extra = {}) => ({
 });
 
 beforeEach(() => {
-  [...Object.values(reports), ...Object.values(dashboard), ...Object.values(shipments)]
+  [...Object.values(reports), ...Object.values(dashboard), ...Object.values(shipments), ...Object.values(preview)]
     .filter((v) => typeof v === 'function').forEach((fn) => fn.mockReset());
-  sync.shipments.mockReset();
-  sync.mirrorPut.mockClear();
 });
 
 describe('the reports', () => {
@@ -63,12 +60,13 @@ describe('the reports', () => {
     ['cartonMasterReport', 'getApiCartonMaster', { shipmentId: 4, page: 2, size: 15 }],
     ['templateCoverageReport', 'getApiTemplateCoverage', { gapsOnly: true, page: 0, size: 15 }],
     ['productivityReport', 'getApiProductivityReport', { search: 'Asha', page: 0, size: 15 }],
-  ])('%s asks %s with the screen\'s filters and page, and answers its page; nothing is synced in the browser', async (name, client, params) => {
+  ])('%s asks %s with the screen\'s filters and page, and answers its page; it reads no shipments', async (name, client, params) => {
     const answer = page({ gaps: [], seriesIsGapless: true });
     reports[client].mockResolvedValue(answer);
     expect(await facade[name](params)).toBe(answer);
     expect(reports[client]).toHaveBeenCalledWith(params, undefined);
-    expect(sync.shipments).not.toHaveBeenCalled();
+    expect(shipments.searchApiShipments).not.toHaveBeenCalled();
+    expect(preview.openShipmentsForSample).not.toHaveBeenCalled();
   });
 
   test('the order screen\'s card asks for the whole order, 500 rows, quietly', async () => {
@@ -140,9 +138,12 @@ describe('a shipment\'s document counts', () => {
     expect(shipments.getApiShipment).toHaveBeenCalledWith(4, { silent: false });
   });
 
-  test('a saved shipment keeps the counts its answer carries, and lands in the mirror', async () => {
+  test('a saved shipment keeps the counts its answer carries, decorated as a read one is, and is not read again', async () => {
     shipments.createApiShipment.mockResolvedValue({ id: 5, packingListCount: 0, invoiceCount: 0 });
-    expect(await facade.createShipment({ buyerId: 1 })).toMatchObject({ id: 5, packingListCount: 0, invoiceCount: 0 });
-    expect(sync.mirrorPut).toHaveBeenCalledWith({ id: 5, packingListCount: 0, invoiceCount: 0 });
+    expect(await facade.createShipment({ buyerId: 1 })).toEqual({
+      id: 5, packingListCount: 0, invoiceCount: 0, consignee: null, notify: null, orderNos: [], containerCount: 0,
+    });
+    expect(shipments.searchApiShipments).not.toHaveBeenCalled();
+    expect(shipments.getApiShipment).not.toHaveBeenCalled();
   });
 });

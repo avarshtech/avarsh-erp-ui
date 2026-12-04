@@ -8,8 +8,8 @@
  * - `e.message` is the backend's text and `e.code` its error code, as the other export clients map them.
  * - The times the server keeps as date-times come back stamped as the web app stamped its own
  *   ("2026-11-18 10:05"), so the screens, the prints and the reports show them as before.
- * - `silent` keeps the global error toast off for a caller that degrades on its own: the mirror's
- *   refresh, and what Carton Packing asks of the lists.
+ * - `silent` keeps the global error toast off for a caller that degrades on its own: what Carton
+ *   Packing asks of the lists.
  */
 import axiosInstance from '../core/axiosInstance';
 
@@ -86,10 +86,6 @@ export const getApiListsOfEntries = (ids, options) =>
 /** The drafts whose buyer's plan still wants cartons of the order: [{ plId, plNo, shipmentNo, rows }]. */
 export const getApiOpenPlans = (orderId, options) =>
   call(axiosInstance.get(`${BASE}/open-plans`, { params: { orderId }, ...quiet(options) }));
-
-/** Every list at the caller's branches, without blocks, with its stored findings. */
-export const getApiPlMirror = async (options) =>
-  (await call(axiosInstance.get(`${BASE}/mirror`, quiet(options)))).map(fromApi);
 
 // ── Create, header, delete ────────────────────────────────────────────────────
 

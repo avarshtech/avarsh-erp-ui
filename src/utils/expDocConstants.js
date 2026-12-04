@@ -1,10 +1,10 @@
 /**
- * Export Documentation — statuses, transitions, enums and labels.
+ * Export Documentation — statuses, enums and labels. Which status may follow which is
+ * the server's rule (Export Docs Phases 1–3), so no transition table is kept here.
  *
- * Mirrors the shape of sampleRequestConstants.js: a declarative {from: [allowed to]}
- * transition table, SCREAMING_SNAKE status values, and a label map so the UI never
- * shows a raw enum. Colour and icon config lives in statusConfig.js alongside every
- * other module's; only the vocabulary lives here.
+ * Mirrors the shape of sampleRequestConstants.js: SCREAMING_SNAKE status values, and a
+ * label map so the UI never shows a raw enum. Colour and icon config lives in
+ * statusConfig.js alongside every other module's; only the vocabulary lives here.
  */
 
 // ─── RBAC module ids ────────────────────────────────────────────────────────────
@@ -72,13 +72,6 @@ export const PACKING_ENTRY_STATUS = { OPEN: 'OPEN', COMPLETED: 'COMPLETED' };
 
 export const PACKING_ENTRY_STATUS_LABELS = { OPEN: 'Open', COMPLETED: 'Completed' };
 
-export const PACKING_ENTRY_TRANSITIONS = {
-  OPEN: ['COMPLETED'],
-  COMPLETED: ['OPEN'],
-};
-
-export const isPackingEntryEditable = (status) => status === PACKING_ENTRY_STATUS.OPEN;
-
 // ─── Packing list lifecycle (PRD §16) ───────────────────────────────────────────
 // The server's (PlStatus). Revise does NOT transition in place: it creates a new DRAFT
 // row and moves the old one to SUPERSEDED, so buyers keep referencing one plNo across
@@ -102,19 +95,6 @@ export const PL_STATUS_LABELS = {
   SUPERSEDED: 'Superseded',
 };
 
-export const PL_TRANSITIONS = {
-  DRAFT: ['FINAL'],
-  FINAL: ['EXPORTED', 'CANCELLED', 'SUPERSEDED'], // to change it, Revise creates a new draft
-  EXPORTED: ['CANCELLED', 'SUPERSEDED'],
-  CANCELLED: [],
-  SUPERSEDED: [],
-};
-
-export const isPlEditable = (status) => status === PL_STATUS.DRAFT;
-export const isPlDeletable = (status) => status === PL_STATUS.DRAFT;
-export const isPlFinal = (status) =>
-  status === PL_STATUS.FINAL || status === PL_STATUS.EXPORTED;
-
 // ─── Export invoice lifecycle ───────────────────────────────────────────────────
 // Same shape as the packing list, and for the same reason: no approver, one
 // finalise by the author. The invoice number is allocated at FINAL.
@@ -133,16 +113,6 @@ export const INVOICE_STATUS_LABELS = {
   CANCELLED: 'Cancelled',
   SUPERSEDED: 'Superseded',
 };
-
-export const INVOICE_TRANSITIONS = {
-  DRAFT: ['FINAL'],
-  FINAL: ['EXPORTED', 'CANCELLED', 'SUPERSEDED'],
-  EXPORTED: ['CANCELLED', 'SUPERSEDED'],
-  CANCELLED: [],
-  SUPERSEDED: [],
-};
-
-export const isInvoiceEditable = (status) => status === INVOICE_STATUS.DRAFT;
 
 // ─── Shipment (API /export-docs/shipments) ──────────────────────────────────────
 // OPEN until it has a live invoice and every live packing list and invoice on it is
@@ -386,12 +356,6 @@ export const PHASE = {
   INVOICE_SAVE: 'INVOICE_SAVE',
   INVOICE_APPROVE: 'INVOICE_APPROVE',
 };
-
-// The invoice phases in the order the wizard passes through them, so a screen can
-// ask "everything up to here" without hard-coding the list.
-export const INVOICE_PHASES = [
-  PHASE.INVOICE_CREATE, PHASE.INVOICE_OPEN, PHASE.INVOICE_SAVE, PHASE.INVOICE_APPROVE,
-];
 
 // ─── Field classification (PRD §11.3) ───────────────────────────────────────────
 // The UI must visually distinguish these, not merely model them.

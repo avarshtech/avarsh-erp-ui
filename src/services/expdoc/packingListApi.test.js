@@ -82,12 +82,6 @@ describe('reads', () => {
     expect(http.get).toHaveBeenLastCalledWith(`${BASE}/open-plans`, { params: { orderId: 11 }, silent: true });
   });
 
-  test('the mirror: every list, quietly when asked so, times stamped', async () => {
-    http.get.mockReturnValueOnce(answer([{ id: 5, updatedAt: '2026-11-18T10:05:00' }]));
-    expect(await plApi.getApiPlMirror({ silent: true, timeout: 10000 })).toEqual([{ id: 5, updatedAt: '2026-11-18 10:05' }]);
-    expect(http.get).toHaveBeenLastCalledWith(`${BASE}/mirror`, { silent: true, timeout: 10000 });
-  });
-
   test('the audit trail sends the trail screen\'s filters', async () => {
     http.get.mockReturnValueOnce(answer({ content: [], users: ['Priya S.'], entityTypes: ['PACKING_LIST'] }));
     const page = await plApi.searchApiExportAudit({
