@@ -51,7 +51,7 @@ const add = (name, ctx, phases, options = {}) => {
   phases.forEach((phase) => cases.push({ id: `validate/${name}@${phase}`, fn: validate, args: [ctx, { phase, ...options }] }));
 };
 const { SAVE, SUBMIT, EDIT, INVOICE_APPROVE } = PHASE;
-/** Carton Packing checks at EDIT as a group is typed (V-07 does not run there) and at SAVE. */
+/** CartonPackingForm checks at SAVE, on every change to the cartons. EDIT is recorded too: V-07 does not run there. */
 const ENTRY = [EDIT, SAVE];
 
 // ─── Carton Packing's own check of one entry ──────────────────────────────────────

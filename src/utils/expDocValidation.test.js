@@ -1,5 +1,5 @@
-// Node-only: Carton Packing's own check of one entry, as its Save runs it (PRD §14). The server runs the whole
-// catalogue (erp-purchase exportdoc/validation).
+// Node-only: Carton Packing's own check of one entry, as CartonPackingForm runs it on every change to the cartons
+// (PRD §14). The server runs the whole catalogue (erp-purchase exportdoc/validation).
 //   npx vitest run src/utils/expDocValidation.test.js
 import { describe, test, expect } from 'vitest';
 import { validate } from './expDocValidation.js';
@@ -36,7 +36,7 @@ describe("Carton Packing's check of one entry", () => {
     ]);
   });
 
-  test('V-07 warns at Save when a carton weighs less gross than net, and does not block the Save', () => {
+  test('V-07 warns at the SAVE phase, never at EDIT, when a carton weighs less gross than net, and does not block', () => {
     const rows = [group('a', 1, 10, { netWeightKg: 12.48, grossWeightKg: 12 })];
     expect(validate(entry(...rows), { phase: PHASE.EDIT }).findings).toEqual([]);
     const save = validate(entry(...rows), { phase: PHASE.SAVE });

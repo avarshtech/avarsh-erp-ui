@@ -3,8 +3,9 @@
  *
  * The server runs the whole validation catalogue, V-01…V-21, on every packing list, invoice and
  * sticker run (erp-purchase exportdoc/validation). The browser keeps only the rules that Carton
- * Packing's check of one entry can raise, so its Save says what is structurally wrong before the
- * server is asked:
+ * Packing's check of one entry can raise. CartonPackingForm runs that check at the SAVE phase
+ * on every change to the entry's cartons, and its errors hold "Mark complete" until they are
+ * fixed (Save does not wait on it; a saved entry's issues are packingEntryIssues.js's):
  *   V-02 carton range overlap and V-06 structurally impossible carton data (errors), and
  *   V-07 gross weight below net (a warning; the screen reads only the errors).
  * The parity fixtures (scripts/expdoc-parity/validation.dump.js) keep them answering as the
