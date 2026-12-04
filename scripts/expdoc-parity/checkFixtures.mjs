@@ -31,10 +31,23 @@ const CONFIG = path.join('scripts', 'expdoc-parity', 'vitest.config.js');
 class CannotCheck extends Error {}
 
 /**
- * Fixtures kept as they were last written, for the API's parity tests: the browser modules that wrote them are gone
- * or going (Export Docs Phase 1 moved the packing-list assembly to the server, Phase 2 the invoice lines and totals).
+ * Fixtures kept as they were last written, for the API's parity tests: the browser code that wrote them is gone
+ * (Export Docs Phase 1 moved the packing-list assembly to the server, Phase 2 the invoice lines and totals). After
+ * Phase 8 the content hashes went whole, and six modules kept only what a screen still uses: the cases of what they
+ * lost stay in a <module>.retired.json, which the API's loader reads together with the live <module>.json.
+ * writeFixtures refuses a fixture name with a dot, so no dump can write a .retired.json.
  */
-const FROZEN = ['expDocPlBlocks.json', 'expDocInvoiceCalc.json'];
+const FROZEN = [
+  'expDocPlBlocks.json',
+  'expDocInvoiceCalc.json',
+  'expDocHashes.json',
+  'expDocCalc.retired.json',
+  'expDocInvoiceTerms.retired.json',
+  'expDocPlNumbering.retired.json',
+  'expDocPlanMatch.retired.json',
+  'expDocValidation.retired.json',
+  'orderSizes.retired.json',
+];
 
 const fixturesIn = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
 const textOf = (dir, file) => fs.readFileSync(path.join(dir, file), 'utf8').replace(/\r\n/g, '\n');

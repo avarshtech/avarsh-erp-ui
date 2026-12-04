@@ -1,9 +1,9 @@
 /**
  * Export Documentation — pure calculation core (PRD BR-05 / BR-06).
  *
- * No I/O, no React. Shared by the mock service (which persists) and the screens
- * (which recompute live), so the two can never disagree — the same contract
- * billPassingCalc.js states at the top of its file.
+ * No I/O, no React. The screens recompute with it live; the server computes the
+ * documents themselves with its port (erp-purchase exportdoc/rules/CartonCalc), and
+ * the parity fixtures (scripts/expdoc-parity) keep the two answering alike.
  *
  * Two rules shape everything here:
  *
@@ -29,10 +29,6 @@ export const round = (n, dp = 2) => {
   const p = 10 ** dp;
   return Math.round(((Number(n) || 0) + Number.EPSILON) * p) / p;
 };
-
-export const round2 = (n) => round(n, 2);
-export const round3 = (n) => round(n, 3);
-export const round5 = (n) => round(n, 5);
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const int = (v) => Math.trunc(num(v));
@@ -207,9 +203,6 @@ const finaliseAccumulator = (acc, cfg = DEFAULT_TENANT_CONFIG) => {
   };
 };
 
-/** Totals for a single row, in the same shape as section and grand totals. */
-export const rowTotals = (row, cfg) => finaliseAccumulator(addRowToAccumulator(emptyAccumulator(), row), cfg);
-
 /** Totals across a set of rows (one packing-list section). */
 export const sectionTotals = (rows, cfg) =>
   finaliseAccumulator((rows || []).reduce(addRowToAccumulator, emptyAccumulator()), cfg);
@@ -238,146 +231,6 @@ export const weightPerPiece = (totals, cfg = DEFAULT_TENANT_CONFIG) => {
   return {
     netPerPiece: round(num(totals.netWeightKg) / pieces, dp),
     grossPerPiece: round(num(totals.grossWeightKg) / pieces, dp),
-  };
-};
-
-// ─── Order vs packed (PRD §7.4) ─────────────────────────────────────────────────
-
-/**
- * Compare ordered against packed per style / colour / size.
- *
- * `orderBreakdown` is [{styleNo, colorName, size, orderQty}] built from the order's
- * colour rows in size-preset order. Ordered quantity always comes from the order and
- * never from packed data (PRD §7.4), so a size that was packed but never ordered
- * still appears — with orderQty 0 — rather than being silently dropped.
- *
- * `matchColour` lets the caller pass a Pantone-aware normaliser so
- * "Classic Blue 19-4052" and "19-4052" reconcile (see OrderView's colour key logic).
- */
-/**
- * Quantities packed per style / colour / size, keyed for comparison. Deliberately
- * separate from orderVsPacked: cumulative over-packing (V-15) has to total what was
- * packed across a shipment whether or not any order breakdown is available.
- */
-export const packedQuantities = (rows, options = {}) => {
-  const { matchColour = (c) => String(c ?? '').trim().toLowerCase() } = options;
-  const out = {};
-  (rows || []).forEach((row) => {
-    const count = cartonCount(row);
-    if (!count) return;
-    const add = (styleNo, colorName, size, qty) => {
-      const k = `${String(styleNo ?? '').trim().toLowerCase()}||${matchColour(colorName)}||${String(size ?? '').trim()}`;
-      out[k] = (out[k] || 0) + qty;
-    };
-    if (row.packingType === PACKING_TYPE.MIXED) {
-      (row.mixedRows || []).forEach((mr) => {
-        Object.entries(mr?.sizeQty || {}).forEach(([size, q]) => {
-          if (num(q)) add(row.styleNo, mr.colorName, size, num(q) * count);
-        });
-      });
-      return;
-    }
-    Object.entries(sizeQtyPerCarton(row)).forEach(([size, q]) => {
-      add(row.styleNo, row.colorName, size, q * count);
-    });
-  });
-  return out;
-};
-
-export const orderVsPacked = (orderBreakdown, rows, options = {}) => {
-  const { tolerancePercent = 0, matchColour = (c) => String(c ?? '').trim().toLowerCase() } = options;
-
-  const key = (styleNo, colour, size) =>
-    `${String(styleNo ?? '').trim().toLowerCase()}||${matchColour(colour)}||${String(size ?? '').trim()}`;
-
-  const packed = new Map();
-  const addPacked = (styleNo, colorName, size, qty) => {
-    const k = key(styleNo, colorName, size);
-    const prev = packed.get(k);
-    // Keep the labels as they were entered — the key is lowercased for matching,
-    // but it must never become what the user sees.
-    packed.set(k, {
-      styleNo: prev?.styleNo ?? styleNo,
-      colorName: prev?.colorName ?? colorName,
-      size: prev?.size ?? size,
-      qty: (prev?.qty || 0) + qty,
-    });
-  };
-
-  (rows || []).forEach((row) => {
-    const count = cartonCount(row);
-    if (!count) return;
-    if (row.packingType === PACKING_TYPE.MIXED) {
-      (row.mixedRows || []).forEach((mr) => {
-        Object.entries(mr?.sizeQty || {}).forEach(([size, q]) => {
-          if (!num(q)) return;
-          addPacked(row.styleNo, mr.colorName, size, num(q) * count);
-        });
-      });
-      return;
-    }
-    Object.entries(sizeQtyPerCarton(row)).forEach(([size, q]) => {
-      addPacked(row.styleNo, row.colorName, size, q * count);
-    });
-  });
-
-  // No ordered breakdown means the order could not be read — which is NOT the same
-  // as "nothing was ordered". Reporting every packed line as unordered would turn a
-  // missing lookup into a page of false variances, so there is simply nothing to
-  // compare and the panel says so.
-  if (!(orderBreakdown || []).length) return [];
-
-  const out = [];
-  const seen = new Set();
-
-  // Packed is summed per style, colour and size, so the ordered lines are too: an order shipping two
-  // buyer POs of the same colour has one ordered line per PO, and each alone would read as a large excess
-  const ordered = new Map();
-  orderBreakdown.forEach((line) => {
-    const k = key(line.styleNo, line.colorName, line.size);
-    const prev = ordered.get(k);
-    ordered.set(k, prev ? { ...prev, orderQty: int(prev.orderQty) + int(line.orderQty) } : line);
-  });
-  ordered.forEach((line, k) => {
-    seen.add(k);
-    out.push(buildVarianceRow(line, packed.get(k)?.qty || 0, tolerancePercent));
-  });
-
-  // Packed combinations genuinely absent from a known order — surfaced, never
-  // hidden (V-09), and labelled with the values as entered.
-  packed.forEach((entry, k) => {
-    if (seen.has(k)) return;
-    out.push(
-      buildVarianceRow(
-        { styleNo: entry.styleNo, colorName: entry.colorName, size: entry.size, orderQty: 0 },
-        entry.qty,
-        tolerancePercent,
-      ),
-    );
-  });
-
-  return out;
-};
-
-const buildVarianceRow = (line, shippedQty, tolerancePercent) => {
-  const orderQty = int(line.orderQty);
-  const variance = shippedQty - orderQty;
-  const variancePercent = orderQty ? round((variance / orderQty) * 100, 2) : 0;
-  let status = 'MATCH';
-  if (variance < 0) status = 'SHORT';
-  else if (variance > 0) status = 'EXCESS';
-  const withinTolerance =
-    variance === 0 || (orderQty > 0 && Math.abs(variancePercent) <= num(tolerancePercent));
-  return {
-    styleNo: line.styleNo,
-    colorName: line.colorName,
-    size: line.size,
-    orderQty,
-    shippedQty,
-    variance,
-    variancePercent,
-    status,
-    withinTolerance,
   };
 };
 
@@ -453,9 +306,6 @@ export const intersectRanges = (a, b) => {
   }
   return out;
 };
-
-export const rangesContain = (ranges, cartonNo) =>
-  mergeRanges(ranges).some((r) => cartonNo >= r.from && cartonNo <= r.to);
 
 /** "1–47, 52, 60–63" — compact range text for marks & nos and reprint lists. */
 export const formatRanges = (ranges) =>
@@ -541,26 +391,6 @@ const buildCarton = (row, cartonNo, ordinal, total, cfg) => ({
   sourceEntryId: row.sourceEntryId ?? null,
 });
 
-/**
- * Lazily yield every carton in `rows`. A generator so a caller can take the first
- * page of a very large shipment without building the rest.
- *
- * `total` is the shipment-wide carton count when supplied, because the buyer's
- * "n of N" counts the whole shipment and not just this packing list (PRD §9.1).
- */
-export function* expandCartons(rows, ctx = {}) {
-  const cfg = ctx.cfg || DEFAULT_TENANT_CONFIG;
-  const ranges = toRanges(rows);
-  const total = ctx.totalCartonsInShipment || countCartons(ranges);
-  let ordinal = 0;
-  for (const r of ranges) {
-    for (let n = r.from; n <= r.to; n += 1) {
-      ordinal += 1;
-      yield buildCarton(r.row, n, ordinal, total, cfg);
-    }
-  }
-}
-
 /** Materialise only the cartons in [from, to]. Cost is proportional to the slice. */
 export const expandCartonRange = (rows, from, to, ctx = {}) => {
   const cfg = ctx.cfg || DEFAULT_TENANT_CONFIG;
@@ -580,104 +410,6 @@ export const expandCartonRange = (rows, from, to, ctx = {}) => {
   return out;
 };
 
-/** Materialise a specific set of carton numbers (range reprint, PRD §9.3). */
-export const expandCartonNos = (rows, cartonNos, ctx = {}) => {
-  const wanted = new Set((cartonNos || []).map((n) => int(n)));
-  if (!wanted.size) return [];
-  const cfg = ctx.cfg || DEFAULT_TENANT_CONFIG;
-  const ranges = toRanges(rows);
-  const total = ctx.totalCartonsInShipment || countCartons(ranges);
-  const out = [];
-  let ordinal = 0;
-  for (const r of ranges) {
-    for (let n = r.from; n <= r.to; n += 1) {
-      ordinal += 1;
-      if (wanted.has(n)) out.push(buildCarton(r.row, n, ordinal, total, cfg));
-    }
-  }
-  return out;
-};
-
-// ─── Hashing ────────────────────────────────────────────────────────────────────
-
-/**
- * Canonical JSON: object keys sorted at every level, so two structurally equal
- * documents always hash the same regardless of key insertion order.
- */
-export const canonical = (value) =>
-  JSON.stringify(value, (_k, v) =>
-    v && typeof v === 'object' && !Array.isArray(v)
-      ? Object.keys(v)
-          .sort()
-          .reduce((o, k) => {
-            o[k] = v[k];
-            return o;
-          }, {})
-      : v,
-  );
-
-/** FNV-1a, 32-bit. Short, stable, and good enough to detect content drift. */
-export const fnv1a = (str) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < String(str).length; i += 1) {
-    h ^= String(str).charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
-};
-
-/**
- * Content hash of a packing list's rows — the STALENESS token, deliberately
- * separate from `version`. A save that changes nothing leaves this unchanged, so a
- * downstream invoice or sticker run is not falsely invalidated (V-13 / V-14).
- * Derived fields are stripped: they are recomputed, not authored.
- */
-export const contentHashOfRows = (rows) =>
-  fnv1a(
-    canonical(
-      (rows || []).map((r) => ({
-        cartonFrom: int(r.cartonFrom),
-        cartonTo: int(r.cartonTo),
-        packingType: r.packingType,
-        packingCode: r.packingCode ?? null,
-        danNo: r.danNo ?? null,
-        buyerPoNo: r.buyerPoNo ?? null,
-        styleNo: r.styleNo ?? null,
-        colorName: r.colorName ?? null,
-        sizeQty: r.sizeQty ?? null,
-        mixedRows: r.mixedRows ?? null,
-        ratio: r.ratio ?? null,
-        assortmentsPerCarton: r.assortmentsPerCarton ?? null,
-        pcsPerMpb: r.pcsPerMpb ?? null,
-        mpbPerCarton: r.mpbPerCarton ?? null,
-        netWeightKg: num(r.netWeightKg),
-        grossWeightKg: num(r.grossWeightKg),
-        lengthCm: num(r.lengthCm),
-        breadthCm: num(r.breadthCm),
-        heightCm: num(r.heightCm),
-      })),
-    ),
-  );
-
 /** A binding's raw value, read by its WHOLE dotted path; undefined when a step is missing. */
 export const readPath = (source, path) =>
   String(path).split('.').reduce((acc, key) => (acc == null ? undefined : acc[key]), source);
-
-/**
- * Hash of one carton across ONLY the fields a sticker layout binds.
- *
- * This is what makes the reprint list trustworthy: editing a field the sticker
- * never prints must not demand a reprint (PRD §24.17). `bindings` are the dotted
- * paths from the template's sticker layout, each read by its full path from the print
- * context — `ctx` (packing list, shipment, the carton's style …) with this carton as
- * `carton` — so `style.styleNo` is never mistaken for the carton's own `styleNo`.
- */
-export const cartonHash = (carton, bindings, ctx = {}) => {
-  const scope = { ...ctx, carton };
-  const picked = {};
-  (bindings || []).forEach((path) => {
-    const value = readPath(scope, path);
-    if (value !== undefined) picked[path] = value;
-  });
-  return fnv1a(canonical(picked));
-};

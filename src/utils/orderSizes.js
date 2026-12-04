@@ -1,7 +1,10 @@
 /**
- * What packing reads off an order (GET /orders/{id}): its sizes in size-preset order,
- * its quantities per buyer PO, colour and size, and its buyer POs. Shared by Carton
- * Packing and the packing lists, so both read an order the same way. Pure.
+ * What Carton Packing reads off an order (GET /orders/{id}): its sizes in size-preset order,
+ * and its buyer POs. Pure.
+ *
+ * The packing lists read an order on the server now (erp-purchase exportdoc/packinglist/assembly/OrderMetas); the
+ * browser's copy of the ordered-quantity breakdown was retired after Export Docs Phase 8, and the cases the
+ * server's port was proven with stay in the API's parity fixtures (orderSizes.retired.json).
  */
 
 const text = (v) => (v == null || String(v).trim() === '' ? null : String(v).trim());
@@ -24,26 +27,6 @@ export const resolveOrderSizes = (order, presets = []) => {
   }
   return [...fromLines];
 };
-
-/** A line's price for a size, when the order prices sizes (`sizePrices`); else null. */
-const priceOf = (line, size) => {
-  const v = Number((line.sizePrices || {})[size]);
-  return Number.isFinite(v) && v > 0 ? v : null;
-};
-
-/** Ordered quantities (and price), one row per buyer PO line, colour and size. */
-export const orderBreakdownOf = (order) => (order?.orderLines || []).flatMap((line) =>
-  (line.colorRows || []).flatMap((cr) => Object.entries(cr.quantities || {})
-    .filter(([, qty]) => Number(qty))
-    .map(([size, qty]) => ({
-      styleNo: order.styleNo,
-      colorName: cr.colorName,
-      size,
-      orderQty: Number(qty),
-      orderRate: priceOf(line, size),
-      buyerPoNo: text(line.buyerPoNo),
-      destination: text(line.destination),
-    }))));
 
 /** The order's buyer POs, one per PO number and destination, in line order. */
 export const orderPosOf = (order) => {

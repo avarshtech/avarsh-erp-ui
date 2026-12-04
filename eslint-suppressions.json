@@ -684,17 +684,7 @@
       "count": 1
     }
   },
-  "src/utils/expDocCalc.js": {
-    "max-lines": {
-      "count": 1
-    }
-  },
   "src/utils/expDocHtml.js": {
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "src/utils/expDocValidation.js": {
     "max-lines": {
       "count": 1
     }

@@ -1,5 +1,7 @@
 // Parity fixtures for src/utils/expDocCalc.js -> erp-purchase CartonCalc, CartonRanges,
-// CartonExpansion, OrderVsPacked and BindingPaths (README.md).
+// CartonExpansion and BindingPaths (README.md). The cases of the functions the browser no longer has
+// (orderVsPacked, packedQuantities, rowTotals, round2/3/5, rangesContain, expandCartons, expandCartonNos;
+// retired after Export Docs Phase 8) stay in the API's frozen expDocCalc.retired.json.
 //   npx vitest run --config scripts/expdoc-parity/vitest.config.js
 //
 // The rows are the template preview's sample cartons, services/expdoc/expDocSampleEntries.js (JOMO's
@@ -10,22 +12,13 @@ import * as calc from '../../src/utils/expDocCalc.js';
 import { writeFixtures } from './writeFixtures.js';
 
 const {
-  round, round2, round3, round5, toMilliKg, fromMilliKg, toMm,
+  round, toMilliKg, fromMilliKg, toMm,
   cartonCount, piecesPerAssortment, piecesPerMpb, piecesPerCarton, totalPieces, sizeQtyPerCarton, totalSizeQty,
   cartonVolumeMm3, cbmPerCarton, dimensionsLabel, hasWeights, hasDimensions,
-  rowTotals, sectionTotals, grandTotals, weightPerPiece, packedQuantities, orderVsPacked,
-  toRanges, countCartons, findRangeOverlaps, findRangeGaps, mergeRanges, intersectRanges, rangesContain, formatRanges,
-  expandCartons, expandCartonRange, expandCartonNos, readPath,
+  sectionTotals, grandTotals, weightPerPiece,
+  toRanges, countCartons, findRangeOverlaps, findRangeGaps, mergeRanges, intersectRanges, formatRanges,
+  expandCartonRange, readPath,
 } = calc;
-
-// The hashing helpers are ported too (ContentHashes: the server keeps the browser's FNV-1a), but their
-// cases live in hashes.dump.js (expDocHashes.json), so this dump leaves them out
-const NOT_PORTED = {
-  canonical: 'covered by hashes.dump.js (ContentHashesParityTest)',
-  fnv1a: 'covered by hashes.dump.js (ContentHashesParityTest)',
-  contentHashOfRows: 'covered by hashes.dump.js (ContentHashesParityTest)',
-  cartonHash: 'covered by hashes.dump.js (ContentHashesParityTest)',
-};
 
 const SEP = String.fromCharCode(0x241f); // the PO key separator, as expDocPoKeys.js has it
 
@@ -211,10 +204,6 @@ const ROW_CASES = [
   ...perRow(dimensionsLabel, ['solid', 'extra', 'rounding', 'roundingMore', 'fractional', 'huge', 'zeroDim', 'tinyDim', 'negativeDim', 'strings', 'noRange', 'empty', 'none']),
   ...perRow(hasWeights, ['solid', 'noWeights', 'negativeDim', 'grossOnly', 'strings', 'fractional', 'empty', 'none']),
   ...perRow(hasDimensions, ['solid', 'zeroDim', 'tinyDim', 'negativeDim', 'strings', 'noRange', 'empty', 'none']),
-  ...perRow(rowTotals, ['solid', 'ratio', 'mixed', 'extra', 'mpb', 'kids', 'noWeights', 'rounding', 'roundingMore', 'fractional', 'negativeFrom', 'large', 'huge', 'numericAndAlpha', 'none'], [
-    ['one-weight-decimal', [L.solid, { weightDecimals: 1, cbmDecimals: 4 }]],
-    ['two-weight-decimals', [L.rounding, { weightDecimals: 2 }]],
-  ]),
 ];
 
 // ─── Rounding and units ───────────────────────────────────────────────────────────
@@ -228,12 +217,6 @@ const ROUNDING_CASES = [
     ['null', [null, 2]], ['text-number', ['3.14159', 3]], ['huge', [1e21, 2]], ['overflow-is-infinity', [1e308, 2]],
     ['big-weight', [1234567.8915, 3]],
   ].map(([id, args]) => ({ id: `round/${id}`, fn: round, args })),
-  ...[[1.005], [1.335], [-2.675], [0.125], [null], [99.995], [1 / 3], [12.48 * 47]]
-    .map((args, i) => ({ id: `round2/${i + 1}`, fn: round2, args })),
-  ...[[1.0005], [0.0005], [2.0045], [-0.0005], [586.56], [1 / 3], [null], [12.4875]]
-    .map((args, i) => ({ id: `round3/${i + 1}`, fn: round3, args })),
-  ...[[0.000005], [0.0000049], [1 / 3], [2 / 3], [0.004425531914893617], [null], [12.123455], [-0.000015]]
-    .map((args, i) => ({ id: `round5/${i + 1}`, fn: round5, args })),
   ...[[12.48], [2.005], [1.0005], [0.0005], [-0.0005], [null], ['2.5'], [13.4999], [9.2], [0.1 + 0.2]]
     .map((args, i) => ({ id: `toMilliKg/${i + 1}`, fn: toMilliKg, args })),
   // NaN and Infinity in and out (the fixture's sentinels): mkg / 1000 keeps them, and so must the port
@@ -287,72 +270,6 @@ const TOTALS_CASES = [
     ['empty', [{}]],
     ['null', [null]],
   ].map(([id, args]) => ({ id: `weightPerPiece/${id}`, fn: weightPerPiece, args })),
-];
-
-// ─── Order vs packed ──────────────────────────────────────────────────────────────
-const ob = (styleNo, colorName, sizes, extra = {}) =>
-  Object.entries(sizes).map(([size, orderQty]) => ({ styleNo, colorName, size, orderQty, ...extra }));
-const JOMO_ORDERED = [
-  ...ob('ST-2026-0441', 'Navy', { M: 488, L: 950, XL: 1500 }, { orderRate: 8.75, buyerPoNo: 'PO-884213', destination: 'Rotterdam' }),
-  ...ob('ST-2026-0441', 'Flame Scarlet 18-1662 TCX', { M: 49, L: 86, XL: 80, XXL: 40 }, { orderRate: 8.75, buyerPoNo: 'PO-884213', destination: 'Rotterdam' }),
-];
-const blackRow = (cartonFrom, cartonTo, sizeQty, extra = {}) => ({ styleNo: 'NV-IT-2665', colorName: 'Black', cartonFrom, cartonTo, packingType: 'SOLID', sizeQty, ...extra });
-const SPELLINGS = [
-  { styleNo: ' ST-1 ', colorName: 'NAVY ', packingType: 'SOLID', cartonFrom: 1, cartonTo: 2, sizeQty: { M: 5 } },
-  { styleNo: 'st-1', colorName: ' navy', packingType: 'SOLID', cartonFrom: 3, cartonTo: 3, sizeQty: { M: 1, ' L ': 2 } },
-  { styleNo: null, colorName: null, packingType: 'SOLID', cartonFrom: 4, cartonTo: 4, sizeQty: { S: 1 } },
-];
-
-const VARIANCE_CASES = [
-  ...[
-    ['jomo', [JOMO_ALL]],
-    ['spellings-merge', [SPELLINGS]],
-    ['mixed-colours', [[L.mixedEdge, J_MIXED]]],
-    ['ratio-without-packs-keeps-zero', [[{ ...L.ratioNoPacks, styleNo: 'ST-9', colorName: 'Red' }]]],
-    ['vgt-numeric-sizes', [VGT_ROWS]],
-    ['unusable-rows-skipped', [[L.noRange, L.inverted, null, {}]]],
-    ['empty', [[]]],
-    ['null', [null]],
-  ].map(([id, args]) => ({ id: `packedQuantities/${id}`, fn: packedQuantities, args })),
-  ...[
-    ['two-pos-one-colour', [
-      [{ styleNo: 'NV-IT-2665', colorName: 'Black', size: 'L', orderQty: 40, buyerPoNo: 'NV-PO-57045' },
-        { styleNo: 'NV-IT-2665', colorName: 'Black', size: 'L', orderQty: 30, buyerPoNo: 'NV-PO-57046' }],
-      [blackRow(1, 2, { L: 20 }), blackRow(3, 3, { L: 30 })]]],
-    ['short-against-total', [
-      [{ styleNo: 'NV-IT-2665', colorName: 'Black', size: 'M', orderQty: 40 }, { styleNo: 'NV-IT-2665', colorName: 'Black', size: 'M', orderQty: 30 }],
-      [blackRow(1, 3, { M: 20 })], { tolerancePercent: 5 }]],
-    ['jomo-two-percent', [JOMO_ORDERED, JOMO_ALL, { tolerancePercent: 2 }]],
-    ['jomo-no-tolerance', [JOMO_ORDERED, JOMO_ALL]],
-    ['no-breakdown', [[], JOMO_ALL]],
-    ['null-breakdown', [null, JOMO_ALL]],
-    ['nothing-packed', [JOMO_ORDERED, null]],
-    ['packed-not-ordered-keeps-labels', [[{ styleNo: 'st-1', colorName: 'Navy', size: 'M', orderQty: 5 }], SPELLINGS, { tolerancePercent: 10 }]],
-    ['tolerance-as-text', [JOMO_ORDERED, JOMO_ALL, { tolerancePercent: '2' }]],
-    ['tolerance-null', [JOMO_ORDERED, JOMO_ALL, { tolerancePercent: null }]],
-    ['quantities-as-text-and-fractions', [
-      [{ styleNo: 'NV-IT-2665', colorName: 'Black', size: 'M', orderQty: '40' }, { styleNo: 'NV-IT-2665', colorName: 'Black', size: 'L', orderQty: 40.9 }],
-      [blackRow(1, 2, { M: 20, L: 20 })]]],
-    ['percent-rounding', [
-      [{ styleNo: 'A', colorName: 'Red', size: 'S', orderQty: 20000 }, { styleNo: 'A', colorName: 'Red', size: 'M', orderQty: 3 },
-        { styleNo: 'A', colorName: 'Red', size: 'L', orderQty: 3 }, { styleNo: 'A', colorName: 'Red', size: 'XL', orderQty: 8 }],
-      [{ styleNo: 'A', colorName: 'Red', packingType: 'SOLID', cartonFrom: 1, cartonTo: 1, sizeQty: { S: 20201, M: 4, L: 2, XL: 9 } }],
-      { tolerancePercent: 12.5 }]],
-    ['negative-ordered', [[{ styleNo: 'A', colorName: 'Red', size: 'S', orderQty: -5 }], [{ styleNo: 'A', colorName: 'Red', packingType: 'SOLID', cartonFrom: 1, cartonTo: 1, sizeQty: { S: 5 } }], { tolerancePercent: 100 }]],
-    ['first-label-wins', [
-      [{ styleNo: 'ST-1', colorName: 'Navy', size: 'M', orderQty: 2 }, { styleNo: 'st-1 ', colorName: 'NAVY', size: ' M', orderQty: 4 }],
-      SPELLINGS]],
-    ['mixed-carton-colours', [[{ styleNo: 'ST-2026-0441', colorName: 'navy', size: 'M', orderQty: 15 }], [J_MIXED]]],
-  ].map(([id, args]) => ({ id: `orderVsPacked/${id}`, fn: orderVsPacked, args })),
-  // Packed sizes nobody ordered follow the size order, which the browser takes "104" first in
-  {
-    id: 'orderVsPacked/jsonb-size-order',
-    fn: orderVsPacked,
-    argsJson: '[[{"styleNo":"A","colorName":"Red","size":"XS","orderQty":1}],'
-      + '[{"styleNo":"A","colorName":"Red","packingType":"SOLID","cartonFrom":1,"cartonTo":1,"sizeQty":{"L":3,"M":1,"104":2}}]]',
-  },
-  // A null ordered line is a caller's bug: the browser throws on it, and so must the server
-  { id: 'orderVsPacked/null-line-throws', fn: orderVsPacked, args: [[null], JOMO_ALL], throws: true },
 ];
 
 // ─── Carton ranges ────────────────────────────────────────────────────────────────
@@ -438,21 +355,6 @@ const RANGE_CASES = [
     ['null-side', [[r(1, 5)], null]],
   ].map(([id, args]) => ({ id: `intersectRanges/${id}`, fn: intersectRanges, args })),
   ...[
-    ['inside', [[r(1, 47), r(52, 52)], 10]],
-    ['at-start', [[r(1, 47)], 1]],
-    ['at-end', [[r(1, 47)], 47]],
-    ['in-a-gap', [[r(1, 47), r(52, 52)], 50]],
-    ['single-carton', [[r(1, 47), r(52, 52)], 52]],
-    ['outside', [[r(1, 47)], 48]],
-    ['unsorted-overlapping', [[r(40, 60), r(1, 45)], 44]],
-    ['large-number', [[r(1000000, 1999999)], 1999999]],
-    ['empty', [[], 1]],
-    ['null-ranges', [null, 1]],
-    // A null carton number compares as 0, so it is "in" a range that starts below 1
-    ['null-number', [[r(1, 47)], null]],
-    ['null-number-below-one', [[r(-2, 3)], null]],
-  ].map(([id, args]) => ({ id: `rangesContain/${id}`, fn: rangesContain, args })),
-  ...[
     ['one-range', [[r(1, 47)]]],
     ['one-carton', [[r(5, 5)]]],
     ['ranges-and-singles', [[r(1, 47), r(52, 52), r(60, 63)]]],
@@ -483,19 +385,6 @@ const JSONB_ORDER_ROWS = '[[{"id":"jsonb","packingType":"SOLID","cartonFrom":1,"
 
 const EXPAND_CASES = [
   ...[
-    ['jomo-every-type', [JOMO_SMALL]],
-    ['shipment-total', [JOMO_SMALL, { totalCartonsInShipment: 120 }]],
-    ['zero-total-is-counted', [PRENATAL_SMALL, { totalCartonsInShipment: 0 }]],
-    ['config', [PRENATAL_SMALL, { cfg: { cbmDecimals: 5 } }]],
-    ['overlapping-rows-repeat-numbers', [[lean('a', 1, 2), lean('b', 2, 3, { colorName: 'Red' })]]],
-    ['unusable-rows-skipped', [[L.noRange, null, lean('ok', 9, 10), L.inverted]]],
-    ['odd-quantities', [ODD_SMALL]],
-    ['empty', [[]]],
-    ['null', [null]],
-  ].map(([id, args]) => ({ id: `expandCartons/${id}`, fn: expandCartons, args })),
-  { id: 'expandCartons/jsonb-size-order', fn: expandCartons, argsJson: JSONB_ORDER_ROWS },
-  { id: 'expandCartons/null-context-throws', fn: expandCartons, args: [JOMO_SMALL, null], throws: true },
-  ...[
     ['middle-slice', [JOMO_SMALL, 2, 4]],
     ['one-carton', [JOMO_SMALL, 5, 5]],
     ['backwards-is-empty', [JOMO_SMALL, 4, 2]],
@@ -508,24 +397,12 @@ const EXPAND_CASES = [
     ['deep-slice', [[lean('long', 1, 10000000), lean('tail', 10000001, 10000002)], 9999999, 10000001]],
     ['shipment-total', [PRENATAL_SMALL, 1, 3, { totalCartonsInShipment: 61, cfg: { cbmDecimals: 2 } }]],
     ['null-rows', [null, 1, 5]],
+    // The odd quantities and the jsonb size order were expandCartons' cases until it was retired; the slice
+    // builds its cartons the same way, so they keep that coverage on the live function
+    ['odd-quantities', [ODD_SMALL, 1, 5]],
   ].map(([id, args]) => ({ id: `expandCartonRange/${id}`, fn: expandCartonRange, args })),
+  { id: 'expandCartonRange/jsonb-size-order', fn: expandCartonRange, argsJson: `${JSONB_ORDER_ROWS.slice(0, -1)},1,1]` },
   { id: 'expandCartonRange/null-context-throws', fn: expandCartonRange, args: [JOMO_SMALL, 1, 2, null], throws: true },
-  ...[
-    ['picked', [JOMO_SMALL, [2, 5]]],
-    ['range-order-not-asked-order', [JOMO_SMALL, [6, 1, 3]]],
-    ['repeats-once', [JOMO_SMALL, [4, 4, 4]]],
-    ['missing-numbers-skipped', [JOMO_SMALL, [7, 99, 0, -1]]],
-    ['nulls-read-as-zero', [JOMO_SMALL, [null, 3]]],
-    ['numbers-as-text', [JOMO_SMALL, ['2', '6']]],
-    ['overlapping-rows-repeat', [[lean('a', 1, 4), lean('b', 3, 6, { colorName: 'Red' })], [3]]],
-    ['deep-numbers', [[lean('long', 1, 10000000)], [10000000, 1]]],
-    ['shipment-total', [PRENATAL_SMALL, [3], { totalCartonsInShipment: 61 }]],
-    ['empty', [JOMO_SMALL, []]],
-    ['null', [JOMO_SMALL, null]],
-    // Nothing asked for: the browser returns before it reads the context
-    ['nothing-asked-null-context', [JOMO_SMALL, [], null]],
-  ].map(([id, args]) => ({ id: `expandCartonNos/${id}`, fn: expandCartonNos, args })),
-  { id: 'expandCartonNos/null-context-throws', fn: expandCartonNos, args: [JOMO_SMALL, [1], null], throws: true },
 ];
 
 // ─── Binding paths ────────────────────────────────────────────────────────────────
@@ -551,9 +428,9 @@ READ_PATH_CASES.push(
   { id: 'readPath/number-path', fn: readPath, args: [{ 1: 'one' }, 1] },
 );
 
-const CASES = [...ROUNDING_CASES, ...ROW_CASES, ...TOTALS_CASES, ...VARIANCE_CASES, ...RANGE_CASES, ...EXPAND_CASES, ...READ_PATH_CASES];
+const CASES = [...ROUNDING_CASES, ...ROW_CASES, ...TOTALS_CASES, ...RANGE_CASES, ...EXPAND_CASES, ...READ_PATH_CASES];
 
 test('expDocCalc parity fixtures', () => {
-  const { count } = writeFixtures('expDocCalc', CASES, { api: calc, notPorted: NOT_PORTED });
+  const { count } = writeFixtures('expDocCalc', CASES, { api: calc });
   expect(count).toBe(CASES.length);
 });

@@ -49,19 +49,19 @@ instead of the API repo, for any run.
 
 | Dump | Fixture | Java test |
 | --- | --- | --- |
-| `calc.dump.js` | `expDocCalc.json` | `CartonCalcParityTest` |
+| `calc.dump.js` | `expDocCalc.json` + `expDocCalc.retired.json` (**frozen**) | `CartonCalcParityTest` |
 | `poKeys.dump.js` | `expDocPoKeys.json` | `PoKeysParityTest` |
-| `numbering.dump.js` | `expDocPlNumbering.json` | `PlNumberingParityTest` |
-| `planMatch.dump.js` | `expDocPlanMatch.json` | `PlanMatchParityTest` |
+| `numbering.dump.js` | `expDocPlNumbering.json` + `expDocPlNumbering.retired.json` (**frozen**) | `PlNumberingParityTest` |
+| `planMatch.dump.js` | `expDocPlanMatch.json` + `expDocPlanMatch.retired.json` (**frozen**) | `PlanMatchParityTest` |
 | `localeCompare.dump.js` | `jsLocaleCompare.json` | `JsCollationParityTest` |
 | `localeCompareNumeric.dump.js` | `jsLocaleCompareNumeric.json` | `JsCollationParityTest` |
-| `invoiceTerms.dump.js` | `expDocInvoiceTerms.json` | `InvoiceTermsParityTest` |
-| `hashes.dump.js` | `expDocHashes.json` | `ContentHashesParityTest` |
-| `validation.dump.js` | `expDocValidation.json` | `ValidationParityTest` |
-| `orderSizes.dump.js` | `orderSizes.json` | `OrderSizesParityTest` |
+| `invoiceTerms.dump.js` | `expDocInvoiceTerms.json` + `expDocInvoiceTerms.retired.json` (**frozen**) | `InvoiceTermsParityTest` |
+| `validation.dump.js` | `expDocValidation.json` + `expDocValidation.retired.json` (**frozen**) | `ValidationParityTest` |
+| `orderSizes.dump.js` | `orderSizes.json` + `orderSizes.retired.json` (**frozen**) | `OrderSizesParityTest` |
 | `systemTemplates.dump.js` | `expDocSystemTemplates.json` | `StandardTemplatesParityTest` |
 | — (retired: `plBlocks.dump.js`) | `expDocPlBlocks.json` (**frozen**) | `PlBlocksParityTest` |
 | — (retired: `invoiceCalc.dump.js`) | `expDocInvoiceCalc.json` (**frozen**) | `InvoiceCalcParityTest` |
+| — (retired: `hashes.dump.js`) | `expDocHashes.json` (**frozen**) | `ContentHashesParityTest` |
 
 ### Frozen fixtures
 
@@ -78,11 +78,35 @@ that must change with it is edited in the API repo, with the reason in its commi
 
 `expDocInvoiceCalc.json` recorded the browser's invoice lines and totals
 (`src/utils/expDocInvoiceCalc.js`), which the server took over in Export Docs Phase 2
-(`/api/v1/export-docs/invoices`). Its dump, `invoiceCalc.dump.js`, was deleted ahead of
-the module, which goes when the web app switches to the server's invoices; the fixture
-is frozen in the same way, for `InvoiceCalcParityTest`. `validation.dump.js` totals its
-invoice cases' packing lists with `aggregatePlTotals`, so that function is kept here,
-copied verbatim, in `frozenInvoiceCalc.js`.
+(`/api/v1/export-docs/invoices`). The module and its dump, `invoiceCalc.dump.js`, were
+deleted; the fixture is frozen in the same way, for `InvoiceCalcParityTest`.
+
+`expDocHashes.json` recorded the browser's content hashes (`canonical`, `fnv1a`,
+`contentHashOfRows` and `cartonHash`, in `expDocCalc.js`). After Export Docs Phase 8 the
+server makes every hash and no screen makes one, so the functions and `hashes.dump.js` were
+deleted and the fixture is frozen whole, for `ContentHashesParityTest`.
+
+### Retired cases
+
+After Export Docs Phase 8 the browser kept only what its screens still use: Carton
+Packing's own check of one entry (V-02, V-06, V-07), the range and quantity helpers,
+`rowsByGroup`, the "Pack as plan" helpers, the order reading of `orderSizes.js` and the
+invoice's exchange-rate wording. Six dumps (`calc`, `invoiceTerms`, `numbering`,
+`planMatch`, `orderSizes`, `validation`) now write only the cases of those functions. The
+cases of the functions they lost stay in `<module>.retired.json` beside the live fixture,
+exactly as last written, so every `*ParityTest` still replays every case the port was
+proven with:
+
+- `ParityFixtures.load` reads `<module>.json`, then `<module>.retired.json` when there is
+  one, and fails on a case id recorded twice: a case is live or retired, never both.
+- `checkFixtures.mjs` lists the retired files as `FROZEN`, and `writeFixtures` refuses a
+  fixture name with a dot, so no dump can write one.
+- A retired case keeps the shapes its dump wrote it in (the named adapters below, the
+  validation contexts with `matchColour` and `coveredPos`, `options.rules` and the
+  `RULES` catalogue), and the Java tests still read them.
+- A live case whose answer changes is a change to a rule the browser still runs: regenerate
+  and re-run the parity tests as above. It is never a reason to move the case to the
+  retired file.
 
 Writing cases:
 
@@ -141,14 +165,14 @@ A fixture is JSON, so it cannot hold a function or a Map, and a constant is not 
 call. The dump declares a **named adapter** instead: a function with the export's
 own name that takes plain data, builds the real argument, and calls the real
 export. It is swapped into the `api` object the dump passes to `writeFixtures`
-(`const API = { ...module, printedRows }`), so the fixture records the export's
+(`const API = { ...planMatch, rowsToPack }`), so the fixture records the export's
 name, the coverage check still sees every export, and `api[name] === fn` holds.
 The Java test builds the same argument from the same data before calling the port.
 Say in the dump's header, and in the Java test's Javadoc, what each name means.
 
-- **A Map argument** is written as an object and made a Map again:
-  `numbering.dump.js` turns `plans` back into `new Map(Object.entries(plans))`;
-  `invoiceTerms.dump.js` passes the order terms to `hsCodeOfOrder` and makes its
+- **A Map argument** is written as an object and made a Map again. In the retired
+  cases, `numbering.dump.js` turned `plans` back into `new Map(Object.entries(plans))`,
+  and `invoiceTerms.dump.js` passed the order terms to `hsCodeOfOrder` and made its
   Map with the real `termsByOrder`, because the Map's keys are numbers.
 - **A function argument** is named, and the adapter builds it: `planMatch.dump.js`
   passes an id prefix and builds the counter; the retired `invoiceCalc.dump.js` named colour

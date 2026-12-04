@@ -1,7 +1,8 @@
-// Parity fixtures for src/utils/orderSizes.js -> erp-purchase OrderMetas (README.md), written to orderSizes.json: what
-// a packing list keeps of each order it carries. expDocOrderMeta.orderMetaFor reads GET /orders/{id} and the size
-// presets and keeps the order's sizes in preset order, its quantities per buyer PO, colour and size, and its buyer
-// POs; Carton Packing reads an order the same way.
+// Parity fixtures for src/utils/orderSizes.js -> erp-purchase OrderMetas (README.md), written to orderSizes.json:
+// how Carton Packing reads an order from GET /orders/{id} and the size presets, its sizes in preset order and its
+// buyer POs. The server builds what a packing list keeps of each order. The quantity breakdown per buyer PO, colour
+// and size (orderBreakdownOf) was retired after Export Docs Phase 8; its cases stay in the API's frozen
+// orderSizes.retired.json.
 //   npx vitest run --config scripts/expdoc-parity/vitest.config.js
 //
 // The orders are the API's OrderDTO as the browser receives it (null fields left out): JOMO's polo with three buyer PO
@@ -16,7 +17,7 @@ import { test, expect } from 'vitest';
 import * as orderSizes from '../../src/utils/orderSizes.js';
 import { writeFixtures } from './writeFixtures.js';
 
-const { resolveOrderSizes, orderBreakdownOf, orderPosOf } = orderSizes;
+const { resolveOrderSizes, orderPosOf } = orderSizes;
 
 const sum = (quantities) => Object.values(quantities).reduce((s, q) => s + (Number(q) || 0), 0);
 /** A colour row as OrderLineColorDTO gives it. */
@@ -186,48 +187,6 @@ const SIZE_JSON_CASES = [
   ['leading-zero-is-not-a-number', '[{"orderLines":[{"colorRows":[{"colorName":"Navy","quantities":{"S":1,"08":2,"8":3,"M":4}}]}]}]'],
 ];
 
-const qtyLine = (quantities, fields = {}, sizePrices = { M: 8.75, L: 8.75, XL: 8.75 }) => line(4290, 1, {
-  buyerPoNo: 'PO-884213', destination: 'Rotterdam', dispatchDate: '2026-11-05', sizePresetId: 3, ...fields,
-}, sizePrices, [colour(9, 1, 'Navy', quantities)]);
-
-const BREAKDOWN_CASES = [
-  ['jomo-three-po-lines', [POLO]],
-  ['kids-heights', [VGT]],
-  ['baby-sizes', [PRENATAL]],
-  ['no-po-numbers-no-prices', [SHIRT]],
-  ['two-lines-two-pos', [JEANS]],
-  ['empty-quantities-left-out', [withLines(POLO, [qtyLine({
-    S: 0, M: null, L: '', XL: 12, XXL: 'n/a',
-  })])]],
-  ['quantities-as-text', [withLines(POLO, [qtyLine({ M: '24', L: '12.5', XL: ' 6 ' })])]],
-  ['negative-quantity-kept', [withLines(POLO, [qtyLine({ M: -5, L: 10 })])]],
-  ['prices-zero-negative-text-blank', [withLines(POLO, [qtyLine({
-    M: 10, L: 10, XL: 10, XXL: 10, XXXL: 10,
-  }, {}, {
-    M: 0, L: -1, XL: '8.75', XXL: '', XXXL: 'TBD',
-  })])]],
-  ['no-size-prices', [withLines(POLO, [qtyLine({ M: 10, L: 20 }, {}, null)])]],
-  ['po-text-trimmed-blank-is-null', [withLines(POLO, [
-    qtyLine({ M: 10 }, { buyerPoNo: ' PO-884213 ', destination: '  ' }),
-    qtyLine({ L: 20 }, { buyerPoNo: '', destination: 'Rotterdam' }),
-  ])]],
-  ['order-without-style', [{ id: 1099, orderLines: [qtyLine({ M: 10 })] }]],
-  ['colour-without-name', [withLines(POLO, [{ ...qtyLine({ M: 10 }), colorRows: [{ id: 9, sortOrder: 1, quantities: { M: 10 } }] }])]],
-  ['colour-rows-null', [withLines(POLO, [{ ...POLO_LINE, colorRows: null }])]],
-  ['quantities-null', [withLines(POLO, [{ ...POLO_LINE, colorRows: [{ id: 9, colorName: 'Navy', quantities: null }] }])]],
-  ['no-lines', [{ id: 1099, styleNo: 'ST-2026-0999' }]],
-  ['order-null', [null]],
-];
-
-const BREAKDOWN_JSON_CASES = [
-  ['quantities-in-server-order',
-    '[{"styleNo":"ST-2026-0441","orderLines":[{"buyerPoNo":"PO-884213","destination":"Rotterdam",'
-    + '"sizePrices":{"L":8.75,"M":8.75,"XL":8.75},"colorRows":[{"colorName":"Navy","quantities":{"XL":1500,"L":950,"M":488}}]}]}]'],
-  ['heights-first',
-    '[{"styleNo":"ST-2026-0512","orderLines":[{"buyerPoNo":"VGT-2026-771","destination":"Antwerp",'
-    + '"sizePrices":{"110":4.5,"74":4.1},"colorRows":[{"colorName":"Ecru","quantities":{"S":5,"110":3120,"74":3600}}]}]}]'],
-];
-
 const poLine = (buyerPoNo, destination, dispatchDate) => ({
   id: 9000, lineNo: 1, ...(buyerPoNo !== undefined ? { buyerPoNo } : {}), ...(destination !== undefined ? { destination } : {}),
   ...(dispatchDate !== undefined ? { dispatchDate } : {}), colorRows: [],
@@ -254,9 +213,6 @@ const PO_CASES = [
 const CASES = [
   ...SIZE_CASES.map(([id, args]) => ({ id: `resolveOrderSizes/${id}`, fn: resolveOrderSizes, args })),
   ...SIZE_JSON_CASES.map(([id, argsJson]) => ({ id: `resolveOrderSizes/json/${id}`, fn: resolveOrderSizes, argsJson })),
-  ...BREAKDOWN_CASES.map(([id, args]) => ({ id: `orderBreakdownOf/${id}`, fn: orderBreakdownOf, args })),
-  ...BREAKDOWN_JSON_CASES.map(([id, argsJson]) => ({ id: `orderBreakdownOf/json/${id}`, fn: orderBreakdownOf, argsJson })),
-  { id: 'orderBreakdownOf/throws/null-line', fn: orderBreakdownOf, args: [withLines(POLO, [null])], throws: true },
   ...PO_CASES.map(([id, args]) => ({ id: `orderPosOf/${id}`, fn: orderPosOf, args })),
   { id: 'orderPosOf/throws/null-line', fn: orderPosOf, args: [withLines(POLO, [null])], throws: true },
 ];
