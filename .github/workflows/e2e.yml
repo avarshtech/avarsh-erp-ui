@@ -6,8 +6,7 @@ name: E2E
 # - Every push to dev runs the smoke project (route sweep, fixture checks, core-module lists)
 #   against `vite preview` of the e2e build.
 # - Nightly runs the full suite against the preview build, and in a second job the dev-server
-#   lane: the smoke project again (React and antd warnings exist only in development builds) and
-#   the @dev-server specs, which import /src modules that only the dev server serves.
+#   lane: the smoke specs again, as React and antd warnings exist only in development builds.
 # - workflow_dispatch runs either, on any branch.
 #
 # OWNER ACTION: the API checkout needs the repository secret REPO_TOKEN, a token that can read
@@ -135,16 +134,11 @@ jobs:
 
       - name: Full suite (preview build)
         if: matrix.lane == 'full'
-        run: npx playwright test --grep-invert @dev-server
+        run: npx playwright test
 
       - name: Dev-server lane
         if: matrix.lane == 'dev-server'
-        # One run, so one report: the smoke project plus the three @dev-server files.
-        run: >-
-          npx playwright test e2e/specs/smoke
-          e2e/specs/export-docs/sticker-templates.spec.js
-          e2e/specs/export-docs/packing-list-blocks.spec.js
-          e2e/specs/export-docs/shipments.spec.js
+        run: npx playwright test e2e/specs/smoke
 
       - name: Upload the report, junit and traces
         if: always()

@@ -85,9 +85,7 @@ const printedOf = async (plId) => {
   };
 };
 
-// @dev-server: CI runs this file in its dev-server lane (e2e.yml). Its packing lists are the API's now and
-// are made through REST, so nothing here imports /src any more; the file could join the preview lane.
-test.describe('Packing lists by buyer PO', { tag: '@dev-server' }, () => {
+test.describe('Packing lists by buyer PO', () => {
   test('one packing day feeds two shipments, each list taking only its own PO', async ({ page }) => {
     const entry = await createEntry(api, { orderId, groups: [ctn(1, 10, PO1), ctn(11, 15, PO2)] });
     const first = await zaraShipment([PO1]);

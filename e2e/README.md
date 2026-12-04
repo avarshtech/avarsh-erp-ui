@@ -149,10 +149,6 @@ On 2026-10-13, `npx playwright test --list` counted 919 tests in 126 files in
 | `rbac-soak-setup`, `rbac-soak-merch`, `rbac-soak-store`, `rbac-soak-costing` (demo config) | `rbac-soak-setup.js`, `specs/rbac-soak/` | Non-admin roles that exist only in the e2e seed, with their own setup. |
 | `full-flow` (demo config) | `specs/full-flow.spec.js` | A headed, slowed-down demo of costing, order, BOM and PO, with its own login. |
 
-Tests tagged `@dev-server` (three export-docs files) run in CI's dev-server lane. They once imported
-`/src` modules in the browser, which only the dev server serves; since their documents moved to the API
-they make them through REST and import nothing from `/src`, so they could join the preview lane.
-
 ## Fixtures
 
 New specs import `test` and `expect` from `e2e/fixtures.js`:
@@ -231,7 +227,7 @@ Things that look like failures but come from the environment:
   worker). Then:
   - every push to `dev`: `--project=smoke`;
   - nightly (02:00 IST, checking out `dev`) and `workflow_dispatch` with `suite: full`: the full
-    suite on the preview build (`--grep-invert @dev-server`), and in a parallel job the smoke
-    project and the `@dev-server` specs on `vite --mode e2e`.
+    suite on the preview build, and in a parallel job the smoke specs again on `vite --mode e2e`
+    (React and antd warnings exist only in development builds).
   The report, `test-results/junit.xml`, traces and both servers' logs are uploaded as artifacts.
   It needs the repository secret `REPO_TOKEN` (read access to erp-purchase).

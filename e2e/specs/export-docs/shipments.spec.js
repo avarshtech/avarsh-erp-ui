@@ -163,9 +163,7 @@ const findInRegister = async (page, shipmentNo) => {
   return page.locator('.ant-table-row').filter({ hasText: shipmentNo });
 };
 
-// @dev-server: CI runs this file in its dev-server lane (e2e.yml). Its packing lists are the API's now and
-// are made through REST, so nothing here imports /src any more; the file could join the preview lane.
-test.describe('Shipments', { tag: '@dev-server' }, () => {
+test.describe('Shipments', () => {
   test('notifying the bank asks for the consignee address; the save keeps its version', async ({ page }) => {
     await goTo(page, '/export-docs/shipments/new');
     await pickOption(page, selectFor(page, 'Consignee'), 'Zara (Inditex)');
