@@ -111,6 +111,7 @@ const ReportListPage = lazyRoute(() => import('./pages/reports/ReportListPage'))
 const ReportBuilderPage = lazyRoute(() => import('./pages/reports/ReportBuilderPage'));
 const SavedReportsPage = lazyRoute(() => import('./pages/reports/SavedReportsPage'));
 const AiChatPage = lazyRoute(() => import('./pages/reports/AiChatPage'));
+const OrderPnlPage = lazyRoute(() => import('./pages/reports/OrderPnlPage'));
 // HR & Payroll (lazy-loaded)
 const HrDashboard = lazyRoute(() => import('./pages/hr/HrDashboard'));
 const EmployeeList = lazyRoute(() => import('./pages/hr/employee/EmployeeList'));
@@ -538,6 +539,8 @@ const ThemedApp = () => {
             <Route path="reports/list" element={<PermissionRoute module="reports" operation="view"><Suspense fallback={<Spin />}><ReportListPage /></Suspense></PermissionRoute>} />
             <Route path="reports/builder/:id" element={<PermissionRoute module="reports" operation="view"><Suspense fallback={<Spin />}><ReportBuilderPage /></Suspense></PermissionRoute>} />
             <Route path="reports/saved" element={<PermissionRoute module="reports" operation="view"><Suspense fallback={<Spin />}><SavedReportsPage /></Suspense></PermissionRoute>} />
+            {/* The report runs on the costing key (API ReportSourceAccess order_profitability) */}
+            <Route path="reports/order-pnl" element={<PermissionRoute module="costing" operation="view"><Suspense fallback={<Spin />}><OrderPnlPage /></Suspense></PermissionRoute>} />
             <Route path="reports/ai-chat" element={<PermissionRoute module="ai-assistant" operation="view"><Suspense fallback={<Spin />}><AiChatPage /></Suspense></PermissionRoute>} />
           </Route>
 

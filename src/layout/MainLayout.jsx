@@ -530,6 +530,7 @@ const MainLayoutInner = () => {
       moduleId: "reports",
       children: [
         { key: "/reports/list", label: "All Reports", moduleId: "reports" },
+        { key: "/reports/order-pnl", label: "Order Profit & Loss", moduleId: "costing" },
         { key: "/reports/ai-chat", label: "AI Assistant", moduleId: "ai-assistant" },
         { key: "/reports/saved", label: "Saved Reports", moduleId: "reports" },
       ],

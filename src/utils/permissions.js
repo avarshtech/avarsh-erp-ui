@@ -432,7 +432,7 @@ export const SCREENS = [
   // ── Costing ──
   { id: 'costing', name: 'Costing', section: 'costing', kind: 'screen',
     path: '/costing/list',
-    routes: ['/costing/list', '/costing/new', '/costing/edit/:id', '/costing/compare', '/costing/:id'],
+    routes: ['/costing/list', '/costing/new', '/costing/edit/:id', '/costing/compare', '/costing/:id', '/reports/order-pnl'],
     ops: STANDARD_OPERATIONS },
   { id: 'costing-approval', name: 'Costing Approval Actions', section: 'costing', kind: 'approval',
     requires: 'costing', ops: COSTING_APPROVAL_OPERATIONS },
