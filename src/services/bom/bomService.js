@@ -70,8 +70,9 @@ export const getBomByOrderNo = async (orderNo) => {
  * Get the 5 most recently created (CREATED status) BOMs, for suggestion dropdowns.
  * @returns {Promise<Array>} BomRecentDTO[]
  */
-export const getRecentBoms = async () => {
-  const response = await axiosInstance.get(`${BASE_URL}/recent`);
+export const getRecentBoms = async (config = {}) => {
+  // `config` carries request options such as { silent: true } for a suggestion read
+  const response = await axiosInstance.get(`${BASE_URL}/recent`, config);
   return response.data;
 };
 

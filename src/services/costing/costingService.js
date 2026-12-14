@@ -77,8 +77,9 @@ export const getCostSheetByCostingId = async (costingId) => {
  * Get the 5 most recently created (Approved status) cost sheets, for suggestion dropdowns.
  * GET /api/v1/cost-sheets/recent
  */
-export const getRecentCostSheets = async () => {
-  const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/recent`);
+export const getRecentCostSheets = async (config = {}) => {
+  // `config` carries request options such as { silent: true } for a suggestion read
+  const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/recent`, config);
   return response.data;
 };
 
@@ -321,8 +322,8 @@ export const uploadAttachmentsBatch = async (costSheetId, items, onProgress) => 
  * @param {number|string} costSheetId - Cost sheet ID
  * @returns {Promise<Array>} FileStorageDTO[]
  */
-export const getAttachments = async (costSheetId) => {
-  const response = await axiosInstance.get(`/files/entity/COST_SHEET/${costSheetId}`);
+export const getAttachments = async (costSheetId, config = {}) => {
+  const response = await axiosInstance.get(`/files/entity/COST_SHEET/${costSheetId}`, config);
   return response.data ?? [];
 };
 
@@ -332,10 +333,11 @@ export const getAttachments = async (costSheetId) => {
  * @param {string} fileId - File UUID
  * @returns {Promise<Blob>} File binary data
  */
-export const downloadAttachment = async (fileId) => {
+export const downloadAttachment = async (fileId, config = {}) => {
+  // A thumbnail read passes { silent: true }: it shows a placeholder when the file is gone
   const response = await axiosInstance.get(
     `/files/download/${fileId}`,
-    { responseType: 'blob' }
+    { ...config, responseType: 'blob' }
   );
   // The sheet previews this blob in a new window, in this app's origin (review U077).
   return inertBlob(response.data);

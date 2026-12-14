@@ -54,10 +54,12 @@ export const deleteFile = async (fileId) => {
  * Get all active files for a specific entity.
  * @param {string} entity - Entity enum (ITEM_VARIANT, PO, etc.)
  * @param {number} entityId - Entity instance ID
+ * @param {Object} [config] - Request options; a preview read that falls back to a
+ *   placeholder passes { silent: true } so a failure does not toast (review U199)
  * @returns {Promise<Array>} List of FileStorageDTO
  */
-export const getFilesByEntity = async (entity, entityId) => {
-  const response = await axiosInstance.get(`${ENDPOINTS.ENTITY}/${entity}/${entityId}`);
+export const getFilesByEntity = async (entity, entityId, config = {}) => {
+  const response = await axiosInstance.get(`${ENDPOINTS.ENTITY}/${entity}/${entityId}`, config);
   return response.data;
 };
 
