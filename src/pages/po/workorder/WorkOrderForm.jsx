@@ -8,6 +8,8 @@ import { FormSelect, FormDatePicker, FormInputNumber, FormSection } from '../../
 import { numericInputProps } from '../../../utils/inputHelpers';
 import useBusyAction from '../../../hooks/useBusyAction';
 import useFormValuesWhenReady from '../../../hooks/useFormValuesWhenReady';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { listPath } from '../../../utils/listMemory';
 import SizeColorMatrix from '../SizeColorMatrix';
 import ProcessingUnitSelector from '../components/ProcessingUnitSelector';
 import MaterialStockPanel from '../components/MaterialStockPanel';
@@ -26,6 +28,7 @@ import {
 } from '../../../services/po/production/workOrderService';
 
 const { Text } = Typography;
+const LIST = '/purchase-orders/work-order/list';
 const sum = (arr, f) => arr.reduce((s, i) => s + (i[f] || 0), 0);
 const JOB_WORK_PO = { CUT_PANEL: 'Cut Panel PO', GARMENT: 'Garment Process PO' };
 const JOB_WORK_GAP_TIP = 'Raise the Cut Panel / Garment Process POs for this order first';
@@ -56,7 +59,9 @@ const WorkOrderForm = () => {
   const [booting, setBooting] = useState(isEdit);
   // An edit shows the form only once the PO has loaded; its values go in after the form mounts
   const setLoadedValues = useFormValuesWhenReady(form, !booting);
-  const [saved, setSaved] = useState(null); // the work order being edited, for its refer-back notice
+  // The work order in hand — the one being edited, or the one a first save created — for its refer-back notice,
+  // and so that a retry after a failed submit updates it instead of creating another (U143)
+  const [saved, setSaved] = useState(null);
   // 'draft' | 'submit' | null — each header button spins only for its own action
   const { setBusy, busyProps } = useBusyAction();
 
@@ -81,7 +86,7 @@ const WorkOrderForm = () => {
   useEffect(() => {
     if (!isEdit) return;
     getWorkOrder(id).then(async (wo) => {
-      if (!wo) { message.error('Work Order not found'); return navigate('/purchase-orders/work-order/list'); }
+      if (!wo) { message.error('Work Order not found'); return navigate(listPath(LIST)); }
       setSaved(wo);
       const o = await hydrateOrder(wo.orderId, wo.branchId);
       getWorkOrderCoverage(wo.orderId, id).then(setCoverage);
@@ -181,19 +186,25 @@ const WorkOrderForm = () => {
     setBusy(submit ? 'submit' : 'draft');
     try {
       const payload = buildPayload(values);
-      const saved = isEdit ? await updateWorkOrder(id, payload) : await createWorkOrder(payload);
+      // Create or update from the work order in hand, sending the version it was read at (U142)
+      const record = saved?.id
+        ? await updateWorkOrder(saved.id, { ...payload, version: saved.version })
+        : await createWorkOrder(payload);
+      setSaved(record);
       // Submitted by its own command, with the version the save answered
-      if (submit) await changeWorkOrderStatus(saved.id, PO_ACTION.SUBMIT, { version: saved.version });
-      message.success(`${saved.workOrderNo} ${submit ? 'submitted' : 'saved'}`);
-      navigate('/purchase-orders/work-order/list');
+      if (submit) await changeWorkOrderStatus(record.id, PO_ACTION.SUBMIT, { version: record.version });
+      message.success(`${record.workOrderNo} ${submit ? 'submitted' : 'saved'}`);
+      navigate(listPath(LIST));
     } catch (e) {
-      message.error(e.message || 'Save failed');
+      toastUnlessHandled(message, e, 'Save failed');
     } finally { setBusy(null); }
   };
 
   if (booting) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
   const ppApproved = isPpApproved(ppStatus);
   const blockedByJobWork = jobWorkGaps.length > 0;
+  // Saved once (an edit, or a create whose submit then failed): the work order stays on its order and cutting PO
+  const persisted = isEdit || Boolean(saved?.id);
   const isVendor = unitType === PROCESSING_UNIT_TYPE.VENDOR;
 
   const tabs = [
@@ -212,11 +223,11 @@ const WorkOrderForm = () => {
         )}
         <FormSection title="Order & Cutting PO" columns={2}>
           <Form.Item name="orderId" label="Confirmed Order" rules={[{ required: true, message: 'Select an order' }]}>
-            <FormSelect placeholder="Select order" disabled={isEdit} onChange={handleOrderSelect}
+            <FormSelect placeholder="Select order" disabled={persisted} onChange={handleOrderSelect}
               options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo} · ${o.buyer}` }))} />
           </Form.Item>
           <Form.Item name="cuttingPoId" label="Approved Cutting PO" rules={[{ required: true, message: 'Select a Cutting PO' }]}>
-            <FormSelect placeholder="Select approved cutting PO" disabled={isEdit || !order} onChange={handleCuttingPoSelect}
+            <FormSelect placeholder="Select approved cutting PO" disabled={persisted || !order} onChange={handleCuttingPoSelect}
               options={cuttingPos.map((c) => ({ value: c.id, label: c.cuttingPoNo }))} />
           </Form.Item>
           {/* The cutting PO's branch; the unit picker narrows to it. Never chosen here. */}
@@ -293,10 +304,10 @@ const WorkOrderForm = () => {
 
   return (
     <div className="animate-fade-in-up">
-      <PageHeader title={isEdit ? 'Edit Work Order' : 'New Work Order'} backPath="/purchase-orders/work-order/list">
-        {/* A new Work Order waits for its job-work POs; a saved draft can still be edited, not submitted */}
-        <ActionButton action="save" variant="draft" text="Save Draft" {...busyProps('draft', !cuttingPo || (!isEdit && blockedByJobWork))}
-          tooltip={!isEdit && blockedByJobWork ? JOB_WORK_GAP_TIP : undefined} onClick={() => save(false)} />
+      <PageHeader title={isEdit ? 'Edit Work Order' : 'New Work Order'} backPath={LIST}>
+        {/* A new Work Order waits for its job-work POs; a saved draft can still be saved, not submitted */}
+        <ActionButton action="save" variant="draft" text="Save Draft" {...busyProps('draft', !cuttingPo || (!persisted && blockedByJobWork))}
+          tooltip={!persisted && blockedByJobWork ? JOB_WORK_GAP_TIP : undefined} onClick={() => save(false)} />
         <ActionButton action="send" text="Save & Submit" {...busyProps('submit', !cuttingPo || !ppApproved || blockedByJobWork)}
           tooltip={blockedByJobWork ? JOB_WORK_GAP_TIP : (!ppApproved ? 'PP Sample not yet approved for this order' : undefined)}
           onClick={() => save(true)} />

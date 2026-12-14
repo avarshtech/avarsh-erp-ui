@@ -6,6 +6,8 @@ import PageHeader from '../../../components/PageHeader';
 import { ActionButton } from '../../../components/buttons';
 import { FormDatePicker, FormInputNumber, FormSelect, FormSection } from '../../../components/form';
 import useBusyAction from '../../../hooks/useBusyAction';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { listPath } from '../../../utils/listMemory';
 import SizeColorMatrix from '../SizeColorMatrix';
 import MaterialStockPanel from '../components/MaterialStockPanel';
 import ReferBackNotice from '../components/ReferBackNotice';
@@ -18,6 +20,7 @@ import {
 } from '../../../services/po/production/productionLookupService';
 
 const { Text } = Typography;
+const LIST = '/purchase-orders/finishing-po/list';
 
 const FinishingPoForm = () => {
   const { id } = useParams();
@@ -40,7 +43,7 @@ const FinishingPoForm = () => {
 
   useEffect(() => {
     getFinishingPo(id).then(async (record) => {
-      if (!record) { message.error('Finishing PO not found'); return navigate('/purchase-orders/finishing-po/list'); }
+      if (!record) { message.error('Finishing PO not found'); return navigate(listPath(LIST)); }
       setPo(record);
       // Only the units of the branch this PO is made at (it follows its work order)
       getProcessingUnits('UNIT', record.branchId).then(setUnits);
@@ -94,12 +97,14 @@ const FinishingPoForm = () => {
         items, totalPlannedQty: items.reduce((s, i) => s + (i.plannedQty || 0), 0),
       };
       const saved = await updateFinishingPo(id, payload);
+      // A retry after a failed submit sends the version this save answered (U142)
+      setPo((p) => ({ ...p, version: saved.version }));
       // Submitted by its own command, with the version the save answered
       if (submit) await changeFinishingPoStatus(saved.id, PO_ACTION.SUBMIT, { version: saved.version });
       message.success(`${saved.finishingPoNo} ${submit ? 'submitted' : 'saved'}`);
-      navigate('/purchase-orders/finishing-po/list');
+      navigate(listPath(LIST));
     } catch (e) {
-      message.error(e.message || 'Save failed');
+      toastUnlessHandled(message, e, 'Save failed');
     } finally { setBusy(null); }
   };
 
@@ -160,7 +165,7 @@ const FinishingPoForm = () => {
 
   return (
     <div className="animate-fade-in-up">
-      <PageHeader title={`Edit ${po.finishingPoNo}`} backPath="/purchase-orders/finishing-po/list">
+      <PageHeader title={`Edit ${po.finishingPoNo}`} backPath={LIST}>
         <ActionButton action="save" variant="draft" text="Save Draft" {...busyProps('draft')} onClick={() => save(false)} />
         <ActionButton action="send" text="Save & Submit" {...busyProps('submit', !ppApproved)}
           tooltip={!ppApproved ? 'PP Sample not yet approved for this order' : undefined} onClick={() => save(true)} />

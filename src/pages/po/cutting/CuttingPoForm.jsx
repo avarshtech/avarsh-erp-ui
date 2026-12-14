@@ -8,6 +8,8 @@ import { FormSelect, FormDatePicker, FormSection } from '../../../components/for
 import { numericInputProps } from '../../../utils/inputHelpers';
 import useBusyAction from '../../../hooks/useBusyAction';
 import useFormValuesWhenReady from '../../../hooks/useFormValuesWhenReady';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { listPath } from '../../../utils/listMemory';
 import SizeColorMatrix from '../SizeColorMatrix';
 import ProcessingUnitSelector from '../components/ProcessingUnitSelector';
 import ConsumptionComparisonPanel from '../components/ConsumptionComparisonPanel';
@@ -28,6 +30,7 @@ import { getOrderAllocations } from '../../../services/orders/orderAllocationSer
 import { useBranch } from '../../../context/BranchContext';
 
 const { Text } = Typography;
+const LIST = '/purchase-orders/cutting-po/list';
 const sum = (arr, f) => arr.reduce((s, i) => s + (i[f] || 0), 0);
 
 
@@ -54,7 +57,9 @@ const CuttingPoForm = () => {
   const [booting, setBooting] = useState(isEdit);
   // An edit shows the form only once the PO has loaded; its values go in after the form mounts
   const setLoadedValues = useFormValuesWhenReady(form, !booting);
-  const [saved, setSaved] = useState(null); // the PO being edited, for its refer-back notice
+  // The PO in hand — the one being edited, or the one a first save created — for its refer-back notice, and so
+  // that a retry after a failed submit updates it instead of creating another (U143)
+  const [saved, setSaved] = useState(null);
   // 'draft' | 'submit' | null — each header button spins only for its own action
   const { setBusy, busyProps } = useBusyAction();
 
@@ -82,7 +87,7 @@ const CuttingPoForm = () => {
   useEffect(() => {
     if (!isEdit) return;
     getCuttingPo(id).then(async (po) => {
-      if (!po) { message.error('Cutting PO not found'); return navigate('/purchase-orders/cutting-po/list'); }
+      if (!po) { message.error('Cutting PO not found'); return navigate(listPath(LIST)); }
       setSaved(po);
       const o = await hydrateFromOrder(po.orderId, po.cadConsumptionPerPc, po.totalPlannedQty, po.branchId);
       setItems(po.items || []);
@@ -187,22 +192,28 @@ const CuttingPoForm = () => {
     setBusy(submit ? 'submit' : 'draft');
     try {
       const payload = buildPayload(values);
-      const saved = isEdit ? await updateCuttingPo(id, payload) : await createCuttingPo(payload);
+      // Create or update from the PO in hand, sending the version it was read at (U142)
+      const record = saved?.id
+        ? await updateCuttingPo(saved.id, { ...payload, version: saved.version })
+        : await createCuttingPo(payload);
+      setSaved(record);
       // Submitted by its own command, with the version the save answered
-      if (submit) await changeCuttingPoStatus(saved.id, PO_ACTION.SUBMIT, { version: saved.version });
-      message.success(`${saved.cuttingPoNo} ${submit ? 'submitted' : 'saved'}`);
-      if (saved.warnings?.length) {
+      if (submit) await changeCuttingPoStatus(record.id, PO_ACTION.SUBMIT, { version: record.version });
+      message.success(`${record.cuttingPoNo} ${submit ? 'submitted' : 'saved'}`);
+      if (record.warnings?.length) {
         // The buyer has an approved-unit list and this unit is not on it: warn, never block
-        notification.warning({ title: 'Buyer approval', description: saved.warnings.join(' '), duration: 10 });
+        notification.warning({ title: 'Buyer approval', description: record.warnings.join(' '), duration: 10 });
       }
-      navigate('/purchase-orders/cutting-po/list');
+      navigate(listPath(LIST));
     } catch (e) {
-      message.error(e.message || 'Save failed');
+      toastUnlessHandled(message, e, 'Save failed');
     } finally { setBusy(null); }
   };
 
   if (booting) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
   const ppApproved = isPpApproved(ppStatus);
+  // Saved once (an edit, or a create whose submit then failed): the PO stays on its order
+  const persisted = isEdit || Boolean(saved?.id);
 
   const tabs = [
     { key: 'general', label: 'General', children: (
@@ -220,7 +231,7 @@ const CuttingPoForm = () => {
         )}
         <FormSection title="Order & Style" columns={2}>
           <Form.Item name="orderId" label="Confirmed Order" rules={[{ required: true, message: 'Select an order' }]}>
-            <FormSelect placeholder="Select a confirmed order" disabled={isEdit} onChange={handleOrderSelect}
+            <FormSelect placeholder="Select a confirmed order" disabled={persisted} onChange={handleOrderSelect}
               options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo} · ${o.buyer}` }))} />
           </Form.Item>
           <Form.Item label="Planned Cut Date" name="plannedCutDate" rules={[{ required: true, message: 'Select cut date' }]}>
@@ -288,7 +299,7 @@ const CuttingPoForm = () => {
 
   return (
     <div className="animate-fade-in-up">
-      <PageHeader title={isEdit ? 'Edit Cutting PO' : 'New Cutting PO'} backPath="/purchase-orders/cutting-po/list">
+      <PageHeader title={isEdit ? 'Edit Cutting PO' : 'New Cutting PO'} backPath={LIST}>
         <ActionButton action="save" variant="draft" text="Save Draft" {...busyProps('draft', !order)} onClick={() => save(false)} />
         <ActionButton action="send" text="Save & Submit" {...busyProps('submit', !order || !ppApproved)}
           tooltip={!ppApproved ? 'PP Sample not yet approved for this order' : undefined} onClick={() => save(true)} />
