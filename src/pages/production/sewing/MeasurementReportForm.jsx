@@ -8,7 +8,6 @@ import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useSewingMasters from '../../../hooks/useSewingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
-import { searchEmployees } from '../../../services/hr/employeeService';
 import { uploadFile } from '../../../services/core/fileService';
 import { hasPermission } from '../../../utils/permissions';
 import { pointStatus, measurementResult } from '../../../utils/sewingCalc';
@@ -16,6 +15,7 @@ import {
   getMeasurement, saveMeasurement, getOrders, getMeasurementOpeningPoints,
 } from '../../../services/production/sewingService';
 import MeasurementChartUpload from './MeasurementChartUpload';
+import useInspectorPicker from './useInspectorPicker';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -39,7 +39,6 @@ const MeasurementReportForm = () => {
   const { selectOrder, defaultOrderId } = useModuleSelection('sewing');
   const [report, setReport] = useState(null);
   const [orders, setOrders] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [chartOpen, setChartOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -50,13 +49,11 @@ const MeasurementReportForm = () => {
     (async () => {
       setLoading(true);
       try {
-        const [record, ords, staff] = await Promise.all([
+        const [record, ords] = await Promise.all([
           isEdit ? getMeasurement(id) : Promise.resolve(null),
           getOrders(),
-          searchEmployees({ status: 'ACTIVE', size: 200 }),
         ]);
         setOrders(ords);
-        setEmployees(staff.content);
         const first = ords.find((o) => o.id === defaultOrderId(ords));
         setReport(record || {
           orderId: first?.id,
@@ -81,6 +78,7 @@ const MeasurementReportForm = () => {
   }, [report, stageOptions]);
 
   const order = useMemo(() => orders.find((o) => o.id === report?.orderId), [orders, report?.orderId]);
+  const inspectors = useInspectorPicker(report?.inspectorId, report?.inspector);
 
   const patch = useCallback((p) => setReport((prev) => ({ ...prev, ...p })), []);
   const setPoint = useCallback((idx, field, val) => {
@@ -229,10 +227,10 @@ const MeasurementReportForm = () => {
           </div>
           <div>
             <FieldLabel>Inspector (employee master)</FieldLabel>
-            <FormSelect value={report.inspectorId} style={{ width: 220 }} placeholder="Select inspector" showSearch
-              optionFilterProp="label"
-              options={employees.map((e) => ({ value: e.id, label: `${e.fullName} (${e.employeeNo})` }))}
-              onChange={(v) => patch({ inspectorId: v })} />
+            <FormSelect value={report.inspectorId} style={{ width: 220 }} placeholder="Select inspector"
+              options={inspectors.options} loading={inspectors.loading}
+              onSearch={inspectors.onSearch} onOpenChange={inspectors.onOpenChange}
+              onChange={(v) => { inspectors.remember(v); patch({ inspectorId: v ?? null }); }} />
           </div>
           {summary.failCount > 0 && <Tag color="red" style={{ fontSize: 13 }}>{summary.failCount} point(s) out of tolerance — QA review</Tag>}
         </Space>

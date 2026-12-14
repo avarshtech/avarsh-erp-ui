@@ -8,10 +8,10 @@ import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useSewingMasters from '../../../hooks/useSewingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
-import { searchEmployees } from '../../../services/hr/employeeService';
 import { TOPSE_TRAFFIC_META, CATEGORY_COLORS, topseHourOptions } from '../../../utils/sewingConstants';
 import { topseTotals } from '../../../utils/sewingCalc';
 import { getTopse, saveTopse, getOrders } from '../../../services/production/sewingService';
+import useInspectorPicker from './useInspectorPicker';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -29,7 +29,6 @@ const TopseForm = () => {
   const { selectOrder, defaultOrderId } = useModuleSelection('sewing');
   const [report, setReport] = useState(null);
   const [orders, setOrders] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [saving, setSaving] = useState(false);
 
   const greenMax = threshold('TOPSE_GREEN_MAX_DHU', 3);
@@ -38,13 +37,11 @@ const TopseForm = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [record, ords, staff] = await Promise.all([
+        const [record, ords] = await Promise.all([
           isEdit ? getTopse(id) : Promise.resolve(null),
           getOrders(),
-          searchEmployees({ status: 'ACTIVE', size: 200 }),
         ]);
         setOrders(ords);
-        setEmployees(staff.content);
         setReport(record || {
           orderId: defaultOrderId(ords), lineId: null, reportDate: dayjs().format('YYYY-MM-DD'),
           totalInspected: null, inspectorId: null, defects: [],
@@ -63,6 +60,7 @@ const TopseForm = () => {
   }, [report, lineOptions]);
 
   const patch = useCallback((p) => setReport((prev) => ({ ...prev, ...p })), []);
+  const inspectors = useInspectorPicker(report?.inspectorId, report?.inspector);
 
   const setDefect = useCallback((idx, field, val) => {
     setReport((prev) => ({
@@ -188,9 +186,9 @@ const TopseForm = () => {
           <div>
             <FieldLabel>Inspector</FieldLabel>
             <FormSelect value={report.inspectorId} style={{ width: 200 }} placeholder="Select inspector"
-              showSearch optionFilterProp="label" allowClear
-              options={employees.map((e) => ({ value: e.id, label: `${e.fullName} (${e.employeeNo})` }))}
-              onChange={(v) => patch({ inspectorId: v ?? null })} />
+              options={inspectors.options} loading={inspectors.loading}
+              onSearch={inspectors.onSearch} onOpenChange={inspectors.onOpenChange}
+              onChange={(v) => { inspectors.remember(v); patch({ inspectorId: v ?? null }); }} />
           </div>
           <div>
             <FieldLabel>Traffic Light (GREEN ≤ {greenMax}% · RED &gt; {yellowMax}%)</FieldLabel>
