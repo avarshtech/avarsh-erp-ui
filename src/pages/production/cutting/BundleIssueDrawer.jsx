@@ -4,6 +4,8 @@ import { FormSelect } from '../../../components/form';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { issueBundles, listBundles } from '../../../services/production/cuttingService';
 import { getApprovedWorkOrders } from '../../../services/po/production/workOrderService';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { PRINT_BLOCKED, openSavePrintWindow, printSaved } from './printSaved';
 
 /**
  * FR-07 — hand bundled cut parts over to a sewing line (partial issue allowed), on the approved Work
@@ -61,6 +63,9 @@ const BundleIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
     if (!cutPoId) return message.warning('Select the Cut PO');
     if (!workOrderNo) return message.warning('Select the Work Order the bundles are sewn on');
     if (!selectedIds.length) return message.warning('Select at least one bundle');
+    const printWindow = openSavePrintWindow('Preparing the issue note…');
+    if (!printWindow) return message.warning(PRINT_BLOCKED);
+    const cutPo = cutPos.find((p) => p.id === Number(cutPoId));
     setSaving(true);
     try {
       const issue = await issueBundles({ cuttingPoId: cutPoId, workOrderNo, bundleIds: selectedIds });
@@ -69,8 +74,14 @@ const BundleIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
       // The issued bundles left the floor: the next opening reads the floor afresh
       setFloor({ cutPoId: null, bundles: [] });
       onSaved();
+      // The note lists the bundles the issue took, as the server answered them, else as ticked
+      const taken = issue.bundles?.length ? issue.bundles : selected;
+      if (!await printSaved(printWindow, (prints, org) => prints.bundleIssueNoteHtml({ issue, bundles: taken, cutPo, org }))) {
+        message.warning(`${issue.issueNo} is saved, but its issue note did not print.`);
+      }
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to issue bundles');
+      printWindow.close();
+      toastUnlessHandled(message, e, 'Failed to issue bundles');
     } finally { setSaving(false); }
   };
 
