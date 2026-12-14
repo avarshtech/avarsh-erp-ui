@@ -5,7 +5,7 @@ import { getSupplierById } from '../services/master/supplierService';
 import { getStateName } from './indianStates';
 import { getPantoneSwatchUrl, isPantoneCode, extractPantoneCode } from '../services/core/pantoneService';
 import { escInline, escAttr } from './printDoc';
-import { sanitizeRichText } from './sanitizeRichText';
+import { richTextClassCss, sanitizeRichText } from './sanitizeRichText';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
 
 /**
@@ -583,6 +583,7 @@ const buildPOHtml = (po, org, termsContent, supplier, variantImages = {}) => {
     }
     .terms-content ul, .terms-content ol { padding-left: 14px; margin: 3px 0; }
     .terms-content li { margin-bottom: 2px; }
+    ${richTextClassCss('.terms-content')}
     .remarks-section {
       background: #fef3c7;
       border: 1px solid #f59e0b;

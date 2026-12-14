@@ -7,7 +7,7 @@
 // Quill then registers only its core blots and those formats, so neither blot can exist.
 // osv-scanner.toml ignores the advisory on that basis; these tests keep the basis true.
 import { afterEach, describe, test, expect, vi } from 'vitest';
-import { RICH_TEXT_FORMATS, sanitizeRichTextWith } from './sanitizeRichText';
+import { RICH_TEXT_FORMATS, richTextClassCss, sanitizeRichTextWith } from './sanitizeRichText';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -43,5 +43,14 @@ describe('sanitizeRichTextWith', () => {
 
     expect(sanitizeRichTextWith(FakeQuill, '<p>stored</p>')).toBe('<p>sanitised</p>');
     expect(optionsSeen).toEqual([{ formats: RICH_TEXT_FORMATS }]);
+  });
+});
+
+describe('richTextClassCss', () => {
+  test('styles the classes Quill leaves on stored HTML, under the given container', () => {
+    const css = richTextClassCss('.terms-content');
+    expect(css).toContain('.terms-content .ql-align-center { text-align: center; }');
+    expect(css).toContain('.terms-content .ql-indent-2 { padding-left: 6em; }');
+    expect(css).toContain('.terms-content .ql-size-large { font-size: 1.5em; }');
   });
 });
