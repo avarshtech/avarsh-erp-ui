@@ -123,6 +123,76 @@ export const calcLinePurchaseQty = (line, totalQty, orderQtyGrid = {}, allSizes 
 };
 
 /**
+ * The allowances a line keeps once its processes change: a removed process's loss, rejection and
+ * shipment percentages must not stay in the purchase quantity.
+ */
+export const pruneProcessAllowances = (allowances, processIds = []) =>
+  (allowances || []).filter((a) => processIds.includes(a.processId));
+
+/**
+ * Rows for the process-allowance dialog: each selected process with the values already saved on
+ * the line (per-size values included), or the process master's defaults for a process that has
+ * none yet. Adding a process must not reset the allowances the user already edited.
+ *
+ * @param processes  the selected process masters, in order
+ * @param saved      the line's processAllowances
+ */
+export const allowanceDialogRows = (processes, saved = []) => {
+  const byProcess = {};
+  (saved || []).forEach((a) => { byProcess[a.processId] = a; });
+  return (processes || []).map((p) => {
+    const s = byProcess[p.id];
+    return {
+      id: p.id,
+      processName: p.processName,
+      defaultShrinkageInches: s?.shrinkageInches ?? p.defaultShrinkageInches ?? 0,
+      defaultProcessLossPercent: s?.processLossPercent ?? p.defaultProcessLossPercent ?? 0,
+      defaultRejectionPercent: s?.rejectionPercent ?? p.defaultRejectionPercent ?? 0,
+      defaultShipmentAllowancePercent: s?.shipmentAllowancePercent ?? p.defaultShipmentAllowancePercent ?? 0,
+      sizeAllowances: s?.sizeAllowances || {},
+    };
+  });
+};
+
+/**
+ * Partial color match: variant color "18-1655 TCX / Mars Red" should match
+ * order color "18-1655", "Mars Red", "Red", etc.
+ * Splits both on "/" and checks if any token from the order color appears in
+ * the variant color or vice-versa.
+ */
+export const colorMatchesPartial = (variantColor, orderColor) => {
+  if (!variantColor || !orderColor) return false;
+  const vc = variantColor.trim().toLowerCase();
+  const oc = orderColor.trim().toLowerCase();
+  // Exact match
+  if (vc === oc) return true;
+  // Direct substring containment
+  if (vc.includes(oc) || oc.includes(vc)) return true;
+  // Token-based: split on "/" separators → check each token
+  const variantTokens = vc.split(/\s*[/]\s*/).map((t) => t.trim()).filter(Boolean);
+  const orderTokens = oc.split(/\s*[/]\s*/).map((t) => t.trim()).filter(Boolean);
+  return variantTokens.some((vt) =>
+    orderTokens.some((ot) => vt.includes(ot) || ot.includes(vt)),
+  );
+};
+
+/**
+ * The order colour a fabric variant's colour stands for, among one order line's colours.
+ * An exact match (trimmed, case-insensitive) wins; a partial match counts only when it is the
+ * only one, so "White" is never sized on "Off White", nor "Grey" on "Grey Melange".
+ * Returns null when there is no match or the partial match is ambiguous.
+ */
+export const pickOrderColor = (colors, variantColor) => {
+  if (!variantColor) return null;
+  const want = String(variantColor).trim().toLowerCase();
+  const named = (colors || []).filter((c) => c?.name);
+  const exact = named.find((c) => c.name.trim().toLowerCase() === want);
+  if (exact) return exact;
+  const partial = named.filter((c) => colorMatchesPartial(variantColor, c.name));
+  return partial.length === 1 ? partial[0] : null;
+};
+
+/**
  * Calculate purchase width with shrinkage (BR-08).
  * Purchase Width = Finished Width + Shrinkage (inches)
  */

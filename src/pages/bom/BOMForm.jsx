@@ -32,7 +32,7 @@ import {
   WarningOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
 import { useTheme } from '../../context/ThemeContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
@@ -52,6 +52,10 @@ import {
   calcTrimsTotal,
   buildOrderQtyGrid,
   calcMatrixTotal,
+  colorMatchesPartial,
+  pickOrderColor,
+  pruneProcessAllowances,
+  allowanceDialogRows,
 } from '../../utils/bomConstants';
 import { conversionApplies, convertToPrimary, formatConversionLabel } from '../../utils/uomConversions';
 import ProcessAllowanceModal from './ProcessAllowanceModal';
@@ -166,10 +170,8 @@ const BOMForm = () => {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const { id } = useParams();
-  const location = useLocation();
   const isEdit = Boolean(id);
   const { isDarkMode } = useTheme();
-  const bomFromState = location.state?.bomData;
 
   // ── Unsaved changes guard ────────────────────────────────────────
   const [isDirty, setIsDirty] = useState(false);
@@ -310,6 +312,8 @@ const BOMForm = () => {
   // ==================== LOAD EXISTING BOM (Edit Mode) ====================
 
   const bomFetchedRef = useRef(false);
+  // The order quantity the BOM was saved with, to tell when the order has been amended since.
+  const savedOrderQtyRef = useRef(null);
   useEffect(() => {
     if (!isEdit) return;
     if (bomFetchedRef.current) return;
@@ -317,8 +321,9 @@ const BOMForm = () => {
     const loadBom = async () => {
       setLoading(true);
       try {
-        // Use location state if lines available, otherwise fetch from API (direct URL access)
-        const bom = bomFromState?.lines?.length > 0 ? bomFromState : await getBomById(id);
+        // Always from the API: the list's row in history state can be older than the record (and
+        // survives F5), so editing it would save a stale version.
+        const bom = await getBomById(id);
 
         // Set header fields from BOM
         setBomStatus(bom.status || null);
@@ -333,6 +338,7 @@ const BOMForm = () => {
         setMaterial(bom.material || '');
         setBuyerName(bom.buyerName || '');
         setOrderQty(bom.orderQty);
+        savedOrderQtyRef.current = bom.orderQty;
         setRemarks(bom.remarks || '');
 
         if (bom.lines?.length > 0) {
@@ -469,6 +475,15 @@ const BOMForm = () => {
         });
         setColors(allColors);
         setOrderLineSummary(lineSummary);
+        // Fabric lines read the live order (lineSummary); trims read orderQty, so it must follow
+        // an amended order too, or the trims PO comes out short.
+        const liveQty = Number(order.totalOrderQty) || 0;
+        const savedQty = Number(savedOrderQtyRef.current) || 0;
+        if (liveQty > 0 && liveQty !== savedQty) {
+          setOrderQty(liveQty);
+          setIsDirty(true);
+          message.info(`Order ${orderNo} now has ${liveQty.toLocaleString('en-IN')} pcs (this BOM was saved with ${savedQty.toLocaleString('en-IN')}). Quantities are recalculated; save the BOM to keep them.`, 8);
+        }
       } catch {
         // Order summary unavailable — existing line values still work
       } finally {
@@ -476,7 +491,7 @@ const BOMForm = () => {
       }
     };
     loadOrderSummary();
-  }, [isEdit, orderNo]);
+  }, [isEdit, orderNo, message]);
 
   // ==================== ORDER NO LOOKUP ====================
 
@@ -732,27 +747,7 @@ const BOMForm = () => {
     [metaData, updateLineMulti, confirmIfHasData, message],
   );
 
-  /**
-   * Partial color match: variant color "18-1655 TCX / Mars Red" should match
-   * order color "18-1655", "Mars Red", "Red", etc.
-   * Splits both on common separators (/ , -) and checks if any token from the
-   * order color appears in the variant color or vice-versa.
-   */
-  const colorMatchesPartial = useCallback((variantColor, orderColor) => {
-    if (!variantColor || !orderColor) return false;
-    const vc = variantColor.trim().toLowerCase();
-    const oc = orderColor.trim().toLowerCase();
-    // Exact match
-    if (vc === oc) return true;
-    // Direct substring containment
-    if (vc.includes(oc) || oc.includes(vc)) return true;
-    // Token-based: split variant on " / ", "/", " - " separators → check each token
-    const variantTokens = vc.split(/\s*[/]\s*/).map((t) => t.trim()).filter(Boolean);
-    const orderTokens = oc.split(/\s*[/]\s*/).map((t) => t.trim()).filter(Boolean);
-    return variantTokens.some((vt) =>
-      orderTokens.some((ot) => vt.includes(ot) || ot.includes(vt)),
-    );
-  }, []);
+  // Partial colour matching lives in utils/bomConstants (colorMatchesPartial, pickOrderColor).
 
   /**
    * Validate variant attributes against order data.
@@ -802,7 +797,7 @@ const BOMForm = () => {
         errorMsg: `${parts.join(' and ')} ${parts.length > 1 ? 'do' : 'does'} not match any order line values. Verify the variant attributes match the order data.`,
       };
     },
-    [orderLineSummary, colorMatchesPartial],
+    [orderLineSummary],
   );
 
   /** Check if a variant is already used in another BOM line */
@@ -923,7 +918,7 @@ const BOMForm = () => {
     return !orderLineSummary.some((ol) =>
       ol.colors.some((c) => c.name && colorMatchesPartial(color, c.name))
     );
-  }, [orderLineSummary, getVariantAttr, colorMatchesPartial]);
+  }, [orderLineSummary, getVariantAttr]);
 
   /**
    * Get garment quantity for a BOM line based on category (Fabric vs Trims).
@@ -948,7 +943,7 @@ const BOMForm = () => {
 
         let totalColorQty = 0;
         orderLineSummary.forEach((ol) => {
-          const match = ol.colors.find((c) => c.name && colorMatchesPartial(color, c.name));
+          const match = pickOrderColor(ol.colors, color);
           if (match) totalColorQty += match.qty || 0;
         });
 
@@ -964,7 +959,7 @@ const BOMForm = () => {
       // Matrix modes are handled by computeMatrixTotalQty, not this function.
       return { qty: orderQty || 0, needsPoPick: false, matchingLines: [] };
     },
-    [orderLineSummary, orderQty, getVariantAttr, colorMatchesPartial],
+    [orderLineSummary, orderQty, getVariantAttr],
   );
 
   // Compute total qty for matrix modes (SIZE_WISE / VARIANT_PER_SIZE)
@@ -996,16 +991,8 @@ const BOMForm = () => {
 
       setAllowanceLineKey(lineKey);
       setAllowanceIsFabric(isFabricCategory(line));
-      setAllowanceProcesses(
-        allSelectedProcesses.map((p) => ({
-          id: p.id,
-          processName: p.processName,
-          defaultShrinkageInches: p.defaultShrinkageInches ?? 0,
-          defaultProcessLossPercent: p.defaultProcessLossPercent ?? 0,
-          defaultRejectionPercent: p.defaultRejectionPercent ?? 0,
-          defaultShipmentAllowancePercent: p.defaultShipmentAllowancePercent ?? 0,
-        })),
-      );
+      // Processes already on the line keep their saved values; only the new one starts from the master.
+      setAllowanceProcesses(allowanceDialogRows(allSelectedProcesses, line?.processAllowances));
       setAllowanceFinishedWidth(finWidth);
       setAllowanceBaseQty(base);
       setAllowanceModalOpen(true);
@@ -1081,7 +1068,12 @@ const BOMForm = () => {
     (lineKey, selectedProcessIds) => {
       const line = lines.find((l) => l.key === lineKey);
       const prevIds = line?.processes || [];
-      updateLine(lineKey, 'processes', selectedProcessIds);
+      const keptAllowances = pruneProcessAllowances(line?.processAllowances, selectedProcessIds);
+      if (keptAllowances.length !== (line?.processAllowances || []).length) {
+        updateLineMulti(lineKey, { processes: selectedProcessIds, processAllowances: keptAllowances });
+      } else {
+        updateLine(lineKey, 'processes', selectedProcessIds);
+      }
 
       const isAdding = selectedProcessIds.some((pid) => !prevIds.includes(pid));
       const allSelectedProcesses = selectedProcessIds
@@ -1103,7 +1095,7 @@ const BOMForm = () => {
         openAllowanceDialog(lineKey, line, allSelectedProcesses);
       }
     },
-    [lines, processesList, updateLine, getColorQty, openAllowanceDialog],
+    [lines, processesList, updateLine, updateLineMulti, getColorQty, openAllowanceDialog],
   );
 
   const handleBuyerPoPick = useCallback(
@@ -1125,16 +1117,7 @@ const BOMForm = () => {
 
         setAllowanceLineKey(buyerPoPickerLineKey);
         setAllowanceIsFabric(isFabricCategory(line));
-        setAllowanceProcesses(
-          pendingProcessData.map((p) => ({
-            id: p.id,
-            processName: p.processName,
-            defaultShrinkageInches: p.defaultShrinkageInches ?? 0,
-            defaultProcessLossPercent: p.defaultProcessLossPercent ?? 0,
-            defaultRejectionPercent: p.defaultRejectionPercent ?? 0,
-            defaultShipmentAllowancePercent: p.defaultShipmentAllowancePercent ?? 0,
-          })),
-        );
+        setAllowanceProcesses(allowanceDialogRows(pendingProcessData, line.processAllowances));
         setAllowanceFinishedWidth(finWidth);
         setAllowanceBaseQty(base);
         setAllowanceModalOpen(true);
@@ -1492,16 +1475,20 @@ const BOMForm = () => {
       }
     });
 
-    // 3. Staged uploads for NEW lines (positional match against savedBom.lines).
-    const stagedNewLines = lines.filter((l) => !l.id && !l.isPoGenerated && l._cadStagedFile);
-    if (stagedNewLines.length > 0) {
+    // 3. Staged uploads for NEW lines (positional match against savedBom.lines). Every new line
+    //    in the payload is paired, in payload order, with the new saved lines; then only the
+    //    pairs whose local line holds a staged file upload. Pairing only the lines with a file
+    //    against every new saved line mismatched whenever a new line (any trims line) had none.
+    const newLocalLines = lines.filter((l) => !l.id && !l.isPoGenerated);
+    if (newLocalLines.some((l) => l._cadStagedFile)) {
       const newSavedLines = (savedBom?.lines || []).filter((sl) => sl.id && !priorLineIds.has(sl.id));
-      if (newSavedLines.length !== stagedNewLines.length) {
+      if (newSavedLines.length !== newLocalLines.length) {
         message.warning('CAD uploads for new lines skipped: saved BOM lines did not align with local state. Edit the BOM to retry.');
       } else {
-        for (let i = 0; i < stagedNewLines.length; i += 1) {
-          const localLine = stagedNewLines[i];
+        for (let i = 0; i < newLocalLines.length; i += 1) {
+          const localLine = newLocalLines[i];
           const savedLine = newSavedLines[i];
+          if (!localLine._cadStagedFile) continue;
           ops.push(
             uploadFile(localLine._cadStagedFile, {
               module: 'BOM',
@@ -2348,7 +2335,7 @@ const BOMForm = () => {
       </PageHeader>
 
       {/* ── Section A: General Info ─────────────────────────────── */}
-      <Card style={{ marginBottom: 24 }} loading={loading && !bomFromState}>
+      <Card style={{ marginBottom: 24 }} loading={loading}>
         <FormSection title="General Information">
         </FormSection>
         <div style={{ display: 'flex', gap: 16 }}>

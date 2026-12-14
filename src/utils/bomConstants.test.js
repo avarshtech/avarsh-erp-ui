@@ -4,6 +4,7 @@ import { describe, test, expect } from 'vitest';
 import {
   ALLOWANCE_POPUP_PROCESS_TYPES, BOM_STATUS, CONSUMPTION_MODE, EDITABLE_STATUSES, PROCESS_TYPES,
   buildOrderQtyGrid, calcLinePurchaseQty, calcMatrixTotal, calcPurchaseQty, calcPurchaseWidth,
+  pickOrderColor, pruneProcessAllowances, allowanceDialogRows,
   calcTrimsTotal, calcVariantBreakdown, getStatusLabel,
 } from './bomConstants';
 
@@ -168,5 +169,54 @@ describe('calcVariantBreakdown (no screen calls it today; the API\'s BomVariantB
     ];
     const [s] = calcVariantBreakdown(matrix, grid, { S: 11 }, twoFlat);
     expect(s).toEqual({ variantId: 11, size: 'S', totalReq: 150, allowancePercent: 3, purchaseQty: 154.5 });
+  });
+});
+
+describe('pickOrderColor (fabric base quantity)', () => {
+  const colors = [{ name: 'Off White', qty: 1200 }, { name: 'White', qty: 800 }];
+
+  test('prefers the exact colour over a partial one listed first', () => {
+    expect(pickOrderColor(colors, 'White')).toEqual({ name: 'White', qty: 800 });
+    expect(pickOrderColor(colors, ' off white ')).toEqual({ name: 'Off White', qty: 1200 });
+  });
+
+  test('accepts a partial match only when it is the only one', () => {
+    expect(pickOrderColor([{ name: 'Mars Red', qty: 5 }], '18-1655 TCX / Mars Red')).toEqual({ name: 'Mars Red', qty: 5 });
+    expect(pickOrderColor([{ name: 'Grey Melange', qty: 5 }, { name: 'Dark Grey Melange', qty: 6 }], 'Grey')).toBeNull();
+  });
+
+  test('returns null for no colour or no match', () => {
+    expect(pickOrderColor(colors, '')).toBeNull();
+    expect(pickOrderColor(colors, 'Navy')).toBeNull();
+  });
+});
+
+describe('pruneProcessAllowances', () => {
+  test('drops the allowances of removed processes', () => {
+    const allowances = [{ processId: 1, processLossPercent: 8 }, { processId: 2, processLossPercent: 5 }];
+    expect(pruneProcessAllowances(allowances, [1])).toEqual([{ processId: 1, processLossPercent: 8 }]);
+    expect(pruneProcessAllowances(undefined, [1])).toEqual([]);
+  });
+
+  test('a removed process no longer adds to the purchase quantity', () => {
+    const line = { processAllowances: [
+      { processId: 1, processLossPercent: 8, rejectionPercent: 2, shipmentAllowancePercent: 1 },
+      { processId: 2, processLossPercent: 5, rejectionPercent: 2, shipmentAllowancePercent: 0 },
+    ] };
+    expect(calcLinePurchaseQty(line, 100)).toBeCloseTo(118);
+    const pruned = { processAllowances: pruneProcessAllowances(line.processAllowances, [1]) };
+    expect(calcLinePurchaseQty(pruned, 100)).toBeCloseTo(111);
+  });
+});
+
+describe('allowanceDialogRows', () => {
+  const dyeing = { id: 1, processName: 'Dyeing', defaultProcessLossPercent: 8, defaultRejectionPercent: 2, defaultShipmentAllowancePercent: 1, defaultShrinkageInches: 0 };
+  const compacting = { id: 2, processName: 'Compacting', defaultProcessLossPercent: 1, defaultRejectionPercent: 0 };
+
+  test('keeps the saved values (per-size too) of processes already on the line', () => {
+    const saved = [{ processId: 1, processLossPercent: 8, rejectionPercent: 3, shipmentAllowancePercent: 1, shrinkageInches: 0, sizeAllowances: { S: { rejectionPercent: 4 } } }];
+    const rows = allowanceDialogRows([dyeing, compacting], saved);
+    expect(rows[0]).toMatchObject({ id: 1, defaultRejectionPercent: 3, sizeAllowances: { S: { rejectionPercent: 4 } } });
+    expect(rows[1]).toMatchObject({ id: 2, defaultProcessLossPercent: 1, defaultRejectionPercent: 0, defaultShipmentAllowancePercent: 0, sizeAllowances: {} });
   });
 });

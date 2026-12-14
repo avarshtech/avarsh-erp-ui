@@ -172,7 +172,7 @@ const BOMList = () => {
             <ActionButton
               action="edit"
               size="small"
-              onClick={() => navigate(`/bom/edit/${record.id}`, { state: { bomData: record } })}
+              onClick={() => navigate(`/bom/edit/${record.id}`)}
             />
           )}
           {record.status === BOM_STATUS.DRAFT && canDelete && (
