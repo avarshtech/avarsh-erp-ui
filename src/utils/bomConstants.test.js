@@ -67,22 +67,37 @@ describe('calcLinePurchaseQty: one BOM line, in its consumption UOM', () => {
     }];
 
     test('a size without its own allowance takes the flat one; a size with one overrides it field by field', () => {
-      // S: 1.5 x 100 + 1 x 20 = 170, flat 2% + 3% => 178.5
-      // M: 2 x 50 = 100, its own 5% rejection + the flat 3% shipment => 108
+      // S: 1.5 x 100 + 1 x 20 = 170, loss 10% + flat 2% + 3% => 195.5
+      // M: 2 x 50 = 100, loss 10% + its own 5% rejection + the flat 3% shipment => 118
       const line = { consumptionMode: CONSUMPTION_MODE.SIZE_WISE, consumptionMatrix, processAllowances: perSize };
-      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(313.5, 10);
     });
 
-    test('process loss is left out, as the allowance dialog\'s matrix summary leaves it out', () => {
+    test('process loss is the process\'s own: one figure added to every size, as in simple mode (U035)', () => {
       const line = { consumptionMode: CONSUMPTION_MODE.VARIANT_PER_SIZE, consumptionMatrix, processAllowances: perSize };
-      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(313.5, 10);
+      // Without the loss the line is the rejection and shipment alone: 178.5 + 108
+      const noLoss = [{ ...perSize[0], processLossPercent: 0 }];
+      expect(calcLinePurchaseQty({ ...line, processAllowances: noLoss }, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      // Two processes' losses add up, as their rejections do
+      const twoLosses = [...perSize, { processLossPercent: 5, rejectionPercent: 0, shipmentAllowancePercent: 0 }];
+      expect(calcLinePurchaseQty({ ...line, processAllowances: twoLosses }, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(327, 10);
+    });
+
+    test('the finding\'s example: 1,000 kg with 8% loss, 2% rejection and 1% shipment orders 1,110 kg in every mode', () => {
+      const dyeing = [{ processLossPercent: 8, rejectionPercent: 2, shipmentAllowancePercent: 1 }];
+      const matrix = { Navy: { S: 2, M: 3 } };
+      const grid = { Navy: { S: 200, M: 200 } };
+      const sizeWise = { consumptionMode: CONSUMPTION_MODE.SIZE_WISE, consumptionMatrix: matrix, processAllowances: dyeing };
+      expect(calcLinePurchaseQty(sizeWise, 1000, grid, ['S', 'M'])).toBeCloseTo(1110, 10);
+      expect(calcLinePurchaseQty({ processAllowances: dyeing }, 1000)).toBeCloseTo(1110, 10);
     });
 
     test('the quantity passed in only has to be non-zero: the matrix decides the figure', () => {
       const line = { consumptionMode: CONSUMPTION_MODE.SIZE_WISE, consumptionMatrix, processAllowances: perSize };
-      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S', 'M'])).toBeCloseTo(313.5, 10);
       // Sizes not walked count for nothing
-      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S'])).toBeCloseTo(178.5, 10);
+      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S'])).toBeCloseTo(195.5, 10);
       expect(calcLinePurchaseQty(line, 1, orderQtyGrid)).toBe(0);
     });
 

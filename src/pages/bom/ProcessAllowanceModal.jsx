@@ -383,6 +383,41 @@ const ProcessAllowanceModal = ({
             <Tag color="blue" style={{ fontSize: 11, marginRight: 8 }}>{rIdx + 1}</Tag>
             <Text strong style={{ fontSize: 14 }}>{r.processName}</Text>
           </div>
+          {/* Shrinkage and process loss belong to the process, not the size: one value each,
+              as in simple mode, and the loss is added to every size's requirement. */}
+          {isFabric && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginBottom: 14 }}>
+              <Space size={8}>
+                <Text style={{ fontSize: 12, fontWeight: 600 }}>Shrinkage</Text>
+                <InputNumber
+                  size="small"
+                  min={0} step={0.25} precision={2} controls={false}
+                  style={{ width: 100 }}
+                  aria-label={`${r.processName} shrinkage`}
+                  value={r.shrinkageInches}
+                  onChange={(v) => updateRow(r.processId, 'shrinkageInches', v)}
+                  onBlur={(e) => handleBlur(r.processId, 'shrinkageInches', e)}
+                  suffix="in"
+                  {...numericInputProps}
+                />
+              </Space>
+              <Space size={8}>
+                <Text style={{ fontSize: 12, fontWeight: 600 }}>Process Loss</Text>
+                <InputNumber
+                  size="small"
+                  min={0} max={100} step={0.5} precision={2} controls={false}
+                  style={{ width: 100 }}
+                  aria-label={`${r.processName} process loss`}
+                  value={r.processLossPercent}
+                  onChange={(v) => updateRow(r.processId, 'processLossPercent', v)}
+                  onBlur={(e) => handleBlur(r.processId, 'processLossPercent', e)}
+                  suffix="%"
+                  {...numericInputProps}
+                />
+              </Space>
+              <Text type="secondary" style={{ fontSize: 11 }}>Applies to every size</Text>
+            </div>
+          )}
           <div style={{ overflowX: 'auto', marginBottom: 14 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
@@ -529,7 +564,7 @@ const ProcessAllowanceModal = ({
           {isMatrix ? (() => {
             const totalConsumption = calcMatrixTotal(consumptionMatrix, buildOrderQtyGrid(orderLineSummary)) || 0;
             const oqg = buildOrderQtyGrid(orderLineSummary);
-            let totalRejection = 0, totalShipment = 0;
+            let totalLoss = 0, totalRejection = 0, totalShipment = 0;
             sizes.forEach((size) => {
               let sizeReq = 0;
               Object.entries(consumptionMatrix || {}).forEach(([color, szMap]) => {
@@ -540,6 +575,7 @@ const ProcessAllowanceModal = ({
                 rejPct += Number(r.sizeAllowances?.[size]?.rejectionPercent ?? r.rejectionPercent) || 0;
                 shipPct += Number(r.sizeAllowances?.[size]?.shipmentAllowancePercent ?? r.shipmentAllowancePercent) || 0;
               });
+              totalLoss += sizeReq * (totalLossPercent / 100);
               totalRejection += sizeReq * (rejPct / 100);
               totalShipment += sizeReq * (shipPct / 100);
             });
@@ -549,6 +585,12 @@ const ProcessAllowanceModal = ({
                   <Text>Total Consumption</Text>
                   <Text>{totalConsumption.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
                 </div>
+                {(isFabric || totalLoss > 0) && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>+ Process loss ({totalLossPercent.toLocaleString(undefined, { maximumFractionDigits: 2 })}%)</Text>
+                    <Text type="secondary" style={{ fontSize: 12 }}>{totalLoss.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>+ Rejection</Text>
                   <Text type="secondary" style={{ fontSize: 12 }}>{totalRejection.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
@@ -560,7 +602,7 @@ const ProcessAllowanceModal = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #e8e8e8)', paddingTop: 6, marginTop: 4 }}>
                   <Text strong>Purchase Qty</Text>
                   <Text strong style={{ fontSize: 15, color: 'var(--primary-color, #6366f1)' }}>
-                    {(totalConsumption + totalRejection + totalShipment).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    {(totalConsumption + totalLoss + totalRejection + totalShipment).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                   </Text>
                 </div>
               </Space>

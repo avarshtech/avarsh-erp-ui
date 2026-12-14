@@ -77,9 +77,10 @@ export const calcPurchaseQty = (baseQty, processLossPercent = 0, rejectionPercen
 /**
  * Purchase quantity for a single BOM line, in the line's CONSUMPTION (secondary) UOM.
  *
- * Matrix modes apply allowances per size, since rejection and shipment allowances can
- * differ by size; simple mode applies them flat. Returns null when the line has no
- * quantity yet, and the bare total when no allowances are configured.
+ * Matrix modes apply rejection and shipment per size, since those can differ by size; simple
+ * mode applies them flat. Process loss belongs to the process, not the size, so every mode adds
+ * each process's loss % to every size alike. Returns null when the line has no quantity yet,
+ * and the bare total when no allowances are configured.
  *
  * Convert the result with convertToPrimary() to get the quantity the PO is raised in.
  *
@@ -97,6 +98,8 @@ export const calcLinePurchaseQty = (line, totalQty, orderQtyGrid = {}, allSizes 
   const isMatrixMode =
     mode === CONSUMPTION_MODE.SIZE_WISE || mode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
 
+  const loss = allowances.reduce((s, a) => s + (Number(a.processLossPercent) || 0), 0);
+
   if (isMatrixMode && line?.consumptionMatrix) {
     let total = 0;
     allSizes.forEach((size) => {
@@ -111,12 +114,11 @@ export const calcLinePurchaseQty = (line, totalQty, orderQtyGrid = {}, allSizes 
         rejTotal += Number(sa?.rejectionPercent ?? a.rejectionPercent) || 0;
         shipTotal += Number(sa?.shipmentAllowancePercent ?? a.shipmentAllowancePercent) || 0;
       });
-      total += sizeReq + sizeReq * ((rejTotal + shipTotal) / 100);
+      total += sizeReq + sizeReq * ((loss + rejTotal + shipTotal) / 100);
     });
     return total;
   }
 
-  const loss = allowances.reduce((s, a) => s + (Number(a.processLossPercent) || 0), 0);
   const rej = allowances.reduce((s, a) => s + (Number(a.rejectionPercent) || 0), 0);
   const ship = allowances.reduce((s, a) => s + (Number(a.shipmentAllowancePercent) || 0), 0);
   return calcPurchaseQty(totalQty, loss, rej + ship);
