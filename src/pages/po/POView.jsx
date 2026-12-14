@@ -234,13 +234,18 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   const [reviseDeliveryOpen, setReviseDeliveryOpen] = useState(false);
   // The PO a notification's action was last offered on (U371)
   const pendingActionShownFor = useRef(null);
+  // Each load is numbered. A later load, or closing the view, makes an earlier one stale, so a slow
+  // answer for one PO never lands in the view opened for another (U208).
+  const loadSeq = useRef(0);
 
   useEffect(() => {
     if (open && poData?.id) {
       loadPODetails(poData.id);
     }
     if (!open) {
+      loadSeq.current += 1;
       pendingActionShownFor.current = null;
+      setLoading(false);
       setPo(null);
       setNotes([]);
       setNewNote('');
@@ -258,7 +263,7 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
     }
   }, [open, poData?.id]);
 
-  const loadLineItemImages = useCallback(async (lineItems) => {
+  const loadLineItemImages = useCallback(async (lineItems, seq) => {
     const variantIds = [...new Set(
       (lineItems || []).map((li) => li.variantId).filter(Boolean)
     )];
@@ -266,30 +271,41 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       try {
         const files = await getFilesByEntity('ITEM_VARIANT', variantId);
         const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
-        if (!img) return;
+        if (!img || seq !== loadSeq.current) return;
         setLineItemImages((prev) => ({ ...prev, [variantId]: 'loading' }));
         const blob = await downloadFileAsBlob(img.fileId);
         const url = URL.createObjectURL(blob);
+        // An image that arrives after the view closed or moved on is released, not shown or kept
+        if (seq !== loadSeq.current) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         setLineItemImages((prev) => ({ ...prev, [variantId]: url }));
       } catch { /* Non-critical */ }
     });
   }, []);
 
   const loadPODetails = async (poId) => {
+    const seq = ++loadSeq.current;
+    // Another PO opened over this one: its details go at once, so nothing on screen acts on it
+    setPo((prev) => (prev && prev.id !== poId ? null : prev));
     setLoading(true);
     try {
       const data = await getPurchaseOrderById(poId);
+      if (seq !== loadSeq.current) return;
       setPo(data);
-      loadLineItemImages(data.lineItems || []);
+      loadLineItemImages(data.lineItems || [], seq);
       setNotes(mapActivities(data));
+      let files = [];
       try {
-        const files = await getFilesByEntity('PO', poId);
-        setPoFiles(files || []);
-      } catch { setPoFiles([]); }
+        files = await getFilesByEntity('PO', poId);
+      } catch { files = []; }
+      if (seq !== loadSeq.current) return;
+      setPoFiles(files || []);
     } catch {
-      message.error('Failed to load PO details');
+      if (seq === loadSeq.current) message.error('Failed to load PO details');
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
