@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Space, Spin, Tag, Typography } from 'antd';
 import {
   CheckCircleOutlined,
@@ -83,7 +83,13 @@ const ApprovalActionBar = ({
 
   const currentUser = useMemo(() => getCurrentUser(), []);
 
+  // Each load takes a number; only the latest may write. When the bar moves to another
+  // document, a slow history response for the previous one would otherwise land last and
+  // leave Approve/Reject pointing at the previous document's request.
+  const latestLoad = useRef(0);
+
   const loadRequest = useCallback(async () => {
+    const seq = ++latestLoad.current;
     if (!entityType || !entityId) {
       setRequest(null);
       setLoading(false);
@@ -92,15 +98,21 @@ const ApprovalActionBar = ({
     setLoading(true);
     try {
       const history = await getApprovalHistory(entityType, entityId);
+      if (seq !== latestLoad.current) return;
       setRequest((history || []).find((r) => r.status === APPROVAL_STATUS.PENDING) || null);
     } catch {
+      if (seq !== latestLoad.current) return;
       setRequest(null);
     } finally {
-      setLoading(false);
+      if (seq === latestLoad.current) setLoading(false);
     }
   }, [entityType, entityId]);
 
   useEffect(() => {
+    // A new document: drop the previous one's request and close its dialog before loading.
+    setRequest(null);
+    setActiveAction(null);
+    setReason('');
     loadRequest();
   }, [loadRequest]);
 
@@ -135,6 +147,7 @@ const ApprovalActionBar = ({
 
   const handleConfirm = useCallback(async (reasonText) => {
     if (!request || !activeAction) return;
+    const loadAtStart = latestLoad.current;
     setSubmitting(true);
     try {
       const updated = await processApprovalAction(request.id, {
@@ -143,6 +156,9 @@ const ApprovalActionBar = ({
         actionData: buildActionData ? buildActionData(activeAction.key) : undefined,
       });
       message.success(`${activeAction.label} recorded for ${docNumber || 'document'}`);
+      // The user moved to another document while this was saving: the action is recorded,
+      // but the bar and the caller now belong to the other document, so leave them alone.
+      if (loadAtStart !== latestLoad.current) return;
       setActiveAction(null);
       await loadRequest();
       onActionComplete?.(updated);
