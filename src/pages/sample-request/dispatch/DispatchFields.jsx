@@ -3,11 +3,23 @@ import {
   App, Form, Segmented, Select, Input, InputNumber, DatePicker, Upload, Button, Alert, Row, Col, Space,
 } from 'antd';
 import { UploadOutlined, DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { DELIVERY_METHODS, DELIVERY_METHOD_LABELS, DISPATCH_MODE_OPTIONS } from '../../../utils/sampleRequestConstants';
 import { downloadStoredFile } from '../../../services/core/fileService';
 
 const { TextArea } = Input;
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The day a parcel left cannot be after today. The order's dispatch date is moved by the sample's
+ * actual ship date, so a typo a year ahead would read as a year of slip.
+ */
+const isFutureDay = (d) => Boolean(d) && d.isAfter(dayjs(), 'day');
+const NOT_IN_FUTURE_RULE = {
+  validator: (_, value) => (isFutureDay(value)
+    ? Promise.reject(new Error('The dispatched date cannot be after today'))
+    : Promise.resolve()),
+};
 
 /** The buyer's own shipping location, worded the way the server snapshots it. */
 const locationLabel = (l) => (l.city ? `${l.label} — ${l.city}` : l.label);
@@ -151,8 +163,12 @@ const DispatchFields = ({
       </Form.Item>
       <Row gutter={16}>
         <Col xs={24} sm={8}>
-          <Form.Item name="dispatchedDate" label="Dispatched Date" rules={[{ required: true, message: 'Enter dispatched date' }]}>
-            <DatePicker style={{ width: '100%' }} />
+          <Form.Item
+            name="dispatchedDate"
+            label="Dispatched Date"
+            rules={[{ required: true, message: 'Enter dispatched date' }, NOT_IN_FUTURE_RULE]}
+          >
+            <DatePicker style={{ width: '100%' }} disabledDate={isFutureDay} />
           </Form.Item>
         </Col>
         <Col xs={24} sm={8}>
