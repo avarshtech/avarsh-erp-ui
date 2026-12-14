@@ -5,6 +5,7 @@ import DateInput from '../../../components/DateInput';
 import { SaveOutlined, CloseOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { hasPermission } from '../../../utils/permissions';
+import { notBeforeRule } from '../../../utils/dateRules';
 import PermissionGuard from '../../../components/PermissionGuard';
 import { getAllPtSlabs, createPtSlab, updatePtSlab, deletePtSlab } from '../../../services/hr/ptSlabService';
 
@@ -68,6 +69,7 @@ const PtSlabMaster = ({ onDirtyChange }) => {
           form.setFieldsValue({
             ...record,
             effectiveFrom: record.effectiveFrom ? dayjs(record.effectiveFrom) : null,
+            effectiveTo: record.effectiveTo ? dayjs(record.effectiveTo) : null,
           });
           markDirty(false);
           skipDirty.current = false;
@@ -81,6 +83,7 @@ const PtSlabMaster = ({ onDirtyChange }) => {
     form.setFieldsValue({
       ...record,
       effectiveFrom: record.effectiveFrom ? dayjs(record.effectiveFrom) : null,
+      effectiveTo: record.effectiveTo ? dayjs(record.effectiveTo) : null,
     });
     skipDirty.current = false;
   }, [form, modal, unsavedChanges, markDirty]);
@@ -111,6 +114,8 @@ const PtSlabMaster = ({ onDirtyChange }) => {
         // saved as "tn" was never found and nobody in its band paid PT. Re-saving an old one fixes it.
         stateCode: String(values.stateCode || '').trim().toUpperCase(),
         effectiveFrom: values.effectiveFrom?.format('YYYY-MM-DD'),
+        // Sent every time: the update copies it, so leaving it out re-opened a closed slab
+        effectiveTo: values.effectiveTo ? values.effectiveTo.format('YYYY-MM-DD') : null,
       };
       if (selectedId) {
         await updatePtSlab(selectedId, payload);
@@ -198,6 +203,21 @@ const PtSlabMaster = ({ onDirtyChange }) => {
         <InputNumber style={{ width: '100%' }} min={0} prefix={'\u20B9'} />
       </Form.Item>
       <Form.Item name="effectiveFrom" label="Effective From" rules={[{ required: true, message: 'Select date' }]}>
+        <DateInput style={{ width: '100%' }} />
+      </Form.Item>
+      {/*
+        Payroll applies a slab only between its two dates. When the state revises PT, the old slabs
+        are end-dated here the day before the new ones start; without an end they stayed in force
+        beside the new ones and payroll could pick the old rate.
+      */}
+      <Form.Item
+        name="effectiveTo"
+        label="Effective To"
+        extra="Leave empty while the slab is in force."
+        dependencies={['effectiveFrom']}
+        rules={[notBeforeRule(() => form.getFieldValue('effectiveFrom'),
+          { earlier: 'effective from date', later: 'effective to date' })]}
+      >
         <DateInput style={{ width: '100%' }} />
       </Form.Item>
       <Space>
