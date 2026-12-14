@@ -20,6 +20,15 @@ const InvoiceStepLines = ({ inv, patch, locked, onAddFromSr }) => {
     patch({ lines: inv.lines.map((l) => (l.key === key ? { ...l, [field]: value } : l)) });
   };
 
+  // An SR whose last line goes is unselected with it: coverage (and the overseas dispatch gate)
+  // goes by the selected SRs, so one left selected without a line would pass the gate for a
+  // sample the invoice does not list.
+  const removeLine = (line) => {
+    const lines = inv.lines.filter((x) => x.key !== line.key);
+    const lastOfSr = line.srId != null && !lines.some((x) => x.srId === line.srId);
+    patch(lastOfSr ? { lines, srIds: (inv.srIds || []).filter((id) => id !== line.srId) } : { lines });
+  };
+
   const addManualLine = () => {
     patch({
       lines: [...inv.lines, {
@@ -76,7 +85,7 @@ const InvoiceStepLines = ({ inv, patch, locked, onAddFromSr }) => {
       render: (_, l) => (
         <Button
           size="small" type="text" danger icon={<DeleteOutlined />}
-          onClick={() => patch({ lines: inv.lines.filter((x) => x.key !== l.key) })}
+          onClick={() => removeLine(l)}
         />
       ),
     }] : []),
@@ -98,7 +107,7 @@ const InvoiceStepLines = ({ inv, patch, locked, onAddFromSr }) => {
           <Button icon={<PlusOutlined />} onClick={addManualLine}>Add manual line</Button>
           <Button icon={<PlusOutlined />} onClick={onAddFromSr}>Add from another SR</Button>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Removing an SR-derived line does not unselect the SR in Step 1 — re-add via “Add from another SR”.
+            Removing an SR-derived line also unselects the SR in Step 1 — re-add via “Add from another SR”.
           </Text>
         </Space>
       )}
