@@ -287,6 +287,26 @@ const VariantSelectionModal = ({ open, item, onSelect, currentVariantId }) => {
   );
 };
 
+/** The description a line gets from its item and variant: the item name, its sub-category and type, and the variant's attributes. */
+const lineDescription = (item, variant) => {
+  const descParts = [];
+  if (item.itemName) descParts.push(item.itemName);
+  const catInfo = [];
+  if (item.subCategoryName) catInfo.push(item.subCategoryName);
+  if (item.itemTypeName) catInfo.push(item.itemTypeName);
+  if (catInfo.length > 0) descParts.push(`(${catInfo.join(' - ')})`);
+
+  // Include variant attributes in description
+  const attrs = variant?.attributes || item.attributes;
+  if (attrs && typeof attrs === 'object') {
+    const attrStrings = Object.entries(attrs)
+      .filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)}: ${v}`);
+    if (attrStrings.length > 0) descParts.push(`[${attrStrings.join(', ')}]`);
+  }
+  return descParts.join(' ');
+};
+
 // Tax options for GST
 const TAX_OPTIONS = [
   { value: 0, label: '0%' },
@@ -751,29 +771,31 @@ const POForm = () => {
     []
   );
 
-  // Populate line item with item + variant data
+  // Populate line item with item + variant data. `isChange`: only the variant changes on a line that
+  // already has its item (the variant picker's "Change Variant").
   const populateLineItemWithVariant = useCallback(
-    (lineKey, item, variant) => {
+    (lineKey, item, variant, { isChange = false } = {}) => {
       setLineItems((prev) =>
         prev.map((li) => {
+          if (li.key === lineKey && isChange) {
+            // Only the variant fields change: the price and GST % typed on the line stay (the item
+            // carries neither, so rebuilding the line blanked the price and set GST to 0%). The
+            // description follows the new variant only while it is still the one the form wrote for
+            // the old variant; a description the buyer typed is kept (U161).
+            const oldVariant = (item.variants || []).find((v) => v.id === li.variantId);
+            const written = li.description === lineDescription(item, oldVariant);
+            return {
+              ...li,
+              description: written ? lineDescription(item, variant) : li.description,
+              variantId: variant?.id || null,
+              variantName: variant?.variantName || '',
+              variantCode: variant?.variantCode || '',
+              variantAttributes: variant?.attributes || null,
+              // Another variant has its own stock: "Reduce by stock" is armed again
+              _stockReduced: false,
+            };
+          }
           if (li.key === lineKey) {
-            // Build description including variant attributes
-            const descParts = [];
-            if (item.itemName) descParts.push(item.itemName);
-            const catInfo = [];
-            if (item.subCategoryName) catInfo.push(item.subCategoryName);
-            if (item.itemTypeName) catInfo.push(item.itemTypeName);
-            if (catInfo.length > 0) descParts.push(`(${catInfo.join(' - ')})`);
-
-            // Include variant attributes in description
-            const attrs = variant?.attributes || item.attributes;
-            if (attrs && typeof attrs === 'object') {
-              const attrStrings = Object.entries(attrs)
-                .filter(([, v]) => v !== null && v !== undefined && v !== '')
-                .map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)}: ${v}`);
-              if (attrStrings.length > 0) descParts.push(`[${attrStrings.join(', ')}]`);
-            }
-
             const gst = item.gstPercent ?? item.gst ?? (((item.cgst || 0) + (item.sgst || 0)) || 0);
             const rawPrice = item.unitPrice ?? item.price ?? item.rate ?? null;
             const unitPrice = (rawPrice !== null && rawPrice !== undefined && rawPrice > 0) ? rawPrice : '';
@@ -786,7 +808,7 @@ const POForm = () => {
               itemId: item.id,
               itemCode: item.itemCode || '',
               itemName: item.itemName || '',
-              description: descParts.join(' '),
+              description: lineDescription(item, variant),
               uom: item.uomSymbol || '',
               uomId: item.uomId || null,
               primaryUom: item.uomSymbol || '',
@@ -817,7 +839,7 @@ const POForm = () => {
   // Handle variant selection from modal
   const handleVariantSelect = (item, variant) => {
     if (item && variant && variantModalState.pendingLineKey) {
-      populateLineItemWithVariant(variantModalState.pendingLineKey, item, variant);
+      populateLineItemWithVariant(variantModalState.pendingLineKey, item, variant, { isChange: variantModalState.isChange });
     }
     // If item is null (modal dismissed without selection on new item), clear the line
     // but only if it's a new selection (not a change)
