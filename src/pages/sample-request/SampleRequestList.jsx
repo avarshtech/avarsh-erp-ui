@@ -139,6 +139,9 @@ const SampleRequestList = () => {
     canDelete,
   }), [navigate, handleDelete, canUpdate, canDelete]);
 
+  // Stable, so the open dialog does not refetch its record every time the list re-renders
+  const closeView = useCallback(() => setViewId(null), []);
+
   const statusOptions = useMemo(
     () => Object.entries(SR_STATUS_LABELS).map(([value, label]) => ({ value, label })),
     [],
@@ -197,7 +200,7 @@ const SampleRequestList = () => {
       <SampleRequestView
         open={viewId != null}
         srId={viewId}
-        onClose={() => setViewId(null)}
+        onClose={closeView}
         onChanged={refreshAll}
         // A revision links to the request it re-makes. The ?viewId= deep link
         // cannot do that from inside the dialog (it is consumed once, on mount),

@@ -90,19 +90,26 @@ const CustomerCommentsPage = () => {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  // Only the latest load may land: a request opened and closed within the round trip must not
+  // overwrite the one opened after it (which would leave the dialog on its skeleton).
+  const detailSeq = useRef(0);
   const loadDetail = useCallback(async (id) => {
+    const seq = ++detailSeq.current;
     setDetailLoading(true);
     try {
       const record = await getSampleRequest(id);
-      setDetail(record);
+      if (seq === detailSeq.current) setDetail(record);
     } catch (e) {
+      if (seq !== detailSeq.current) return;
       toastUnlessHandled(message, e, 'Failed to load sample request');
       setDialog(CLOSED_DIALOG);
-    } finally { setDetailLoading(false); }
+    } finally { if (seq === detailSeq.current) setDetailLoading(false); }
   }, [message]);
 
   useEffect(() => {
     if (dialog.open && dialog.id != null) loadDetail(dialog.id);
+    // Closing (or opening another request) retires whatever is still in flight
+    return () => { detailSeq.current += 1; };
   }, [dialog.open, dialog.id, loadDetail]);
 
   const openDialog = useCallback((record) => {
