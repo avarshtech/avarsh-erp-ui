@@ -1074,7 +1074,7 @@ const MainLayoutInner = () => {
             {/* A render error used to unmount the whole tree and leave a white
                 page, indistinguishable from a slow load. Wrapping the routed
                 content keeps the shell and shows what went wrong. */}
-            <ErrorBoundary>
+            <ErrorBoundary resetKey={location.pathname}>
               <PreviewBanner />
               <Outlet />
             </ErrorBoundary>

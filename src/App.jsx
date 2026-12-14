@@ -16,6 +16,7 @@ import UpdateOverlay from './components/UpdateOverlay';
 import NotificationPermissionPrompt from './components/NotificationPermissionPrompt';
 import ProtectedRoute from './components/ProtectedRoute';
 import PermissionRoute from './components/PermissionRoute';
+import ErrorBoundary from './components/ErrorBoundary';
 const Login = lazyRoute(() => import('./pages/auth/Login'));
 const Dashboard = lazyRoute(() => import('./pages/Dashboard'));
 const OrderList = lazyRoute(() => import('./pages/orders/OrderList'));
@@ -267,6 +268,9 @@ const ThemedApp = () => {
       <GlobalMessageEmitter />
       <UpdatePrompt />
       <UpdateOverlay />
+      {/* A render error in the login page, the layout or a provider below is caught here, in the
+          app's theme, instead of unmounting everything to a white page. */}
+      <ErrorBoundary>
       <StoreProvider>
         <BrowserRouter>
           <LiveActivityFeedProvider>
@@ -550,16 +554,20 @@ const ThemedApp = () => {
         </LiveActivityFeedProvider>
       </BrowserRouter>
     </StoreProvider>
+      </ErrorBoundary>
       </AntdApp>
   </ConfigProvider>
   );
 };
 
 function App() {
+  // The outermost catch, for an error in the theme or the AntD providers themselves.
   return (
-    <ThemeProvider>
-      <ThemedApp />
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <ThemedApp />
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
 
