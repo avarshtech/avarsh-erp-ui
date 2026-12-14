@@ -41,6 +41,7 @@ const OpeningStockFabricRollTable = ({ rows = [], onChange, onAdd, onRemove, rea
       ) : (
         <ItemPicker
           value={row.itemId}
+          selectedLabel={row.itemCode ? `${row.itemCode} - ${row.fabricDescription || ''}` : undefined}
           onChange={(id, item) => { rememberVariants(item); patch(i, {
             itemId: id,
             variantId: soleVariantId(item),
@@ -125,7 +126,7 @@ const OpeningStockFabricRollTable = ({ rows = [], onChange, onAdd, onRemove, rea
     <div>
       <Table
         size="small"
-        rowKey={(r) => `row-${rows.indexOf(r)}`}
+        rowKey="_key"
         dataSource={rows}
         columns={columns}
         pagination={false}

@@ -25,6 +25,11 @@ import { useBranch } from '../../../context/BranchContext';
 
 const { TextArea } = Input;
 
+// Each row gets a client key of its own, so deleting a row does not hand the next row its picker (U236)
+let lastRowKey = 0;
+const keyRows = (lines) => (lines || []).map((line) => ({ ...line, _key: ++lastRowKey }));
+const linesOf = (b, batchType) => keyRows(batchType === 'FABRIC' ? b.fabricLines : b.accessoriesLines);
+
 /**
  * Shared batch form — handles both FABRIC and ACCESSORIES via the batchType
  * route segment. Read-only when the loaded batch is POSTED or CANCELLED.
@@ -79,7 +84,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
           branchId: b.branchId,
           notes: b.notes,
         });
-        setRows(batchType === 'FABRIC' ? (b.fabricLines || []) : (b.accessoriesLines || []));
+        setRows(linesOf(b, batchType));
       } catch (err) {
         message.error(err?.response?.data?.message || 'Failed to load batch');
       } finally {
@@ -98,7 +103,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
     const blank = batchType === 'FABRIC'
       ? { rollNumber: '', quantity: null, unitCost: 0 }
       : { size: '', color: '', quantity: null, unitCost: 0 };
-    setRows((prev) => [...prev, blank]);
+    setRows((prev) => [...prev, ...keyRows([blank])]);
     setIsDirty(true);
   }, [batchType]);
 
@@ -108,7 +113,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
   }, []);
 
   const handleCsvLoad = useCallback((lines) => {
-    setRows((prev) => [...prev, ...(lines || [])]);
+    setRows((prev) => [...prev, ...keyRows(lines)]);
     if (lines?.length) setIsDirty(true);
   }, []);
 
@@ -144,14 +149,15 @@ const OpeningStockBatchForm = ({ batchType }) => {
   // ─── Save draft / Post / Cancel ────────────────────────────────────────
   const buildPayload = () => {
     const values = form.getFieldsValue();
+    const lines = rows.map(({ _key, ...line }) => line);
     return {
       batchType,
       referenceDate: values.referenceDate ? values.referenceDate.format('YYYY-MM-DD') : null,
       notes: values.notes,
       // The store these balances belong to; every posted lot inherits it
       branchId: values.branchId ?? batch?.branchId ?? null,
-      fabricLines: batchType === 'FABRIC' ? rows : [],
-      accessoriesLines: batchType === 'ACCESSORIES' ? rows : [],
+      fabricLines: batchType === 'FABRIC' ? lines : [],
+      accessoriesLines: batchType === 'ACCESSORIES' ? lines : [],
     };
   };
 
@@ -165,7 +171,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
         ? await updateDraftBatch(batch.id, payload)
         : await createDraftBatch(payload);
       setBatch(saved);
-      setRows(batchType === 'FABRIC' ? (saved.fabricLines || []) : (saved.accessoriesLines || []));
+      setRows(linesOf(saved, batchType));
       markSaved();
       message.success(`Batch ${saved.batchNumber} saved as draft`);
       if (!batch?.id) {
@@ -203,11 +209,11 @@ const OpeningStockBatchForm = ({ batchType }) => {
           // Kept before posting: when the post fails, a retry updates this draft instead of creating a
           // second batch with the same rows, which a later post would add to stock twice (U235)
           setBatch(saved);
-          setRows(batchType === 'FABRIC' ? (saved.fabricLines || []) : (saved.accessoriesLines || []));
+          setRows(linesOf(saved, batchType));
           markSaved();
           const posted = await postBatch(saved.id);
           setBatch(posted);
-          setRows(batchType === 'FABRIC' ? (posted.fabricLines || []) : (posted.accessoriesLines || []));
+          setRows(linesOf(posted, batchType));
           message.success(`Batch ${posted.batchNumber} posted — ${posted.totalRows} row(s) added to stock`);
         } catch (err) {
           message.error(err?.response?.data?.message || 'Failed to post batch');

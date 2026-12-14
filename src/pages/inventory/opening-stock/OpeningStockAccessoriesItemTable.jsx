@@ -40,6 +40,7 @@ const OpeningStockAccessoriesItemTable = ({ rows = [], onChange, onAdd, onRemove
       ) : (
         <ItemPicker
           value={row.itemId}
+          selectedLabel={row.itemCode ? `${row.itemCode} - ${row.description || ''}` : undefined}
           onChange={(id, item) => { rememberVariants(item); patch(i, {
             itemId: id,
             variantId: soleVariantId(item),
@@ -111,7 +112,7 @@ const OpeningStockAccessoriesItemTable = ({ rows = [], onChange, onAdd, onRemove
     <div>
       <Table
         size="small"
-        rowKey={(r) => `row-${rows.indexOf(r)}`}
+        rowKey="_key"
         dataSource={rows}
         columns={columns}
         pagination={false}
