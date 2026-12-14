@@ -33,6 +33,8 @@ const SewingPlanForm = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Edited since it was loaded or saved: the tiles then show the live preview, not the saved figures
+  const [dirty, setDirty] = useState(false);
   const { lines, linesByUnit } = useSewingMasters();
   const { selectOrder, defaultOrderId } = useModuleSelection('sewing');
   // Approving a plan is the approver's, not the planner's
@@ -47,6 +49,7 @@ const SewingPlanForm = () => {
         ]);
         setOrders(ords);
         const opening = ords.find((o) => o.id === defaultOrderId(ords));
+        setDirty(false);
         setPlan(record || {
           orderId: opening?.id, lineId: null, planDate: dayjs().format('YYYY-MM-DD'),
           startDate: dayjs().add(3, 'day').format('YYYY-MM-DD'), endDate: dayjs().add(25, 'day').format('YYYY-MM-DD'),
@@ -63,7 +66,8 @@ const SewingPlanForm = () => {
   }, [id, isEdit, message]);
 
   const order = useMemo(() => orders.find((o) => o.id === plan?.orderId), [orders, plan]);
-  const patch = useCallback((p) => setPlan((prev) => ({ ...prev, ...p })), []);
+  const patch = useCallback((p) => { setPlan((prev) => ({ ...prev, ...p })); setDirty(true); }, []);
+  const editPlan = useCallback((next) => { setPlan(next); setDirty(true); }, []);
 
   // The unit is read through the chosen line, so the two selects cannot disagree.
   const unitId = useMemo(
@@ -101,6 +105,7 @@ const SewingPlanForm = () => {
     try {
       // The plan's own command, sent the version the screen holds; the answer carries the new one
       setPlan(await setPlanStatus(plan.id, status, plan.version, plan.status));
+      setDirty(false);
       message.success(note);
     } catch (e) { message.error(e?.response?.data?.message || 'Status change refused'); }
   };
@@ -110,16 +115,23 @@ const SewingPlanForm = () => {
     if (!plan.operations.length) return message.warning('Add the operation breakdown before saving');
     setSaving(true);
     try {
+      // The plan in hand decides create or update, never the route: after a create the URL moves to
+      // /plan/:id in a router transition, and a Save clicked meanwhile must update the new plan.
+      const created = !plan.id;
       const saved = await savePlan(plan);
+      setPlan(saved);
+      setDirty(false);
       message.success(`${saved.planNo} saved`);
-      if (!isEdit) navigate(`/production/sewing/plan/${saved.id}`, { replace: true });
-      else setPlan(saved);
+      if (created) navigate(`/production/sewing/plan/${saved.id}`, { replace: true });
     } catch (e) {
       message.error(e?.response?.data?.message || 'Failed to save plan');
     } finally { setSaving(false); }
   };
 
   if (loading || !plan) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
+
+  // A saved, unedited plan shows the server's own figures; while it is edited, the live preview
+  const showSaved = plan.id != null && !dirty;
 
   return (
     <div className="animate-fade-in-up">
@@ -213,18 +225,18 @@ const SewingPlanForm = () => {
       </Card>
 
       <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={8} md={4}><Card size="small"><Statistic title="Garment SAM (min)" value={plan.sam ?? totalSam} precision={2} /></Card></Col>
-        <Col xs={8} md={4}><Card size="small"><Statistic title="Target / Hour" value={plan.targetPerHour ?? tph} /></Card></Col>
-        <Col xs={8} md={4}><Card size="small"><Statistic title="Target / Day" value={plan.targetPerDay ?? tph * plan.workingHours} /></Card></Col>
+        <Col xs={8} md={4}><Card size="small"><Statistic title="Garment SAM (min)" value={showSaved ? (plan.sam ?? totalSam) : totalSam} precision={2} /></Card></Col>
+        <Col xs={8} md={4}><Card size="small"><Statistic title="Target / Hour" value={showSaved ? (plan.targetPerHour ?? tph) : tph} /></Card></Col>
+        <Col xs={8} md={4}><Card size="small"><Statistic title="Target / Day" value={showSaved ? (plan.targetPerDay ?? tph * plan.workingHours) : tph * plan.workingHours} /></Card></Col>
         <Col xs={12} md={6}>
           <Card size="small">
             <Statistic title={`CM Rate ₹/pc (Σ rates + ${plan.otherChargesPct || 0}% other charges)`}
-              value={plan.cmRatePerPc ?? cmRate} precision={2} prefix="₹" />
+              value={showSaved ? (plan.cmRatePerPc ?? cmRate) : cmRate} precision={2} prefix="₹" />
           </Card>
         </Col>
       </Row>
 
-      <OperationBreakdownGrid plan={plan} onChange={setPlan} onLoadSamSheet={loadFromSamSheet} />
+      <OperationBreakdownGrid plan={plan} onChange={editPlan} onLoadSamSheet={loadFromSamSheet} />
     </div>
   );
 };
