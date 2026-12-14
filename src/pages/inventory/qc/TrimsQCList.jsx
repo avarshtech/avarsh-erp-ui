@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Table, Card, Space, Input, Select, DatePicker, Row, Col } from 'antd';
 import {
   SearchOutlined,
@@ -8,7 +8,6 @@ import {
   ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import dayjs from 'dayjs';
 import PageHeader from '../../../components/PageHeader';
 import { ActionButton } from '../../../components/buttons';
 import StatCard from '../../../components/StatCard';
@@ -16,6 +15,7 @@ import StatusTag from '../../../components/StatusTag';
 import RecordLink from '../../../components/RecordLink';
 import EmptyState from '../../../components/EmptyState';
 import PermissionGuard from '../../../components/PermissionGuard';
+import useServerList from '../../../hooks/useServerList';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { QC_STATUS, getInventoryStatusLabel } from '../../../utils/inventoryConstants';
 import { QC_STATUS_CONFIG } from '../../../utils/statusConfig';
@@ -43,6 +43,8 @@ const STATUS_OPTIONS = [
   { label: 'Referred Back', value: QC_STATUS.REFERRED_BACK },
 ];
 
+const QC_FILTERS = { status: undefined, dateRange: null };
+
 /**
  * Accessories QC list — column set mirrors Fabric QC (D2 decision, further refined).
  *
@@ -55,31 +57,29 @@ const TrimsQCList = ({ embedded = false, refreshToken = 0 }) => {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState([]);
   const [apiStats, setApiStats] = useState(null);
-  const [searchText, setSearchText] = useState('');
-  const [statusFilter, setStatusFilter] = useState(undefined);
-  const [dateRange, setDateRange] = useState(null);
   const [viewDrawer, setViewDrawer] = useState({ open: false, record: null });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getTrimsQCList({
-        search: searchText || undefined,
-        status: statusFilter || undefined,
-        dateStart: dateRange?.[0] ? dateRange[0].format('YYYY-MM-DD') : undefined,
-        dateEnd: dateRange?.[1] ? dateRange[1].format('YYYY-MM-DD') : undefined,
-      });
-      setData(res.content || []);
-      setApiStats(res.stats || null);
-    } catch {
-      message.error('Failed to load accessories QC list');
-    } finally {
-      setLoading(false);
-    }
-  }, [message, searchText, statusFilter, dateRange]);
+  // The server pages, searches and filters the list (U230); useServerList debounces the search and drops
+  // an answer that a newer request has overtaken (U231). The stats are kept only from the latest request.
+  const latestStats = useRef(0);
+  const fetchPage = useCallback(async ({ page, size, search, sort, direction, status, dateRange }) => {
+    const mine = ++latestStats.current;
+    const res = await getTrimsQCList({
+      page: page - 1,
+      size,
+      search,
+      sort,
+      direction,
+      status: status || undefined,
+      dateStart: dateRange?.[0]?.format('YYYY-MM-DD'),
+      dateEnd: dateRange?.[1]?.format('YYYY-MM-DD'),
+    });
+    if (mine === latestStats.current) setApiStats(res.stats || null);
+    return res;
+  }, []);
+  const list = useServerList(fetchPage, QC_FILTERS, 'Failed to load accessories QC list');
+  const { load: loadData } = list;
 
   const handleDelete = useCallback((record) => {
     modal.confirm({
@@ -107,31 +107,12 @@ const TrimsQCList = ({ embedded = false, refreshToken = 0 }) => {
 
   // `refreshToken` lets the page above force a refetch (e.g. after the
   // deep-linked view modal approves a QC) without remounting the list.
-  useEffect(() => { loadData(); }, [loadData, refreshToken]);
-
-  const filteredData = useMemo(() => {
-    let result = data;
-    if (statusFilter) result = result.filter((r) => r.status === statusFilter);
-    if (searchText) {
-      const s = searchText.toLowerCase();
-      result = result.filter(
-        (r) =>
-          r.qcNumber?.toLowerCase().includes(s) ||
-          r.grnNumber?.toLowerCase().includes(s) ||
-          r.itemDescription?.toLowerCase().includes(s) ||
-          r.category?.toLowerCase().includes(s),
-      );
-    }
-    if (dateRange?.[0] && dateRange?.[1]) {
-      result = result.filter((r) => {
-        const raw = r.inspectionDate || r.date;
-        if (!raw) return false;
-        const dt = dayjs(raw);
-        return dt.isAfter(dateRange[0].startOf('day')) && dt.isBefore(dateRange[1].endOf('day'));
-      });
-    }
-    return result;
-  }, [data, statusFilter, searchText, dateRange]);
+  const lastToken = useRef(refreshToken);
+  useEffect(() => {
+    if (lastToken.current === refreshToken) return;
+    lastToken.current = refreshToken;
+    loadData();
+  }, [loadData, refreshToken]);
 
   // Stats come from the paginated API response — server-side FY aggregates
   // that reflect the current filter set. Falls back to counting the currently
@@ -145,12 +126,12 @@ const TrimsQCList = ({ embedded = false, refreshToken = 0 }) => {
       };
     }
     // Approved bucket includes Conditional_Pass (peer final state).
-    const approved = filteredData.filter(
+    const approved = list.rows.filter(
       (r) => r.status === QC_STATUS.APPROVED || r.status === QC_STATUS.CONDITIONAL_PASS,
     ).length;
-    const rejected = filteredData.filter((r) => r.status === QC_STATUS.REJECTED).length;
-    return { total: filteredData.length, approved, rejected };
-  }, [apiStats, filteredData]);
+    const rejected = list.rows.filter((r) => r.status === QC_STATUS.REJECTED).length;
+    return { total: list.total, approved, rejected };
+  }, [apiStats, list.rows, list.total]);
 
   const columns = useMemo(
     () => [
@@ -199,17 +180,18 @@ const TrimsQCList = ({ embedded = false, refreshToken = 0 }) => {
 
       <Card>
         <Space wrap style={{ marginBottom: 16 }}>
-          <Input placeholder="Search QC / GRN / Item / Category..." prefix={<SearchOutlined />} style={{ width: 300 }} value={searchText} onChange={(e) => setSearchText(e.target.value)} allowClear />
-          <Select placeholder="Status" style={{ width: 180 }} allowClear options={STATUS_OPTIONS} value={statusFilter} onChange={setStatusFilter} />
-          <RangePicker style={{ width: 280 }} value={dateRange} onChange={setDateRange} />
+          <Input placeholder="Search QC / GRN / Item / Category..." prefix={<SearchOutlined />} style={{ width: 300 }} value={list.searchText} onChange={(e) => list.setSearchText(e.target.value)} allowClear />
+          <Select placeholder="Status" style={{ width: 180 }} allowClear options={STATUS_OPTIONS} value={list.filters.status} onChange={list.setFilter('status')} />
+          <RangePicker style={{ width: 280 }} value={list.filters.dateRange} onChange={list.setFilter('dateRange')} />
         </Space>
         <Table
           rowKey="id"
           columns={columns}
-          dataSource={filteredData}
-          loading={loading}
+          dataSource={list.rows}
+          loading={list.loading}
           scroll={{ x: 1240 }}
-          pagination={getTablePagination({ pageSize: 10 }, 'inspections')}
+          onChange={list.onTableChange}
+          pagination={getTablePagination({ ...list.pagination, total: list.total }, 'inspections')}
           locale={{ emptyText: <EmptyState title="No accessories QC inspections found" description="Create a new inspection to get started" /> }}
         />
       </Card>
