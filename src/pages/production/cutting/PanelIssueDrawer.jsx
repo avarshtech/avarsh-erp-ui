@@ -6,9 +6,17 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import { savePanelIssue } from '../../../services/production/cuttingService';
 import PanelIssueFromPo from './PanelIssueFromPo';
 import PanelIssueFreeText from './PanelIssueFreeText';
+import { incompleteRowMessage, rowComplete } from '../shared/incompleteRows';
 
 const EMPTY_PO = { jobWorkPoId: null, processId: null, qty: {} };
 const EMPTY_FREE = { processId: null, lines: [] };
+
+/** What a free-text panel line needs before it can go out. */
+const PANEL_FIELDS = [
+  { key: 'panel', label: 'panel' },
+  { key: 'size', label: 'size' },
+  { key: 'issueQty', label: 'issue qty', filled: (v) => Number(v) > 0 },
+];
 
 /**
  * FR-08 — send cut panels out for printing / embroidery / washing with a DC. An in-house Cut PO issues against
@@ -42,8 +50,11 @@ const PanelIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
       if (!fromPo.jobWorkPoId) return 'Pick the approved Cut Panel PO these panels go out against';
       return lines.length ? { jobWorkPoId: fromPo.jobWorkPoId, processId: fromPo.processId, lines } : 'Enter the quantity to send on at least one line';
     }
-    const lines = free.lines.filter((l) => l.panel && l.size && l.issueQty > 0);
     if (!free.processId) return 'Select the external process';
+    // A half-filled line is refused and named rather than dropped; a line nothing was entered in is left out
+    const incomplete = incompleteRowMessage(free.lines, PANEL_FIELDS);
+    if (incomplete) return incomplete;
+    const lines = free.lines.filter((l) => rowComplete(l, PANEL_FIELDS));
     return lines.length ? { processId: free.processId, lines } : 'Add at least one panel line with quantity';
   };
 

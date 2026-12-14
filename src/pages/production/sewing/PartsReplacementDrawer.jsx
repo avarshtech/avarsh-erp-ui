@@ -7,8 +7,18 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import { getActiveParts } from '../../../services/master/partsService';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveReplacement } from '../../../services/production/sewingService';
+import { incompleteRowMessage, rowComplete } from '../shared/incompleteRows';
 
 const blankPart = () => ({ size: null, serialNo: '', partId: null, reason: null, pieces: null });
+
+/** What a rejected part needs before it can go to cutting; the bundle serial is optional. */
+const PART_FIELDS = [
+  { key: 'size', label: 'size' },
+  { key: 'serialNo', label: 'serial / bundle #', optional: true },
+  { key: 'partId', label: 'part' },
+  { key: 'reason', label: 'damage reason' },
+  { key: 'pieces', label: 'pieces', filled: (v) => Number(v) > 0 },
+];
 
 /** PRD 4.8 — raise a parts replacement request to cutting for rejected pieces. */
 const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
@@ -83,7 +93,10 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
 
   const handleSave = async () => {
     if (!orderId) return message.warning('Select the order');
-    const valid = parts.filter((p) => p.size && p.partId && p.reason && p.pieces > 0);
+    // A half-filled row is refused and named rather than dropped; a row nothing was entered in is left out
+    const incomplete = incompleteRowMessage(parts, PART_FIELDS);
+    if (incomplete) return message.warning(incomplete);
+    const valid = parts.filter((p) => rowComplete(p, PART_FIELDS));
     if (!valid.length) return message.warning('Add at least one rejected part');
     setSaving(true);
     try {
