@@ -1815,6 +1815,8 @@ const OrderForm = () => {
         onSave={(saved) => {
           setFormComponents(saved);
           setComponentModalVisible(false);
+          // The components are not form fields, so the form's own change tracking does not see them
+          setIsDirty(true);
         }}
         onCancel={() => {
           setComponentModalVisible(false);
