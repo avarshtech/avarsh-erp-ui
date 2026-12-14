@@ -133,6 +133,9 @@ export const validateCpp = (doc, ctx, { today = dayjs() } = {}) => {
   // Checked on submit, not re-raised to the approver, who cannot edit the terms (CppValidator agrees)
   if (ctx.stage !== 'approve' && !String(doc.paymentTerms ?? '').trim()) blocking.push('Select payment terms.');
   deliveryIssues(doc, 'requiredDeliveryDate').forEach((issue) => blocking.push(`${issue} (VR-01).`));
+  if (doc.poDate && doc.requiredDeliveryDate && dayjs(doc.requiredDeliveryDate).isBefore(doc.poDate, 'day')) {
+    blocking.push('The expected delivery date cannot be before the PO date.');
+  }
   if (!live.length) blocking.push('At least one line needs a PO quantity above zero (VR-02).');
   if (doc.poDate && dayjs(doc.poDate).isAfter(today, 'day')) blocking.push('The PO date cannot be in the future (VR-05).');
   if (ctx.eligibility && !ctx.eligibility.eligible) blocking.push(`${doc.vendor?.name}: ${ctx.eligibility.reason} (VR-13).`);
