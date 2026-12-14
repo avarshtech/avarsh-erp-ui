@@ -111,7 +111,7 @@ const QCApprovalActions = ({ qc, type = 'fabric', onUpdated }) => {
       title: keepBackup ? `Reject with Back-up · ${docLabel}` : `Reject ${docLabel}`,
       subtitle: keepBackup
         ? 'Reject this inspection but retain the physical stock in the warehouse as Back-up.'
-        : 'Return this inspection to the creator for revision.',
+        : 'Reject this inspection and queue its goods for return to the supplier.',
       flowLabel: keepBackup
         ? 'Pending Approval → Rejected (Back-up)'
         : 'Pending Approval → Rejected',

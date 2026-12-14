@@ -23,10 +23,10 @@ import { getTrimsQCList, deleteTrimsQCDraft } from '../../../services/inventory/
 import { formatDate } from '../../../utils/formatters';
 import QCViewModal from './QCViewModal';
 
-// Statuses whose records are still editable by the creator.
+// Statuses whose records are still editable by the creator. Not Rejected: a rejection queues the goods
+// for return to the supplier and frees the GRN line for a new QC, and the form opens it read-only (U227).
 const EDITABLE_STATUSES = new Set([
   QC_STATUS.DRAFT,
-  QC_STATUS.REJECTED,
   QC_STATUS.REFERRED_BACK,
 ]);
 
