@@ -7,6 +7,9 @@
 import axiosInstance, { upload } from '../core/axiosInstance';
 import { inertBlob } from '../../utils/inertBlob';
 
+/** The AI consumption read waits up to 150 s on the server; the client waits a little longer. */
+const CONSUMPTION_AI_TIMEOUT_MS = 180000;
+
 const ENDPOINTS = {
   COST_SHEETS: '/cost-sheets',
   EXCHANGE_RATES: '/exchange-rates',
@@ -289,7 +292,12 @@ export const calculateConsumption = async (measurementChart, techpack = null) =>
   const formData = new FormData();
   formData.append('measurementChart', measurementChart);
   if (techpack) formData.append('techpack', techpack);
-  return upload(`${ENDPOINTS.COST_SHEETS}/calculate-consumption`, formData);
+  // The server gives the AI up to 150 s for a chart plus a long tech pack; the default 60 s
+  // timeout gave up first and called a slow answer a network error. Same as the AI draft call.
+  const { data } = await axiosInstance.post(`${ENDPOINTS.COST_SHEETS}/calculate-consumption`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }, timeout: CONSUMPTION_AI_TIMEOUT_MS,
+  });
+  return data;
 };
 
 // ==================== ATTACHMENTS (Generic File Storage) ====================
