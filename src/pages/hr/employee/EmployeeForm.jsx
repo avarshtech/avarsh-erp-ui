@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   App, Form, Input, Select, Switch, Button, Tabs, Card,
   Row, Col, InputNumber, Table, Space, Spin, Upload, Tooltip,
@@ -99,6 +99,17 @@ const bankFieldRule = (field, label) => ({ getFieldValue }) => ({
   },
 });
 
+
+/**
+ * A picker's options plus the record's own value while it is still the one selected and is not
+ * among them, so it shows its name rather than a bare id: a unit of another branch, a department
+ * or designation made inactive since, or a manager nobody has searched for yet.
+ */
+const keepCurrent = (options, selected, currentId, currentLabel) => (
+  selected != null && selected === currentId && currentLabel && !options.some((o) => o.value === selected)
+    ? [...options, { value: currentId, label: currentLabel }]
+    : options
+);
 
 /** Identity scans and certificates; anything larger is not a document. */
 const MAX_DOCUMENT_MB = 10;
@@ -214,6 +225,10 @@ const EmployeeForm = () => {
   const watchedUnitId = Form.useWatch('unitId', form);
   const watchedDepartmentId = Form.useWatch('departmentId', form);
   const watchedEmployeeType = Form.useWatch('employeeType', form);
+  const watchedDesignationId = Form.useWatch('designationId', form);
+  const watchedManagerId = Form.useWatch('reportingManagerId', form);
+  // The loaded employee's own unit, department, designation and manager, with their names
+  const [loadedRefs, setLoadedRefs] = useState(null);
 
   // Administrator only: nobody else is told contractors exist, so the list is
   // not even requested for them (the server would refuse it anyway).
@@ -264,12 +279,44 @@ const EmployeeForm = () => {
           ...(emp.statutory || {}),
           ...(emp.bankDetails || {}),
         });
+        setLoadedRefs({
+          unitId: emp.unitId, unitName: emp.unitName,
+          departmentId: emp.departmentId, departmentName: emp.departmentName,
+          designationId: emp.designationId, designationName: emp.designationName,
+          reportingManagerId: emp.reportingManagerId, reportingManagerName: emp.reportingManagerName,
+        });
         setNominees(emp.nominees || []);
         setDocuments(emp.documents || []);
       })
       .catch(() => message.error('Failed to load employee'))
       .finally(() => setLoading(false));
   }, [id, setLoadedValues, message]);
+
+  const unitSelectOptions = useMemo(
+    () => keepCurrent(unitOptions(units), watchedUnitId, loadedRefs?.unitId, loadedRefs?.unitName),
+    [units, watchedUnitId, loadedRefs],
+  );
+  const departmentOptions = useMemo(
+    () => keepCurrent(
+      departments.map((d) => ({ value: d.id, label: d.name })),
+      watchedDepartmentId, loadedRefs?.departmentId, loadedRefs?.departmentName,
+    ),
+    [departments, watchedDepartmentId, loadedRefs],
+  );
+  const designationOptions = useMemo(
+    () => keepCurrent(
+      designations.map((d) => ({ value: d.id, label: d.name })),
+      watchedDesignationId, loadedRefs?.designationId, loadedRefs?.designationName,
+    ),
+    [designations, watchedDesignationId, loadedRefs],
+  );
+  const managerOptions = useMemo(
+    () => keepCurrent(
+      managers.map((m) => ({ value: m.id, label: `${m.employeeNo} - ${m.fullName}` })),
+      watchedManagerId, loadedRefs?.reportingManagerId, loadedRefs?.reportingManagerName,
+    ),
+    [managers, watchedManagerId, loadedRefs],
+  );
 
   // Manager search
   const handleManagerSearch = useCallback(async (val) => {
@@ -635,7 +682,7 @@ const EmployeeForm = () => {
               <Select
                 showSearch
                 optionFilterProp="label"
-                options={unitOptions(units)}
+                options={unitSelectOptions}
                 onChange={() => form.setFieldsValue({ departmentId: undefined, designationId: undefined, floorId: undefined })}
               />
             </Form.Item>
@@ -651,7 +698,7 @@ const EmployeeForm = () => {
                 showSearch
                 optionFilterProp="label"
                 disabled={!watchedUnitId}
-                options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                options={departmentOptions}
                 onChange={() => form.setFieldsValue({ designationId: undefined, floorId: undefined })}
               />
             </Form.Item>
@@ -667,7 +714,7 @@ const EmployeeForm = () => {
                 showSearch
                 optionFilterProp="label"
                 disabled={!watchedDepartmentId}
-                options={designations.map((d) => ({ value: d.id, label: d.name }))}
+                options={designationOptions}
               />
             </Form.Item>
           </Col>
@@ -715,7 +762,7 @@ const EmployeeForm = () => {
                 optionFilterProp="label"
                 filterOption={false}
                 onSearch={handleManagerSearch}
-                options={managers.map((m) => ({ value: m.id, label: `${m.employeeNo} - ${m.fullName}` }))}
+                options={managerOptions}
                 allowClear
                 placeholder="Search manager..."
               />
