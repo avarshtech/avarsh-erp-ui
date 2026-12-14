@@ -18,6 +18,11 @@ import {
 } from '../../../utils/productionConstants';
 import { hasPermission } from '../../../utils/permissions';
 import { getStockByBom, getPpApprovalStatus } from '../../../services/po/production/productionLookupService';
+import { getCuttingPo } from '../../../services/po/production/cuttingPoService';
+import { getWorkOrder } from '../../../services/po/production/workOrderService';
+import { getFinishingPo } from '../../../services/po/production/finishingPoService';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { legacyHistoryOf } from './productionHistory';
 import { generateProductionPoPdf } from '../../../utils/productionPoPdfGenerator';
 import { printWorkOrder } from '../../../utils/workOrderPdfGenerator';
 import { useBranch } from '../../../context/BranchContext';
@@ -26,6 +31,8 @@ const { Text } = Typography;
 const KIND = { CUTTING: 'fabric', WORK_ORDER: 'trim', FINISHING: 'packing' };
 const ENGINE_ENTITY_TYPE = { CUTTING: 'CUTTING_PO', WORK_ORDER: 'WORK_ORDER', FINISHING: 'FINISHING_PO' };
 const STOCK_LABEL = { CUTTING: 'Fabric Stock', WORK_ORDER: 'Trim Stock', FINISHING: 'Packing Stock' };
+// List rows carry no approval history; the record read by id does (U152)
+const FETCH_FULL = { CUTTING: getCuttingPo, WORK_ORDER: getWorkOrder, FINISHING: getFinishingPo };
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '—');
 const money = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
 
@@ -36,17 +43,31 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
   const [stockRows, setStockRows] = useState([]);
   const [printing, setPrinting] = useState(false);
   const [ppStatus, setPpStatus] = useState(null);
+  const [full, setFull] = useState(null);
   const { isMultiBranch, branchName } = useBranch();
   const meta = PO_TYPE_META[poType];
 
   useEffect(() => {
     if (!open || !record?.orderId) return;
     let active = true;
-    getStockByBom(record, KIND[poType], { cadPerPc: record.cadConsumptionPerPc, plannedQty: record.totalPlannedQty, branchId: record.branchId })
-      .then((rows) => active && setStockRows(rows));
+    // The PO's own reservation is not counted against it, so an approved PO is not shown short (U147)
+    getStockByBom(record, KIND[poType], {
+      cadPerPc: record.cadConsumptionPerPc, plannedQty: record.totalPlannedQty, branchId: record.branchId,
+      excludeType: ENGINE_ENTITY_TYPE[poType], excludePoId: record.id,
+    }).then((rows) => active && setStockRows(rows));
     getPpApprovalStatus(record.orderId).then((s) => active && setPpStatus(s));
     return () => { active = false; };
   }, [open, record, poType]);
+
+  useEffect(() => {
+    if (!open || !record?.id) return undefined;
+    let active = true;
+    setFull(null);
+    FETCH_FULL[poType]?.(record.id)
+      .then((r) => active && setFull(r))
+      .catch(() => { /* the history falls back to the list row's */ });
+    return () => { active = false; };
+  }, [open, record?.id, poType]);
 
   if (!record) return null;
 
@@ -73,7 +94,7 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
     try {
       if (!(await printWorkOrder(record.id))) message.warning('Allow pop-ups for this site to print the work order');
     } catch (e) {
-      message.error(e.message || 'Could not prepare the work order print');
+      toastUnlessHandled(message, e, 'Could not prepare the work order print');
     } finally { setPrinting(false); }
   };
   const ppCompliance = ppStatus && !ppApproved; // pending or revoked
@@ -135,7 +156,7 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
     { key: 'stock', label: STOCK_LABEL[poType], children: <MaterialStockPanel rows={stockRows} materialType={KIND[poType]} /> },
     { key: 'history', label: 'Approval History',
       children: <ProductionEngineHistory entityType={ENGINE_ENTITY_TYPE[poType]} entityId={record.id}
-        legacyHistory={record.approvalHistory || []} /> },
+        legacyHistory={legacyHistoryOf(full?.id === record.id ? full : record)} /> },
   ];
 
   return (
