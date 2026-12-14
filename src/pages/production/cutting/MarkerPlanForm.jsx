@@ -89,22 +89,6 @@ const MarkerPlanForm = () => {
     };
   }, [cutPos, plan]);
 
-  /** Mock CAD Excel import — fills widths, allowance and marker rows like cutting_marker.png. */
-  const importExcel = useCallback(() => {
-    if (!po) return;
-    const [s1, s2, s3, s4] = po.sizes;
-    setPlan((prev) => ({
-      ...prev,
-      fabricWidthRaw: 59.5, cuttableWidth: 57, allowancePct: 5,
-      markers: [
-        { ...blankMarker(), markerHeight: 100, markerLength: 6.2, efficiencyPct: 88, cadFile: `${po.styleNo}-M1.xlsx`, ratio: { [s1]: 1, [s2]: 2, [s3]: 2, [s4]: 1 } },
-        { ...blankMarker(), markerHeight: 66, markerLength: 4.1, efficiencyPct: 86, cadFile: `${po.styleNo}-M2.xlsx`, ratio: { [s2]: 1, [s3]: 1 } },
-        { ...blankMarker(), markerHeight: 40, markerLength: 2.8, efficiencyPct: 84, cadFile: `${po.styleNo}-M3.xlsx`, ratio: { [s1]: 1, [s4]: 1 } },
-      ],
-    }));
-    message.success('CAD marker Excel imported — widths, allowance and 3 marker rows populated');
-  }, [po, message]);
-
   const jumps = useMemo(() => {
     if (!po || !plan) return [];
     const allowance = allowancePerSize(po.sizes, po.sizeQty, plan.allowancePct);
@@ -220,7 +204,7 @@ const MarkerPlanForm = () => {
       )}
 
       <MarkerMatrix po={po} plan={plan} onPatchMarker={patchMarker}
-        onAddMarker={addMarker} onRemoveMarker={removeMarker} onImportExcel={importExcel} />
+        onAddMarker={addMarker} onRemoveMarker={removeMarker} />
       <SizeJumpAlert jumps={jumps} />
     </div>
   );

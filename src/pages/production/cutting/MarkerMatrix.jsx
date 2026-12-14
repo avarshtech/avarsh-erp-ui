@@ -129,7 +129,10 @@ const MarkerMatrix = ({ po, plan, onPatchMarker, onAddMarker, onRemoveMarker, on
       style={{ marginBottom: 16 }}
       extra={(
         <Space>
-          <Button size="small" icon={<FileExcelOutlined />} onClick={onImportExcel}>Import CAD Marker Excel</Button>
+          {/* Shown only once a real CAD import is wired in: no caller passes one today. */}
+          {onImportExcel && (
+            <Button size="small" icon={<FileExcelOutlined />} onClick={onImportExcel}>Import CAD Marker Excel</Button>
+          )}
           <Button size="small" type="primary" icon={<PlusOutlined />} onClick={onAddMarker}>Add Marker</Button>
         </Space>
       )}
