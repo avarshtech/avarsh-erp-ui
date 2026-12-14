@@ -1396,6 +1396,17 @@ const POForm = () => {
     };
   };
 
+  // A follow-up to a save that has already succeeded: true when it worked. Its failure (already shown by
+  // the API's error toast) is never taken for the save's own (U164).
+  const followUp = async (work) => {
+    try {
+      await work();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // Save as Draft
   const handleSaveDraft = async () => {
     if (isEditMode && !isDirty) {
@@ -1412,48 +1423,47 @@ const POForm = () => {
 
     setSavingDraft(true);
     try {
-      const payload = buildPayload(PO_STATUS.DRAFT);
-
       const currentUser = getCurrentUser();
       const name = currentUser?.name || '';
+      const previousStatus = originalPO?.status;
 
-      if (isEditMode) {
-        const saved = await updatePurchaseOrder(id, payload);
-        if (saved?.version != null) setEntityVersion(saved.version);
-
-        // Activity log for re-saving rejected/referred-back POs
-        const previousStatus = originalPO?.status;
-        if (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK) {
-          await createActivity(id, {
-            comment: `PO saved as draft by ${name}. Previous status: ${previousStatus}`,
-            status: PO_STATUS.DRAFT,
-            isSystemGenerated: true,
-            name,
-          });
-        }
-
-        message.success('Purchase order saved as draft');
-      } else {
-        const createdPO = await createPurchaseOrder(payload);
-        if (createdPO?.version != null) setEntityVersion(createdPO.version);
-
-        // Activity log for new draft
-        if (createdPO?.id) {
-          await createActivity(createdPO.id, {
-            comment: `PO created as draft by ${name}`,
-            status: PO_STATUS.DRAFT,
-            isSystemGenerated: true,
-            name,
-          });
-        }
-
-        message.success('Purchase order created as draft');
+      let saved;
+      try {
+        const payload = buildPayload(PO_STATUS.DRAFT);
+        saved = isEditMode ? await updatePurchaseOrder(id, payload) : await createPurchaseOrder(payload);
+      } catch {
+        message.error('Failed to save purchase order');
+        return;
       }
+      if (saved?.version != null) setEntityVersion(saved.version);
+
+      // The PO is saved: from here on the form leaves for the list whatever its activity entry does,
+      // so a retry can never create a second PO (U164)
+      let logged = true;
+      if (isEditMode && (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK)) {
+        // Activity log for re-saving rejected/referred-back POs
+        logged = await followUp(() => createActivity(id, {
+          comment: `PO saved as draft by ${name}. Previous status: ${previousStatus}`,
+          status: PO_STATUS.DRAFT,
+          isSystemGenerated: true,
+          name,
+        }));
+      } else if (!isEditMode && saved?.id) {
+        // Activity log for new draft
+        logged = await followUp(() => createActivity(saved.id, {
+          comment: `PO created as draft by ${name}`,
+          status: PO_STATUS.DRAFT,
+          isSystemGenerated: true,
+          name,
+        }));
+      }
+
+      const done = isEditMode ? 'Purchase order saved as draft' : 'Purchase order created as draft';
+      if (logged) message.success(done);
+      else message.warning(`${done}, but its activity entry could not be recorded.`, 6);
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/purchase-orders/supplier-po/list'));
-    } catch {
-      message.error('Failed to save purchase order');
     } finally {
       setSavingDraft(false);
     }
@@ -1554,42 +1564,49 @@ const POForm = () => {
     setSubmitting(true);
     try {
       let result;
-      if (isEditMode) {
-        // The save keeps the PO's status; the submit command sends it for approval with the version
-        // the save answered, and moves its draft lines in progress. A new PO is still created submitted.
-        const saved = await updatePurchaseOrder(id, buildPayload(originalPO?.status ?? PO_STATUS.DRAFT));
-        if (saved?.version != null) setEntityVersion(saved.version);
-        result = await submitPurchaseOrder(id, saved.version);
-      } else {
-        result = await createPurchaseOrder(buildPayload(PO_STATUS.PENDING_APPROVAL));
+      try {
+        if (isEditMode) {
+          // The save keeps the PO's status; the submit command sends it for approval with the version
+          // the save answered, and moves its draft lines in progress. A new PO is still created submitted.
+          const saved = await updatePurchaseOrder(id, buildPayload(originalPO?.status ?? PO_STATUS.DRAFT));
+          if (saved?.version != null) setEntityVersion(saved.version);
+          result = await submitPurchaseOrder(id, saved.version);
+        } else {
+          result = await createPurchaseOrder(buildPayload(PO_STATUS.PENDING_APPROVAL));
+        }
+      } catch {
+        message.error('Failed to submit purchase order');
+        return;
       }
       if (result?.version != null) setEntityVersion(result.version);
 
-      // Create system activity log
+      // The PO is submitted: from here on the form leaves for the list whatever its follow-ups (the
+      // activity entry, the BOM line lock) do, and each failure is named, so a retry can never raise
+      // a second PO (U164).
       const currentUser = getCurrentUser();
       const name = currentUser?.name || '';
       const poId = result?.id || id;
+      // With no approval flow configured the server approves and sends the PO at once, and logs that;
+      // a "submitted for approval" entry written after it would read in reverse order (U165).
+      const autoApproved = result?.status != null && result.status !== PO_STATUS.PENDING_APPROVAL;
+      const problems = [];
 
-      if (poId) {
+      if (poId && !autoApproved) {
         const previousStatus = originalPO?.status;
-        if (isEditMode && (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK)) {
-          await createActivity(poId, {
-            comment: `PO re-submitted for approval by ${name}. Previous status: ${previousStatus}`,
-            status: PO_STATUS.PENDING_APPROVAL,
-            isSystemGenerated: true,
-            name,
-          });
-        } else {
-          await createActivity(poId, {
-            comment: `PO submitted for approval by ${name}`,
-            status: PO_STATUS.PENDING_APPROVAL,
-            isSystemGenerated: true,
-            name,
-          });
-        }
+        const resubmitted = isEditMode && (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK);
+        const logged = await followUp(() => createActivity(poId, {
+          comment: resubmitted
+            ? `PO re-submitted for approval by ${name}. Previous status: ${previousStatus}`
+            : `PO submitted for approval by ${name}`,
+          status: PO_STATUS.PENDING_APPROVAL,
+          isSystemGenerated: true,
+          name,
+        }));
+        if (!logged) problems.push('its activity entry could not be recorded');
       }
 
-      // Lock BOM lines on submit (Pending_Approval)
+      // Lock BOM lines on submit. Still a call of its own after the PO's (U157: the backend task is to
+      // lock them in the submit's transaction), so a lock that fails is named rather than ignored.
       if (poType !== PO_TYPE.GENERAL) {
         const byBomId = {};
         lineItems.forEach(li => {
@@ -1598,23 +1615,24 @@ const POForm = () => {
             byBomId[src.bomId].push(src.lineId);
           });
         });
-        try {
-          await Promise.allSettled(
-            Object.entries(byBomId).map(([bomId, lineIds]) =>
-              updateBomLinePoStatus(Number(bomId), [...new Set(lineIds)], true)
-            )
-          );
-        } catch (err) {
-          console.error('Failed to update BOM line PO status:', err);
+        const locks = await Promise.allSettled(
+          Object.entries(byBomId).map(([bomId, lineIds]) =>
+            updateBomLinePoStatus(Number(bomId), [...new Set(lineIds)], true)
+          )
+        );
+        if (locks.some((r) => r.status === 'rejected')) {
+          problems.push('some of its BOM lines could not be marked "PO placed", so they can still be picked for another PO');
         }
       }
 
-      message.success('Purchase order submitted for approval');
+      const done = autoApproved
+        ? 'Purchase order approved and sent to the supplier (no approval flow is set up)'
+        : 'Purchase order submitted for approval';
+      if (problems.length === 0) message.success(done);
+      else message.warning(`${done}, but ${problems.join(', and ')}.`, 8);
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/purchase-orders/supplier-po/list'));
-    } catch {
-      message.error('Failed to submit purchase order');
     } finally {
       setSubmitting(false);
     }
