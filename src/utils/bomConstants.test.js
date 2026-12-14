@@ -5,7 +5,7 @@ import {
   ALLOWANCE_POPUP_PROCESS_TYPES, BOM_STATUS, CONSUMPTION_MODE, EDITABLE_STATUSES, PROCESS_TYPES,
   buildOrderQtyGrid, calcLinePurchaseQty, calcMatrixTotal, calcPurchaseQty, calcPurchaseWidth,
   pickOrderColor, pruneProcessAllowances, allowanceDialogRows,
-  calcTrimsTotal, calcVariantBreakdown, getStatusLabel,
+  calcTrimsTotal, calcVariantBreakdown, getStatusLabel, variantWidthInches, variantPurchaseWidths,
 } from './bomConstants';
 
 describe('status helpers', () => {
@@ -114,6 +114,30 @@ describe('width and trims', () => {
     expect(calcPurchaseWidth('56.5', '1.5')).toBe(58);
     expect(calcPurchaseWidth(58)).toBe(58);
     expect(calcPurchaseWidth(null, null)).toBe(0);
+  });
+
+  test('variantWidthInches reads W or Width in any case; null when the variant has none', () => {
+    expect(variantWidthInches({ color: 'White', gsm: 160, width: '72 inch' })).toBe(72);
+    expect(variantWidthInches({ Width: '58"' })).toBe(58);
+    expect(variantWidthInches({ W: 60.5 })).toBe(60.5);
+    expect(variantWidthInches({ color: 'White' })).toBeNull();
+    expect(variantWidthInches({ width: '' })).toBeNull();
+    expect(variantWidthInches(null)).toBeNull();
+  });
+
+  test('variantPurchaseWidths: each Variant-per-size variant gets its own finished width plus the shrinkage', () => {
+    const variants = [
+      { id: 1, attributes: { color: 'Navy Blue', width: '72 inch' } },
+      { id: 2, attributes: { color: 'White', width: '58 inch' } },
+      { id: 3, attributes: { color: 'Red' } },
+    ];
+    const mapping = { M: 2, L: 1, S: 1, XL: 2, XXL: 3 };
+    expect(variantPurchaseWidths(['S', 'M', 'L', 'XL', 'XXL', 'XS'], mapping, variants, 0.75)).toEqual([
+      { variantId: 1, sizes: ['S', 'L'], width: 72, purchaseWidth: 72.75 },
+      { variantId: 2, sizes: ['M', 'XL'], width: 58, purchaseWidth: 58.75 },
+      { variantId: 3, sizes: ['XXL'], width: null, purchaseWidth: null },
+    ]);
+    expect(variantPurchaseWidths(['S'], null, variants, 1)).toEqual([]);
   });
 
   test('calcTrimsTotal is consumption per garment times the order quantity', () => {

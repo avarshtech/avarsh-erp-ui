@@ -49,6 +49,7 @@ import {
   CONSUMPTION_MODE,
   CONSUMPTION_MODE_OPTIONS,
   calcLinePurchaseQty,
+  variantWidthInches,
   calcTrimsTotal,
   buildOrderQtyGrid,
   calcMatrixTotal,
@@ -986,8 +987,7 @@ const BOMForm = () => {
         const { qty: colorQty } = getColorQty(line);
         base = consumption * colorQty;
       }
-      const wVariant = line?.variants?.W || line?.variants?.Width || line?.variants?.width || 0;
-      const finWidth = Number(String(wVariant).replace(/[^0-9.]/g, '')) || 0;
+      const finWidth = variantWidthInches(line?.variants) ?? 0;
 
       setAllowanceLineKey(lineKey);
       setAllowanceIsFabric(isFabricCategory(line));
@@ -1017,8 +1017,7 @@ const BOMForm = () => {
         const { qty: colorQty } = getColorQty(line);
         base = consumption * colorQty;
       }
-      const wVariant = line.variants?.W || line.variants?.Width || line.variants?.width || 0;
-      const finWidth = Number(String(wVariant).replace(/[^0-9.]/g, '')) || 0;
+      const finWidth = variantWidthInches(line.variants) ?? 0;
 
       setAllowanceLineKey(lineKey);
       setAllowanceIsFabric(isFabricCategory(line));
@@ -1112,8 +1111,7 @@ const BOMForm = () => {
         const selectedMatch = buyerPoPickerOptions.find((m) => m.buyerPoNo === buyerPoNo);
         const consumption = line.consumptionPerGarment || 0;
         const base = consumption * (selectedMatch?.qty || 0);
-        const wVariant = line?.variants?.W || line?.variants?.Width || line?.variants?.width || 0;
-        const finWidth = Number(String(wVariant).replace(/[^0-9.]/g, '')) || 0;
+        const finWidth = variantWidthInches(line?.variants) ?? 0;
 
         setAllowanceLineKey(buyerPoPickerLineKey);
         setAllowanceIsFabric(isFabricCategory(line));

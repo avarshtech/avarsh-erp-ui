@@ -2,7 +2,7 @@ import { Modal, Table, InputNumber, Typography, Space, Tag, Button, Tooltip, Row
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { HolderOutlined } from '@ant-design/icons';
 import { numericInputProps } from '../../utils/inputHelpers';
-import { calcPurchaseQty, calcPurchaseWidth, CONSUMPTION_MODE, buildOrderQtyGrid, calcMatrixTotal } from '../../utils/bomConstants';
+import { calcPurchaseQty, calcPurchaseWidth, CONSUMPTION_MODE, buildOrderQtyGrid, calcMatrixTotal, variantPurchaseWidths } from '../../utils/bomConstants';
 
 const { Text } = Typography;
 
@@ -110,6 +110,11 @@ const ProcessAllowanceModal = ({
   const totalShipmentPercent = rows.reduce((s, r) => s + (Number(r.shipmentAllowancePercent) || 0), 0);
 
   const purchaseWidth = calcPurchaseWidth(finishedWidth, totalShrinkage);
+  const isVariantPerSize = consumptionMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
+  const variantWidths = isVariantPerSize
+    ? variantPurchaseWidths(sizes, variantMapping, availableVariants, totalShrinkage)
+    : [];
+  const inches = (n) => (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
   const purchaseQty = calcPurchaseQty(baseQty, totalLossPercent, totalRejPercent + totalShipmentPercent);
 
   const columns = [
@@ -553,13 +558,37 @@ const ProcessAllowanceModal = ({
         }}
       >
         <Space orientation="vertical" size={4} style={{ width: '100%' }}>
-          {isFabric && (
+          {isFabric && !isVariantPerSize && (
             <Text>
-              <Text strong>Purchase Width</Text> = Finished Width ({finishedWidth}") + Shrinkage ({totalShrinkage}") ={' '}
+              <Text strong>Purchase Width</Text> = Finished Width ({inches(finishedWidth)}") + Shrinkage ({inches(totalShrinkage)}") ={' '}
               <Text strong style={{ color: 'var(--primary-color, #6366f1)' }}>
-                {purchaseWidth}"
+                {inches(purchaseWidth)}"
               </Text>
             </Text>
+          )}
+          {/* Variant-per-size: each size has its own variant, so each variant has its own finished width */}
+          {isFabric && isVariantPerSize && (
+            <Space orientation="vertical" size={2} style={{ width: '100%' }}>
+              <Text>
+                <Text strong>Purchase Width</Text> = Finished Width + Shrinkage ({inches(totalShrinkage)}")
+              </Text>
+              {variantWidths.length === 0 && (
+                <Text type="secondary" style={{ fontSize: 12 }}>Map a variant to each size to see its purchase width.</Text>
+              )}
+              {variantWidths.map((g) => (
+                <div key={g.variantId} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{getVariantLabel(g.variantId)} ({g.sizes.join(', ')})</Text>
+                  {g.width == null ? (
+                    <Text type="secondary" style={{ fontSize: 12 }}>No width on this variant</Text>
+                  ) : (
+                    <Text style={{ fontSize: 12 }}>
+                      {inches(g.width)}" + {inches(totalShrinkage)}" ={' '}
+                      <Text strong style={{ fontSize: 12, color: 'var(--primary-color, #6366f1)' }}>{inches(g.purchaseWidth)}"</Text>
+                    </Text>
+                  )}
+                </div>
+              ))}
+            </Space>
           )}
           {isMatrix ? (() => {
             const totalConsumption = calcMatrixTotal(consumptionMatrix, buildOrderQtyGrid(orderLineSummary)) || 0;

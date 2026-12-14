@@ -203,6 +203,48 @@ export const calcPurchaseWidth = (finishedWidth, shrinkageInches = 0) => {
 };
 
 /**
+ * A fabric variant's finished width in inches, read from its W / Width attribute in any case
+ * ("72 inch", '58"', 60). Null when the variant has no width.
+ */
+export const variantWidthInches = (attributes) => {
+  if (!attributes) return null;
+  const key = Object.keys(attributes).find((k) => ['w', 'width'].includes(k.toLowerCase()) && attributes[k] != null && attributes[k] !== '');
+  if (!key) return null;
+  const width = Number(String(attributes[key]).replace(/[^0-9.]/g, ''));
+  return Number.isFinite(width) && width > 0 ? width : null;
+};
+
+/**
+ * Purchase width per variant for a Variant-per-size fabric line, where each size is mapped to
+ * its own variant and so its own finished width. One entry per variant, in size order, with the
+ * sizes it covers; width and purchaseWidth are null for a variant with no width attribute.
+ *
+ * @param sizes             sizes in display order
+ * @param variantMapping    { [size]: variantId }
+ * @param variants          the item's variants ({ id, attributes })
+ * @param shrinkageInches   total shrinkage of the line's processes
+ */
+export const variantPurchaseWidths = (sizes, variantMapping, variants, shrinkageInches = 0) => {
+  const groups = new Map();
+  (sizes || []).forEach((size) => {
+    const variantId = variantMapping?.[size];
+    if (variantId == null) return;
+    if (!groups.has(variantId)) {
+      const variant = (variants || []).find((v) => v.id === variantId);
+      const width = variantWidthInches(variant?.attributes);
+      groups.set(variantId, {
+        variantId,
+        sizes: [],
+        width,
+        purchaseWidth: width == null ? null : calcPurchaseWidth(width, shrinkageInches),
+      });
+    }
+    groups.get(variantId).sizes.push(size);
+  });
+  return [...groups.values()];
+};
+
+/**
  * Calculate total qty for trims.
  * Total Qty = Consumption per Garment × Order Qty
  */
