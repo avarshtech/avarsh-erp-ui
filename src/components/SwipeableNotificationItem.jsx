@@ -70,6 +70,10 @@ const ACTION_CONFIGS = {
 
 const SWIPE_THRESHOLD = 0.35;
 const VELOCITY_THRESHOLD = 0.5;
+/** A fast flick counts only once it has travelled this far, so a short twitch does nothing. */
+const MIN_FLICK_PX = 60;
+/** Movement under this many pixels in both directions does not yet decide the gesture. */
+const AXIS_LOCK_PX = 10;
 
 const SwipeableNotificationItem = ({
   notification,
@@ -82,9 +86,13 @@ const SwipeableNotificationItem = ({
 }) => {
   const itemRef = useRef(null);
   const startX = useRef(0);
+  const startY = useRef(0);
   const startTime = useRef(0);
   const currentX = useRef(0);
   const isDragging = useRef(false);
+  // The first clear movement decides the gesture: 'x' swipes the row, 'y' is a scroll of
+  // the list and leaves the row alone until the finger lifts.
+  const axis = useRef(null);
 
   const typeConfig = NOTIFICATION_TYPE_CONFIG[notification.type] || NOTIFICATION_TYPE_CONFIG.GENERAL_ALERT;
   const actionButtons = ACTION_CONFIGS[notification.type];
@@ -93,16 +101,21 @@ const SwipeableNotificationItem = ({
   const handleTouchStart = useCallback((e) => {
     if (!isMobileOrTablet) return;
     startX.current = e.touches[0].clientX;
+    startY.current = e.touches[0].clientY;
     startTime.current = Date.now();
     currentX.current = 0;
     isDragging.current = false;
+    axis.current = null;
   }, [isMobileOrTablet]);
 
   const handleTouchMove = useCallback((e) => {
     if (!isMobileOrTablet) return;
     const deltaX = e.touches[0].clientX - startX.current;
-    if (Math.abs(deltaX) > 10) {
-      isDragging.current = true;
+    const deltaY = e.touches[0].clientY - startY.current;
+    if (axis.current === null) {
+      if (Math.abs(deltaX) < AXIS_LOCK_PX && Math.abs(deltaY) < AXIS_LOCK_PX) return;
+      axis.current = Math.abs(deltaX) > Math.abs(deltaY) ? 'x' : 'y';
+      isDragging.current = axis.current === 'x';
     }
     if (!isDragging.current) return;
 
@@ -123,11 +136,13 @@ const SwipeableNotificationItem = ({
     const width = el.offsetWidth;
     const ratio = Math.abs(currentX.current) / width;
     const elapsed = Date.now() - startTime.current;
-    const velocity = Math.abs(currentX.current) / elapsed;
-    const triggered = ratio > SWIPE_THRESHOLD || velocity > VELOCITY_THRESHOLD;
+    const distance = Math.abs(currentX.current);
+    const velocity = distance / Math.max(elapsed, 1);
+    const triggered = ratio > SWIPE_THRESHOLD
+      || (velocity > VELOCITY_THRESHOLD && distance >= MIN_FLICK_PX);
 
     if (triggered && currentX.current < 0) {
-      // Swipe left — delete
+      // Swipe left — delete (the list hides the row and offers Undo before it is deleted)
       el.style.transition = 'transform 0.3s ease, opacity 0.3s ease';
       el.style.transform = `translateX(-${width}px)`;
       el.style.opacity = '0';
@@ -184,7 +199,13 @@ const SwipeableNotificationItem = ({
       <div
         ref={itemRef}
         className={`notification-item ${isUnread ? 'notification-item--unread' : ''}`}
-        style={{ position: 'relative', zIndex: 1, background: 'var(--card-bg)' }}
+        style={{
+          position: 'relative',
+          zIndex: 1,
+          background: 'var(--card-bg)',
+          // The browser keeps vertical scrolling; the row handles only sideways movement
+          ...(isMobileOrTablet ? { touchAction: 'pan-y' } : null),
+        }}
         onClick={handleClick}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}

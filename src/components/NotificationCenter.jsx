@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Badge, Drawer, Popover, Segmented, Button, Space, Spin, Typography, App as AntdApp } from 'antd';
 import { BellOutlined, CheckOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -22,6 +22,8 @@ const { Text } = Typography;
 
 /** How often the unread count is re-read while the window is in view. */
 const COUNT_REFRESH_MS = 2 * 60 * 1000;
+/** How long a swiped-away notification can be brought back before it is deleted. */
+const UNDO_MS = 5000;
 
 const NotificationCenter = () => {
   const navigate = useNavigate();
@@ -131,10 +133,22 @@ const NotificationCenter = () => {
     setFilter(next);
   }, [category]);
 
-  const filteredNotifications = useMemo(() => filterRows(notifications, filter), [notifications, filter]);
+  // Rows swiped away wait here for UNDO_MS before the delete is sent.
+  const [hiddenIds, setHiddenIds] = useState(() => new Set());
+  const pendingDeletes = useRef(new Map());
+  useEffect(() => {
+    const timers = pendingDeletes.current;
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, []);
+
+  const visibleNotifications = useMemo(
+    () => (hiddenIds.size ? notifications.filter((n) => !hiddenIds.has(n.id)) : notifications),
+    [notifications, hiddenIds],
+  );
+  const filteredNotifications = useMemo(() => filterRows(visibleNotifications, filter), [visibleNotifications, filter]);
   // 'Mark all read' follows the rows on screen as well as the count, so an unread row is
   // never shown beside a disabled button.
-  const hasUnread = unreadCount > 0 || notifications.some((n) => !n.isRead);
+  const hasUnread = unreadCount > 0 || visibleNotifications.some((n) => !n.isRead);
 
   const handleMarkAsRead = useCallback(async (id) => {
     try {
@@ -166,6 +180,50 @@ const NotificationCenter = () => {
       message.error('Failed to delete notification');
     }
   }, [notifications, message]);
+
+  const unhide = useCallback((id) => {
+    setHiddenIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
+  /**
+   * A swipe to the left: the row disappears at once and a toast offers Undo; the delete is
+   * sent only when the toast runs out. A vertical scroll that started on a row could once
+   * delete it outright.
+   */
+  const handleSwipeDelete = useCallback((id) => {
+    if (pendingDeletes.current.has(id)) return;
+    const key = `notification-undo-${id}`;
+    setHiddenIds((prev) => new Set(prev).add(id));
+    const timer = setTimeout(async () => {
+      pendingDeletes.current.delete(id);
+      message.destroy(key);
+      await handleDelete(id);
+      unhide(id);
+    }, UNDO_MS);
+    pendingDeletes.current.set(id, timer);
+    const undo = () => {
+      clearTimeout(pendingDeletes.current.get(id));
+      pendingDeletes.current.delete(id);
+      message.destroy(key);
+      unhide(id);
+    };
+    message.open({
+      key,
+      type: 'info',
+      duration: UNDO_MS / 1000,
+      content: (
+        <span>
+          Notification deleted
+          <Button type="link" size="small" onClick={undo}>Undo</Button>
+        </span>
+      ),
+    });
+  }, [handleDelete, message, unhide]);
 
   const handleMarkAllAsRead = useCallback(async () => {
     try {
@@ -249,7 +307,7 @@ const NotificationCenter = () => {
             <SwipeableNotificationItem
               key={notification.id}
               notification={notification}
-              onDelete={handleDelete}
+              onDelete={handleSwipeDelete}
               onMarkRead={handleMarkAsRead}
               onMarkUnread={handleMarkAsUnread}
               onClick={handleClick}
@@ -261,10 +319,10 @@ const NotificationCenter = () => {
       </div>
 
       {/* Footer */}
-      {notifications.length > 0 && (
+      {visibleNotifications.length > 0 && (
         <div className="notification-panel-footer">
           <Text type="secondary" style={{ fontSize: 12 }}>
-            {notifications.length} notification{notifications.length !== 1 ? 's' : ''}
+            {visibleNotifications.length} notification{visibleNotifications.length !== 1 ? 's' : ''}
           </Text>
           <Button type="link" size="small" icon={<DeleteOutlined />} onClick={handleClearRead} danger>
             Clear read
