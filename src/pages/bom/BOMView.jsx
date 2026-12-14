@@ -32,10 +32,12 @@ const variantsToTags = (variants) => {
     .map(([k, v]) => `${k}: ${v}`);
 };
 
-const processToLabel = (proc) => {
+/** A process's name; an entry stored without one (a retired process) falls back to its allowance's name. */
+const processToLabel = (proc, allowances = []) => {
   if (typeof proc === 'string') return proc;
-  if (typeof proc === 'object' && proc !== null) return proc.processName || proc.name || String(proc.id);
-  return String(proc);
+  const id = typeof proc === 'object' && proc !== null ? proc.id : proc;
+  const own = typeof proc === 'object' && proc !== null ? proc.processName || proc.name : null;
+  return own || (allowances || []).find((a) => a.processId === id)?.processName || String(id);
 };
 
 const isFabricLine = (line) => (line?.categoryName || '').toLowerCase().includes('fabric');
@@ -286,7 +288,7 @@ const BOMView = ({ open, bomData, onClose }) => {
               <Text type="secondary" style={{ fontSize: 10, display: 'block', marginBottom: 4 }}>Process</Text>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                 {processes.map((p, i) => (
-                  <Tag key={i} color="blue" style={{ margin: 0, fontSize: 10 }}>{processToLabel(p)}</Tag>
+                  <Tag key={i} color="blue" style={{ margin: 0, fontSize: 10 }}>{processToLabel(p, line.processAllowances)}</Tag>
                 ))}
               </div>
             </div>

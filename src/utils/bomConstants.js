@@ -157,6 +157,35 @@ export const allowanceDialogRows = (processes, saved = []) => {
 };
 
 /**
+ * The process names a saved BOM line carries, by process id: from its stored processes
+ * ({ id, processName }) and, for an entry saved without a name, from its allowances. Kept on
+ * the line so a process that has since been retired keeps its name on screen and on save.
+ */
+export const savedProcessNames = (processes, allowances) => {
+  const names = {};
+  (allowances || []).forEach((a) => {
+    if (a?.processId != null && a.processName) names[a.processId] = a.processName;
+  });
+  (Array.isArray(processes) ? processes : []).forEach((p) => {
+    if (p && typeof p === 'object' && p.id != null && p.processName) names[p.id] = p.processName;
+  });
+  return names;
+};
+
+/**
+ * The line's selected processes as masters, in order: the active master when the process is
+ * still in the list, otherwise { id, processName } from the names the line was loaded with
+ * (no defaults, so the dialog keeps the line's saved allowance for it).
+ *
+ * @param ids          the line's process ids
+ * @param activeList   the active process masters
+ * @param knownNames   { [id]: name } from savedProcessNames
+ */
+export const resolveLineProcesses = (ids, activeList = [], knownNames = {}) =>
+  (ids || []).map((id) => (activeList || []).find((p) => p.id === id)
+    || { id, processName: knownNames?.[id] || String(id) });
+
+/**
  * Partial color match: variant color "18-1655 TCX / Mars Red" should match
  * order color "18-1655", "Mars Red", "Red", etc.
  * Splits both on "/" and checks if any token from the order color appears in

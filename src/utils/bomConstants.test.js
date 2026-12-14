@@ -4,7 +4,7 @@ import { describe, test, expect } from 'vitest';
 import {
   ALLOWANCE_POPUP_PROCESS_TYPES, BOM_STATUS, CONSUMPTION_MODE, EDITABLE_STATUSES, PROCESS_TYPES,
   buildOrderQtyGrid, calcLinePurchaseQty, calcMatrixTotal, calcPurchaseQty, calcPurchaseWidth,
-  pickOrderColor, pruneProcessAllowances, allowanceDialogRows,
+  pickOrderColor, pruneProcessAllowances, allowanceDialogRows, savedProcessNames, resolveLineProcesses,
   calcTrimsTotal, calcVariantBreakdown, getStatusLabel, variantWidthInches, variantPurchaseWidths,
 } from './bomConstants';
 
@@ -257,5 +257,26 @@ describe('allowanceDialogRows', () => {
     const rows = allowanceDialogRows([dyeing, compacting], saved);
     expect(rows[0]).toMatchObject({ id: 1, defaultRejectionPercent: 3, sizeAllowances: { S: { rejectionPercent: 4 } } });
     expect(rows[1]).toMatchObject({ id: 2, defaultProcessLossPercent: 1, defaultRejectionPercent: 0, defaultShipmentAllowancePercent: 0, sizeAllowances: {} });
+  });
+});
+
+describe('savedProcessNames and resolveLineProcesses', () => {
+  const active = [{ id: 1, processName: 'Dyeing', defaultProcessLossPercent: 8 }];
+
+  test('reads names from stored processes, falling back to the allowances', () => {
+    const names = savedProcessNames(
+      [{ id: 1, processName: 'Dyeing' }, { id: 17 }, 5],
+      [{ processId: 17, processName: 'Enzyme Wash' }, { processId: 5 }],
+    );
+    expect(names).toEqual({ 1: 'Dyeing', 17: 'Enzyme Wash' });
+    expect(savedProcessNames(undefined, undefined)).toEqual({});
+  });
+
+  test('a retired process keeps its loaded name and its saved allowance in the dialog', () => {
+    const procs = resolveLineProcesses([1, 17, 99], active, { 17: 'Enzyme Wash' });
+    expect(procs).toEqual([active[0], { id: 17, processName: 'Enzyme Wash' }, { id: 99, processName: '99' }]);
+    const saved = [{ processId: 17, processLossPercent: 4, rejectionPercent: 2, shipmentAllowancePercent: 1 }];
+    const rows = allowanceDialogRows(procs, saved);
+    expect(rows[1]).toMatchObject({ id: 17, processName: 'Enzyme Wash', defaultProcessLossPercent: 4, defaultRejectionPercent: 2 });
   });
 });

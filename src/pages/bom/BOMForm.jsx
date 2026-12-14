@@ -57,6 +57,8 @@ import {
   pickOrderColor,
   pruneProcessAllowances,
   allowanceDialogRows,
+  savedProcessNames,
+  resolveLineProcesses,
 } from '../../utils/bomConstants';
 import { conversionApplies, convertToPrimary, formatConversionLabel } from '../../utils/uomConversions';
 import ProcessAllowanceModal from './ProcessAllowanceModal';
@@ -382,6 +384,8 @@ const BOMForm = () => {
               consumptionPerGarment: l.consumptionPerGarment,
               processes: Array.isArray(l.processes) ? l.processes.map((p) => (typeof p === 'object' ? p.id : p)) : [],
               processAllowances: l.processAllowances || [],
+              // Names of the saved processes, so a since-retired one keeps its label and its allowance.
+              _processNames: savedProcessNames(l.processes, l.processAllowances),
               qtyCalcBasis: l.qtyCalcBasis || 'TOTAL',
               consumptionMode: l.consumptionMode || 'SIMPLE',
               consumptionMatrix: l.consumptionMatrix || null,
@@ -1022,40 +1026,9 @@ const BOMForm = () => {
       setAllowanceLineKey(lineKey);
       setAllowanceIsFabric(isFabricCategory(line));
 
-      // Build process list from ALL currently selected processes,
-      // merging saved allowance values where available
-      const savedAllowanceMap = {};
-      (line.processAllowances || []).forEach((a) => { savedAllowanceMap[a.processId] = a; });
-
-      const allSelectedProcesses = (line.processes || [])
-        .map((pid) => processesList.find((p) => p.id === pid))
-        .filter(Boolean);
-
-      setAllowanceProcesses(
-        allSelectedProcesses.map((p) => {
-          const saved = savedAllowanceMap[p.id];
-          if (saved) {
-            return {
-              id: p.id,
-              processName: p.processName,
-              defaultShrinkageInches: saved.shrinkageInches ?? p.defaultShrinkageInches ?? 0,
-              defaultProcessLossPercent: saved.processLossPercent ?? p.defaultProcessLossPercent ?? 0,
-              defaultRejectionPercent: saved.rejectionPercent ?? p.defaultRejectionPercent ?? 0,
-              defaultShipmentAllowancePercent: saved.shipmentAllowancePercent ?? p.defaultShipmentAllowancePercent ?? 0,
-              sizeAllowances: saved.sizeAllowances || {},
-            };
-          }
-          return {
-            id: p.id,
-            processName: p.processName,
-            defaultShrinkageInches: p.defaultShrinkageInches ?? 0,
-            defaultProcessLossPercent: p.defaultProcessLossPercent ?? 0,
-            defaultRejectionPercent: p.defaultRejectionPercent ?? 0,
-            defaultShipmentAllowancePercent: p.defaultShipmentAllowancePercent ?? 0,
-            sizeAllowances: {},
-          };
-        }),
-      );
+      // Every selected process, retired ones included, with its saved allowance where it has one.
+      const allSelectedProcesses = resolveLineProcesses(line.processes, processesList, line._processNames);
+      setAllowanceProcesses(allowanceDialogRows(allSelectedProcesses, line.processAllowances));
       setAllowanceFinishedWidth(finWidth);
       setAllowanceBaseQty(base);
       setAllowanceModalOpen(true);
@@ -1075,9 +1048,7 @@ const BOMForm = () => {
       }
 
       const isAdding = selectedProcessIds.some((pid) => !prevIds.includes(pid));
-      const allSelectedProcesses = selectedProcessIds
-        .map((pid) => processesList.find((p) => p.id === pid))
-        .filter(Boolean);
+      const allSelectedProcesses = resolveLineProcesses(selectedProcessIds, processesList, line?._processNames);
 
       if (!isAdding || allSelectedProcesses.length === 0) return;
 
@@ -1192,10 +1163,15 @@ const BOMForm = () => {
    */
   const getProcessOptionsForLine = useCallback((line) => {
     const matchCategory = isFabricCategory(line) ? 'fabric' : 'trims';
-    return allProcessOptions.filter(
+    const options = allProcessOptions.filter(
       (opt) => (opt.process.category || '').toLowerCase() === matchCategory,
     );
-  }, [allProcessOptions]);
+    // A selected process that is no longer offered (retired since the BOM was saved) keeps its name.
+    const missing = (line.processes || []).filter((pid) => !options.some((opt) => opt.value === pid));
+    if (missing.length === 0) return options;
+    return [...options, ...resolveLineProcesses(missing, processesList, line._processNames)
+      .map((p) => ({ value: p.id, label: p.processName }))];
+  }, [allProcessOptions, processesList]);
 
   // Backward-compat: flat list used in other places (allowance dialog, payload builder)
 
@@ -1257,7 +1233,7 @@ const BOMForm = () => {
     // Every figure below is computed from the line being mapped. Reading lines[idx] here took the
     // figures of a different line once a PO-generated line had been filtered out ahead of it (U028).
     const cleanLines = lines.filter((l) => !l.isPoGenerated).map((line) => {
-      const { key, availableVariants, primaryUom, primaryUomId, secondaryUom, secondaryUomId, itemName: _in, categoryName: _cn, subCategoryName: _sn, itemTypeName: _itn, colorInvalid: _ci, overrideBaseQty: _obq, overrideBaseQtyColor: _obqc, _savedBaseQty, cadPreviewUrl: _cpu, _cadUploading, _cadFileName, _cadFileId, _cadStagedFile, _cadToDelete, variants: _v, categoryId: _cid, subCategoryId: _scid, isPoGenerated: _ipg, ...rest } = line;
+      const { key, availableVariants, primaryUom, primaryUomId, secondaryUom, secondaryUomId, itemName: _in, categoryName: _cn, subCategoryName: _sn, itemTypeName: _itn, colorInvalid: _ci, overrideBaseQty: _obq, overrideBaseQtyColor: _obqc, _savedBaseQty, cadPreviewUrl: _cpu, _cadUploading, _cadFileName, _cadFileId, _cadStagedFile, _cadToDelete, variants: _v, categoryId: _cid, subCategoryId: _scid, isPoGenerated: _ipg, _processNames, ...rest } = line;
       return ({
       ...rest,
       // For VARIANT_PER_SIZE, clear variantId (variants come from variantMapping)
@@ -1289,10 +1265,11 @@ const BOMForm = () => {
           purchaseQtyPrimary: applies ? convertToPrimary(qty, factor) : qty,
         };
       })(),
-      // Convert process IDs to objects for JSONB storage
+      // Convert process IDs to objects for JSONB storage; a retired process keeps the name it was loaded with.
       processes: (rest.processes || []).map((pid) => {
         const proc = processesList.find((p) => p.id === pid);
-        return proc ? { id: proc.id, processName: proc.processName } : { id: pid };
+        if (proc) return { id: proc.id, processName: proc.processName };
+        return _processNames?.[pid] ? { id: pid, processName: _processNames[pid] } : { id: pid };
       }),
     });
     });
