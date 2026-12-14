@@ -1388,10 +1388,13 @@ const BOMForm = () => {
       // ── Process ──
       if (!l.processes?.length) errors.push(`Line ${n}: At least one process is required.`);
 
-      // ── Process Allowances (submit only) ──
-      if (mode === 'submit') {
-        if (!l.processAllowances?.length) {
-          errors.push(`Line ${n}: Process allowances are required for submission.`);
+      // ── Process Allowances (submit only) ── every selected process needs its entry
+      if (mode === 'submit' && l.processes?.length) {
+        const withAllowance = new Set((l.processAllowances || []).map((a) => a.processId));
+        const missing = resolveLineProcesses(l.processes, processesList, l._processNames)
+          .filter((p) => !withAllowance.has(p.id));
+        if (missing.length > 0) {
+          errors.push(`Line ${n}: Process allowances are required for submission (${missing.map((p) => p.processName).join(', ')}).`);
         }
       }
 
@@ -2040,7 +2043,8 @@ const BOMForm = () => {
                 return !record.consumptionPerGarment;
               })()}
             />
-            {(record.processAllowances?.length > 0) && (
+            {/* Shown whenever processes are selected, so an allowance dialog closed with Cancel can be reopened. */}
+            {(record.processes?.length > 0) && (
               <Tooltip title="Edit allowances">
                 <EditOutlined
                   style={{ fontSize: 13, color: 'var(--primary-color)', cursor: 'pointer', flexShrink: 0 }}
