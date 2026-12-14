@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Modal, Row, Col, Card, Table, Tag, Typography, Avatar, Divider, Alert, Space, Skeleton, Button, App } from 'antd';
 import { DownloadOutlined, FilePdfOutlined, FileImageOutlined } from '@ant-design/icons';
 import { getFilesByEntity, downloadFileAsBlob } from '../../../services/core/fileService';
@@ -75,7 +75,12 @@ const flattenFabricRolls = (grn) => {
   return (grn?.lineItems || []).flatMap((li) => li.rolls || []);
 };
 
-const GRNViewModal = ({ open, onClose, grn: initialGrn }) => {
+/**
+ * `onUpdated` fires whenever a reversal action changes the GRN server-side. The modal adopts the
+ * returned record itself; the list needs the signal to reload, else the row keeps its old status
+ * and actions (U234). It is called with `null` when the action succeeded but the refetch did not.
+ */
+const GRNViewModal = ({ open, onClose, grn: initialGrn, onUpdated }) => {
   const { message } = App.useApp();
   const [grn, setGrn] = useState(initialGrn);
   const [attachments, setAttachments] = useState([]);
@@ -83,6 +88,11 @@ const GRNViewModal = ({ open, onClose, grn: initialGrn }) => {
   const modalWidth = isMobile ? '100vw' : isTablet ? '94vw' : 1200;
 
   useEffect(() => { setGrn(initialGrn); }, [initialGrn]);
+
+  const handleGrnUpdated = useCallback((updated) => {
+    if (updated) setGrn(updated);
+    onUpdated?.(updated);
+  }, [onUpdated]);
 
   // Fetch file attachments from GCS whenever the modal opens for a new GRN.
   useEffect(() => {
@@ -155,7 +165,7 @@ const GRNViewModal = ({ open, onClose, grn: initialGrn }) => {
             {grn && grn.status !== GRN_STATUS.DRAFT && (
               <ActionButton action="print" text="Print GRN" onClick={() => generateGRNPdf(grn)} />
             )}
-            <GRNApprovalActions grn={grn} onUpdated={(updated) => setGrn(updated)} />
+            <GRNApprovalActions grn={grn} onUpdated={handleGrnUpdated} />
           </Space>
           <ActionButton action="close" text="Close" onClick={onClose} />
         </div>

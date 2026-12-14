@@ -173,6 +173,7 @@ const GRNList = () => {
         open={viewDrawer.open}
         onClose={() => setViewDrawer((prev) => ({ ...prev, open: false }))}
         grn={viewDrawer.grn}
+        onUpdated={() => loadData()}
       />
 
       <CancelGRNModal

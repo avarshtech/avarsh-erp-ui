@@ -147,7 +147,7 @@ const GRNApprovalActions = ({ grn, onUpdated }) => {
 
   // After an engine decision the GRN status changed server-side — refetch it
   const refreshGrn = async () => {
-    try { onUpdated?.(await getFabricGRN(grn.id)); } catch { /* parent keeps stale copy */ }
+    try { onUpdated?.(await getFabricGRN(grn.id)); } catch { onUpdated?.(null); }
   };
 
   return (
