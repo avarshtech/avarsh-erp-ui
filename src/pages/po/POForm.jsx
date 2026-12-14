@@ -62,6 +62,7 @@ import { CONSUMPTION_MODE } from '../../utils/bomConstants';
 import { formatNumber } from '../../utils/formatters';
 import { poLineAmount, poLineTax, poTotals } from '../../utils/poAmounts';
 import { mergeBomPoLines } from './poBomLines';
+import { poChangedSinceSnapshot } from './poResubmit';
 import { getVariantStockAvailability } from '../../services/inventory/inventoryService';
 import BomLineSelectionDrawer from './BomLineSelectionDrawer';
 import GeneralPoOrderPicker from './components/GeneralPoOrderPicker';
@@ -1477,34 +1478,9 @@ const POForm = () => {
       const latest = await getPoLatestVersion(id);
       if (!latest?.snapshot) return true; // no previous version, treat as changed
 
-      const snapshot = latest.snapshot;
-      const currentPayload = buildPayload(PO_STATUS.PENDING_APPROVAL);
-
-      // Compare key fields
-      const fieldsToCompare = ['supplierId', 'deliveryDate', 'remarks', 'poType'];
-      for (const field of fieldsToCompare) {
-        if (String(currentPayload[field] ?? '') !== String(snapshot[field] ?? '')) return true;
-      }
-
-      // Compare the orders it names (a legacy General PO picks its order on resubmit)
-      const orderIds = (p) => (p.orderReferences || []).map((r) => String(r?.orderId ?? '')).sort().join(',');
-      if (orderIds(currentPayload) !== orderIds(snapshot)) return true;
-
-      // Compare line items
-      const currentLines = currentPayload.lineItems || [];
-      const snapshotLines = snapshot.lineItems || [];
-      if (currentLines.length !== snapshotLines.length) return true;
-
-      for (let i = 0; i < currentLines.length; i++) {
-        const cl = currentLines[i];
-        const sl = snapshotLines[i];
-        const lineFields = ['itemId', 'variantId', 'quantity', 'unitPrice', 'description'];
-        for (const f of lineFields) {
-          if (String(cl[f] ?? '') !== String(sl[f] ?? '')) return true;
-        }
-      }
-
-      return false;
+      // Every field the form can change: the header, the orders, and each line's item, variant,
+      // description, quantity, price, GST % and fabric stages (U166)
+      return poChangedSinceSnapshot(buildPayload(PO_STATUS.PENDING_APPROVAL), latest.snapshot);
     } catch {
       return true; // on error, allow submit
     }
@@ -1512,7 +1488,13 @@ const POForm = () => {
 
   // Submit for Approval — with resubmit change detection
   const handleSubmitClick = async () => {
-    if (isEditMode && !isDirty && originalPO?.status !== PO_STATUS.DRAFT) {
+    // For resubmit: check if user made any changes
+    const isResubmit = isEditMode && originalPO &&
+      (originalPO.status === PO_STATUS.REJECTED || originalPO.status === PO_STATUS.REFERRED_BACK);
+
+    // A referred-back or rejected PO may go back unchanged (a refer-back that only asks to confirm the
+    // price): it reaches the "Re-submit Anyway" confirm below instead of stopping here (U166)
+    if (isEditMode && !isDirty && !isResubmit && originalPO?.status !== PO_STATUS.DRAFT) {
       message.warning('No changes detected.');
       return;
     }
@@ -1528,10 +1510,6 @@ const POForm = () => {
     } catch {
       return;
     }
-
-    // For resubmit: check if user made any changes
-    const isResubmit = isEditMode && originalPO &&
-      (originalPO.status === PO_STATUS.REJECTED || originalPO.status === PO_STATUS.REFERRED_BACK);
 
     if (isResubmit) {
       const changed = await hasChangesFromLastVersion();
