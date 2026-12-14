@@ -61,7 +61,9 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
   const loading = useSheetLoader(id, { form, dispatch, meta, setMeta, onLoaded });
 
   const dirty = isDirty(sheet);
-  const { clearDirty } = useUnsavedChanges(dirty);
+  // Keyed by the URL id: a new sheet's first save clears the guard to move to /costing/edit/:id,
+  // and anything typed while that save ran must be guarded again there.
+  const { clearDirty } = useUnsavedChanges(dirty, id);
   const localDraft = useLocalDraft({ isNew: !id, form, sheet, dispatch });
 
   const labelsOf = useCallback((values) => ({
