@@ -19,6 +19,7 @@ import PpSampleGate from '../components/PpSampleGate';
 import ReferBackNotice from '../components/ReferBackNotice';
 import {
   PO_TYPE, PO_ACTION, isPpApproved, computeVariancePercent, computePlannedQty, VARIANCE_THRESHOLD, allowanceNote,
+  orderPlannedTotal, isOverAuthorized,
 } from '../../../utils/productionConstants';
 import {
   getConfirmedOrders, getOrderForPo, getConsumptionComparison, getStockByBom, getPpApprovalStatus, setPpApprovalStatus,
@@ -145,13 +146,14 @@ const CuttingPoForm = () => {
   };
 
   const thisPoQty = sum(items, 'plannedQty');
-  const overAuth = coverage && (coverage.authorizedQty + thisPoQty) > coverage.orderQty;
+  // Like with like: planned quantities (with allowance) against the order's quantity planned at this PO's allowance (U146)
+  const overAuth = isOverAuthorized(coverage, thisPoQty, orderPlannedTotal(order?.items, order?.allowancePercent));
   const redVariance = consumption.some((r) => Math.abs(computeVariancePercent(r.cadPerPc, r.bomPerPc)) > VARIANCE_THRESHOLD.YELLOW);
 
   const confirmWarnings = () => {
     const reasons = [];
     if (hasShortage) reasons.push('fabric shortage');
-    if (overAuth) reasons.push('quantity over the order qty');
+    if (overAuth) reasons.push('quantity over the order qty with allowance');
     if (redVariance) reasons.push('consumption variance > 5%');
     if (!reasons.length) return Promise.resolve(true);
     return new Promise((res) => modal.confirm({

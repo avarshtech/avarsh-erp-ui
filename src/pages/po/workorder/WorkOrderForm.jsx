@@ -16,7 +16,10 @@ import MaterialStockPanel from '../components/MaterialStockPanel';
 import PpSampleGate from '../components/PpSampleGate';
 import ReferBackNotice from '../components/ReferBackNotice';
 import OrderCoveragePanel from '../components/OrderCoveragePanel';
-import { PROCESSING_UNIT_TYPE, PO_TYPE, PO_ACTION, computeVariancePercent, isPpApproved, allowanceNote } from '../../../utils/productionConstants';
+import {
+  PROCESSING_UNIT_TYPE, PO_TYPE, PO_ACTION, computeVariancePercent, isPpApproved, allowanceNote,
+  orderPlannedTotal, isOverAuthorized,
+} from '../../../utils/productionConstants';
 import {
   getConfirmedOrders, getOrderForPo, getStockByBom,
   getPpApprovalStatus, setPpApprovalStatus, getSewingLines,
@@ -163,12 +166,17 @@ const WorkOrderForm = () => {
   };
 
   const thisPoQty = sum(items, 'plannedQty');
-  const overAuth = coverage && (coverage.authorizedQty + thisPoQty) > coverage.orderQty;
+  // The work order's quantities are its cutting PO's, planned with that PO's allowance, not the order's
+  // default as it is today (U144)
+  const allowancePercent = saved?.allowancePercent ?? cuttingPo?.allowancePercent ?? order?.allowancePercent;
+  // Like with like: planned quantities (with allowance) against the order's quantity planned at that allowance (U146)
+  const plannedTotal = orderPlannedTotal(order?.items, allowancePercent);
+  const overAuth = isOverAuthorized(coverage, thisPoQty, plannedTotal);
 
   const confirmWarnings = () => {
     const reasons = [];
     if (hasShortage) reasons.push('trim/accessory shortage');
-    if (overAuth) reasons.push('quantity over the order qty');
+    if (overAuth) reasons.push('quantity over the order qty with allowance');
     if (!reasons.length) return Promise.resolve(true);
     return new Promise((res) => modal.confirm({
       title: 'Submit despite warnings?',
@@ -186,11 +194,7 @@ const WorkOrderForm = () => {
     sewingLineId: values.sewingLineId, samMinutes: values.samMinutes, targetDailyOutput: values.targetDailyOutput,
     plannedStartDate: values.plannedStartDate?.format('YYYY-MM-DD'), plannedEndDate: values.plannedEndDate?.format('YYYY-MM-DD'),
     plannedDeliveryDate: values.plannedDeliveryDate?.format('YYYY-MM-DD'),
-    totalOrderQty: sum(items, 'orderQty'),
-    // The work order's quantities are its cutting PO's, planned with that PO's allowance, not the
-    // order's default as it is today (U144)
-    allowancePercent: saved?.allowancePercent ?? cuttingPo?.allowancePercent ?? order.allowancePercent,
-    totalPlannedQty: sum(items, 'plannedQty'),
+    totalOrderQty: sum(items, 'orderQty'), allowancePercent, totalPlannedQty: sum(items, 'plannedQty'),
     // Carried over from the cutting PO for the record; the work order does not revisit them.
     bomConsumptionPerPc: cuttingPo?.bomConsumptionPerPc, cadConsumptionPerPc: cuttingPo?.cadConsumptionPerPc,
     consumptionVariance: +computeVariancePercent(cuttingPo?.cadConsumptionPerPc, cuttingPo?.bomConsumptionPerPc).toFixed(2),
@@ -290,8 +294,8 @@ const WorkOrderForm = () => {
           <Alert type="info" showIcon style={{ marginBottom: 16 }} title={allowanceNote(allowanceWarn)} />
         )}
         {coverage && (
-          <OrderCoveragePanel orderQty={coverage.orderQty} authorizedQty={coverage.authorizedQty}
-            thisPoQty={thisPoQty} poNumbers={coverage.poNumbers} />
+          <OrderCoveragePanel orderQty={coverage.orderQty} plannedQty={plannedTotal ?? undefined}
+            authorizedQty={coverage.authorizedQty} thisPoQty={thisPoQty} poNumbers={coverage.poNumbers} />
         )}
         <FormSection title="Schedule" columns={3}>
           <Form.Item name="plannedStartDate" label="Planned Start" rules={[{ required: true, message: 'Required' }]}><FormDatePicker /></Form.Item>

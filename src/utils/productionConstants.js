@@ -164,6 +164,22 @@ export const computePlannedQty = (orderQty, allowancePercent) => {
   return Math.ceil((qty * factor) / 1000000);
 };
 
+// What a production PO's planned quantities are measured against for over-authorization: the order's
+// quantity planned at the PO's allowance, worked out row by row as the PO's own rows are. A PO's
+// quantities include the allowance, so comparing them with the bare order quantity flags every full-order
+// PO as over (U146). null when the order's rows are not known.
+export const orderPlannedTotal = (items, allowancePercent) => {
+  if (!items?.length) return null;
+  return items.reduce((t, i) => t + computePlannedQty(i.orderQty, allowancePercent ?? i.allowancePercent), 0);
+};
+
+// coverage: { orderQty, authorizedQty } from the server (authorizedQty: the sibling POs' planned quantities)
+export const isOverAuthorized = (coverage, thisPoQty, plannedTotal) => {
+  if (!coverage) return false;
+  const target = plannedTotal ?? (Number(coverage.orderQty) || 0);
+  return (Number(coverage.authorizedQty) || 0) + (Number(thisPoQty) || 0) > target;
+};
+
 // The note an edited Cutting PO / Work Order shows when its own allowance is not the order's default as it is
 // today. The PO does not keep the default it was raised with, so this cannot tell a later change of the
 // order's default from an allowance chosen for this PO: it states both, and claims no change (U144).
