@@ -7,9 +7,16 @@ import PageHeader from '../../../components/PageHeader';
 import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
-import { getTmbCheck, saveTmbCheck, listLayAudits, getCutPos } from '../../../services/production/cuttingService';
+import useServerPicker from '../../../hooks/useServerPicker';
+import {
+  getTmbCheck, saveTmbCheck, listLayAudits, getCutPos, PICKER_SIZE,
+} from '../../../services/production/cuttingService';
 import { tmbRowInTolerance } from './tmbUtils';
 import TmbCheckGrid from './TmbCheckGrid';
+
+const layLabel = (l) => `${l.layRef} · ${l.markerNo || ''} · ${l.cuttingPoNo}`;
+// The newest lays, then the server's matches for a Cut PO number typed, so an older lay can still be checked.
+const fetchLays = (search) => listLayAudits({ search, size: PICKER_SIZE });
 
 /** FR-04 — TMB check per lay: grouped TOP|MIDDLE|BOTTOM measurement grid. */
 const TmbCheckForm = () => {
@@ -18,7 +25,6 @@ const TmbCheckForm = () => {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const [check, setCheck] = useState(null);
-  const [lays, setLays] = useState([]);
   const [cutPos, setCutPos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -27,9 +33,9 @@ const TmbCheckForm = () => {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([isEdit ? getTmbCheck(id) : Promise.resolve(null), listLayAudits(), getCutPos()])
-      .then(([record, layRows, pos]) => {
-        setLays(layRows); setCutPos(pos);
+    Promise.all([isEdit ? getTmbCheck(id) : Promise.resolve(null), getCutPos()])
+      .then(([record, pos]) => {
+        setCutPos(pos);
         setCheck(record || {
           layAuditId: null, cuttingPoId: null, layNo: null, checkDate: dayjs().format('YYYY-MM-DD'),
           grain: '', approvedPattern: '', cuttingMc: '', qcSign: '', status: 'PENDING', rows: [],
@@ -43,10 +49,16 @@ const TmbCheckForm = () => {
   const failedRows = useMemo(() => (check ? check.rows.filter((r) => !tmbRowInTolerance(r, tolerance)) : []), [check, tolerance]);
   const patch = useCallback((p) => setCheck((prev) => ({ ...prev, ...p })), []);
 
+  const lays = useServerPicker(fetchLays);
+  // A saved check shows its own lay; a new one picks from the lays the server finds.
+  const layOptions = useMemo(() => (isEdit && check
+    ? [{ value: check.layAuditId, label: layLabel(check) }]
+    : lays.rows.map((l) => ({ value: l.id, label: layLabel(l) }))), [isEdit, check, lays.rows]);
+
   const handleLaySelect = useCallback((layAuditId) => {
-    const layRow = lays.find((l) => l.id === layAuditId);
+    const layRow = lays.rows.find((l) => l.id === layAuditId);
     patch({ layAuditId, cuttingPoId: layRow?.cuttingPoId, layNo: layRow?.layNo });
-  }, [lays, patch]);
+  }, [lays.rows, patch]);
 
   /**
    * The pass/fail verdict is the server's — it compares each row against the
@@ -87,7 +99,8 @@ const TmbCheckForm = () => {
           <div style={{ minWidth: 260 }}>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Lay (from Lay Audit)</div>
             <FormSelect value={check.layAuditId} style={{ width: 250 }} placeholder="Select audited lay" disabled={isEdit}
-              options={lays.map((l) => ({ value: l.id, label: `${l.layRef} · ${l.markerNo || ''} · ${l.cuttingPoNo}` }))}
+              options={layOptions} notFoundContent={lays.loading ? 'Loading lays…' : 'No lay matches: type its Cut PO number'}
+              onSearch={lays.onSearch} onOpenChange={lays.onOpenChange}
               onChange={handleLaySelect} />
           </div>
           <div>

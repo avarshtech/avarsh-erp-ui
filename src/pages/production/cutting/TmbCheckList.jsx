@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Table, Space } from 'antd';
+import { useMemo } from 'react';
+import { Card, Table, Space } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import { ActionButton } from '../../../components/buttons';
@@ -7,25 +7,17 @@ import EmptyState from '../../../components/EmptyState';
 import RecordLink from '../../../components/RecordLink';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
-import { listTmbChecks } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { pageTmbChecks } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 
-/** FR-04 — Top-Middle-Bottom quality checks per lay. */
+const NO_FILTERS = {};
+
+/** FR-04 — Top-Middle-Bottom quality checks per lay. Paged on the server. */
 const TmbCheckList = () => {
-  const { message } = App.useApp();
   const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
   const { threshold } = useCuttingMasters();
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setRows(await listTmbChecks());
-    } catch { message.error('Failed to load TMB checks'); } finally { setLoading(false); }
-  }, [message]);
-
-  useEffect(() => { load(); }, [load]);
+  const list = useServerList(pageTmbChecks, NO_FILTERS, 'Failed to load TMB checks');
 
   const columns = useMemo(() => [
     {
@@ -57,8 +49,9 @@ const TmbCheckList = () => {
         </span>
         <ActionButton action="create" text="New TMB Check" onClick={() => navigate('/production/cutting/tmb/new')} />
       </Space>
-      <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}
-        scroll={{ x: 950 }} pagination={getTablePagination({ pageSize: 10 }, 'checks')}
+      <Table rowKey="id" size="small" columns={columns} dataSource={list.rows} loading={list.loading}
+        onChange={list.onTableChange}
+        scroll={{ x: 950 }} pagination={getTablePagination({ ...list.pagination, total: list.total }, 'checks')}
         locale={{ emptyText: <EmptyState title="No TMB checks" description="Record a check after cutting a lay" /> }} />
     </Card>
   );

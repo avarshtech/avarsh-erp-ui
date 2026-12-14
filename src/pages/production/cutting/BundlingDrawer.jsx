@@ -3,19 +3,24 @@ import { App, Drawer, Button, Space, InputNumber, Table, Alert, Descriptions } f
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
-import { getCuttingReport, generateBundles, previewBundling } from '../../../services/production/cuttingService';
+import {
+  getCuttingReport, generateBundles, previewBundling, listTmbChecks,
+} from '../../../services/production/cuttingService';
+import { laysAwaitingTmb } from './tmbUtils';
 
 /**
  * FR-06 — split cut quantities into bundles. #Bundles = CEIL(cut / bundle size);
- * numbering continues across sizes. Blocked until the Cut PO's TMB checks pass.
+ * numbering continues across sizes. Blocked until every lay on the Cut PO's cutting
+ * report has passed its TMB check (the Cut PO's own checks are read, however old).
  */
-const BundlingDrawer = ({ open, cutPos, tmbChecks, onClose, onSaved }) => {
+const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
   const { message } = App.useApp();
   const { selectCutPo, defaultCutPoId } = useModuleSelection('cutting');
   const [cutPoId, setCutPoId] = useState(null);
   const [bundleSize, setBundleSize] = useState(50);
   const [report, setReport] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [tmb, setTmb] = useState({ cutPoId: null, checks: [] });
   const [saving, setSaving] = useState(false);
   const { numericOptions } = useCuttingMasters();
   // Standard bundle sizes are a maintained list; anything else is entered as custom.
@@ -26,6 +31,10 @@ const BundlingDrawer = ({ open, cutPos, tmbChecks, onClose, onSaved }) => {
   useEffect(() => {
     if (!open || !cutPoId) { setReport(null); setPreview(null); return; }
     getCuttingReport(cutPoId).then(setReport).catch(() => {});
+    // Size well above one Cut PO's lays, re-checks included.
+    listTmbChecks({ cuttingPoId: cutPoId, size: 500 })
+      .then((checks) => setTmb({ cutPoId, checks }))
+      .catch(() => setTmb({ cutPoId, checks: null }));
   }, [open, cutPoId]);
 
   // What is left to bundle is the server's arithmetic — cut less already bundled.
@@ -34,11 +43,13 @@ const BundlingDrawer = ({ open, cutPos, tmbChecks, onClose, onSaved }) => {
     previewBundling(cutPoId, bundleSize).then(setPreview).catch(() => setPreview(null));
   }, [open, cutPoId, bundleSize]);
 
-  const tmbBlocked = useMemo(() => {
-    if (!cutPoId) return false;
-    const checks = tmbChecks.filter((t) => t.cuttingPoId === Number(cutPoId));
-    return checks.length === 0 || checks.some((t) => t.status === 'PENDING' || t.status === 'FAILED');
-  }, [tmbChecks, cutPoId]);
+  // Blocked until both the report and this Cut PO's checks are in, or when the checks could not be read.
+  const awaiting = useMemo(() => {
+    if (!cutPoId) return [];
+    if (!report || report.cutPo?.id !== cutPoId || tmb.cutPoId !== cutPoId || !tmb.checks) return null;
+    return laysAwaitingTmb(report.lays, tmb.checks);
+  }, [cutPoId, report, tmb]);
+  const tmbBlocked = Boolean(cutPoId) && (awaiting == null || awaiting.length > 0);
 
   const previewRows = useMemo(() => preview?.rows || [], [preview]);
 
@@ -84,9 +95,12 @@ const BundlingDrawer = ({ open, cutPos, tmbChecks, onClose, onSaved }) => {
               { key: 'p', label: 'Pending to Bundle', children: preview?.totalPcs ?? 0 },
             ]} />
         )}
-        {tmbBlocked && cutPoId && (
+        {awaiting?.length > 0 && (
           <Alert type="error" showIcon title="Bundling blocked — TMB check missing, pending or failed"
-            description="Every lay must pass its Top-Middle-Bottom check before its pieces can be bundled (BR-FR-06-07)." />
+            description={`Every lay must pass its Top-Middle-Bottom check before its pieces can be bundled (BR-FR-06-07). Waiting on: ${awaiting.map((l) => l.layRef).join(', ')}.`} />
+        )}
+        {cutPoId && tmb.cutPoId === cutPoId && !tmb.checks && (
+          <Alert type="error" showIcon title="Bundling blocked — the TMB checks could not be read" />
         )}
         <div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Bundle Size (pieces per bundle)</div>

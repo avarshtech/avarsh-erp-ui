@@ -7,6 +7,32 @@ import axiosInstance from '../core/axiosInstance';
 
 const BASE = '/cutting';
 
+/**
+ * A register page for useServerList: `page` is 1-based there and 0-based on the API, which sorts newest first.
+ * The registers page on the server, so none of them stops at a fixed number of rows.
+ */
+const pageOf = (path) => async ({ page, size, ...params }) => {
+  const { data } = await axiosInstance.get(`${BASE}${path}`, { params: { ...params, page: page - 1, size } });
+  return { content: data.content || [], totalElements: data.totalElements ?? 0 };
+};
+
+/**
+ * Every row of a register, page by page: for a screen whose totals need them all (the re-cut rate), where a
+ * fixed-size fetch would quietly stop counting.
+ */
+const listAll = async (path, params = {}) => {
+  const rows = [];
+  for (let page = 0; ; page += 1) {
+    const { data } = await axiosInstance.get(`${BASE}${path}`, { params: { ...params, page, size: 500 } });
+    const content = data.content || [];
+    rows.push(...content);
+    if (data.last !== false || !content.length) return rows;
+  }
+};
+
+/** Rows a picker offers before anything is typed (the newest); typing asks the server for older ones. */
+export const PICKER_SIZE = 50;
+
 /* ── Lookups ─────────────────────────────────────────────────────────────── */
 
 export const getCutPos = async () => {
@@ -40,6 +66,8 @@ export const getCutPoFabrics = async (cutPoId) => {
 
 /* ── FR-01 Fabric receipt ────────────────────────────────────────────────── */
 
+export const pageReceipts = pageOf('/fabric-receipts');
+
 export const listReceipts = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/fabric-receipts`, { params: { size: 200, ...params } });
   return data.content;
@@ -56,6 +84,8 @@ export const updateReceipt = async (id, payload) => {
 };
 
 /* ── FR-02 Fabric relaxation ─────────────────────────────────────────────── */
+
+export const pageRelaxations = pageOf('/fabric-relaxations');
 
 export const listRelaxations = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/fabric-relaxations`, { params: { size: 200, ...params } });
@@ -77,6 +107,8 @@ export const generateRelaxationReport = async (id) => {
 };
 
 /* ── ENH-01 Marker plan ──────────────────────────────────────────────────── */
+
+export const pageMarkerPlans = pageOf('/marker-plans');
 
 export const listMarkerPlans = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/marker-plans`, { params: { size: 200, ...params } });
@@ -132,6 +164,8 @@ export const setSizeSetStatus = async (cutPoId, status, remarks) => {
 
 /* ── FR-03 Lay audit ─────────────────────────────────────────────────────── */
 
+export const pageLayAudits = pageOf('/lay-audits');
+
 export const listLayAudits = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/lay-audits`, { params: { size: 200, ...params } });
   return data.content;
@@ -157,6 +191,8 @@ export const nextLayNo = async (markerId) => {
 };
 
 /* ── FR-04 TMB check ─────────────────────────────────────────────────────── */
+
+export const pageTmbChecks = pageOf('/tmb-checks');
 
 export const listTmbChecks = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/tmb-checks`, { params: { size: 200, ...params } });
@@ -217,6 +253,8 @@ export const generateBundles = async (payload) => {
   return data;
 };
 
+export const pageBundleIssues = pageOf('/bundle-issues');
+
 export const listBundleIssues = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/bundle-issues`, { params: { size: 200, ...params } });
   return data.content;
@@ -228,6 +266,8 @@ export const issueBundles = async (payload) => {
 };
 
 /* ── FR-08/09/10 External process ────────────────────────────────────────── */
+
+export const pagePanelIssues = pageOf('/panel-issues');
 
 export const listPanelIssues = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/panel-issues`, { params: { size: 200, ...params } });
@@ -247,6 +287,8 @@ export const listIssuableCutPanelPos = async (cuttingPoId) => {
   return data || [];
 };
 
+export const pageProcessReturns = pageOf('/process-returns');
+
 export const listProcessReturns = async (params = {}) => {
   const { data } = await axiosInstance.get(`${BASE}/process-returns`, { params: { size: 200, ...params } });
   return data.content;
@@ -254,6 +296,13 @@ export const listProcessReturns = async (params = {}) => {
 
 export const saveProcessReturn = async (payload) => {
   const { data } = await axiosInstance.post(`${BASE}/process-returns`, payload);
+  return data;
+};
+
+export const pagePanelChecks = pageOf('/panel-checks');
+
+export const getPanelCheck = async (id) => {
+  const { data } = await axiosInstance.get(`${BASE}/panel-checks/${id}`);
   return data;
 };
 
@@ -271,10 +320,8 @@ export const savePanelCheck = async (payload) => {
 
 /* ── FR-11 Re-cut register ───────────────────────────────────────────────── */
 
-export const listReCutEntries = async (params = {}) => {
-  const { data } = await axiosInstance.get(`${BASE}/recut-entries`, { params: { size: 200, ...params } });
-  return data.content;
-};
+/** The whole re-cut register: its re-cut rate is over every entry, so it is read to the end, page by page. */
+export const listReCutEntries = (params = {}) => listAll('/recut-entries', params);
 
 export const addReCutEntry = async (payload) => {
   const { data } = await axiosInstance.post(`${BASE}/recut-entries`, payload);

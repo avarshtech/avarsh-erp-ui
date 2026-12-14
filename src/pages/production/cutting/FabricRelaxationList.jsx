@@ -1,50 +1,44 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { App, Card, Table, Space, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
-import { listRelaxations, listReceipts, generateRelaxationReport } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { pageRelaxations, listReceipts, generateRelaxationReport } from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import CuttingStatusTag from './CuttingStatusTag';
 import FabricRelaxationDrawer from './FabricRelaxationDrawer';
 
 const fmtDuration = (mins) => `${Math.floor(mins / 60)}h ${String(Math.round(mins % 60)).padStart(2, '0')}m`;
+const NO_FILTERS = {};
 
-/** FR-02 — mandatory rest period per fabric type before laying (Knit 24h / Woven 12h / Denim 48h). */
+/**
+ * A page of relaxations, each with its receipt (for the fabric it names) and its duration so far, worked out once
+ * at load (live "so far" for in-progress rows). The receipts are read per Cut PO on the page.
+ */
+const fetchRelaxationPage = async (params) => {
+  const page = await pageRelaxations(params);
+  const poIds = [...new Set(page.content.map((r) => r.cuttingPoId).filter(Boolean))];
+  const receipts = (await Promise.all(poIds.map((id) => listReceipts({ cuttingPoId: id })))).flat();
+  const receiptById = new Map(receipts.map((r) => [r.id, r]));
+  const at = dayjs();
+  return {
+    ...page,
+    content: page.content.map((r) => ({
+      ...r,
+      receipt: receiptById.get(r.receiptId) ?? null,
+      durationMins: r.startTime ? (r.endTime ? dayjs(r.endTime) : at).diff(dayjs(r.startTime), 'minute') : 0,
+    })),
+  };
+};
+
+/** FR-02 — mandatory rest period per fabric type before laying (Knit 24h / Woven 12h / Denim 48h). Paged on the server. */
 const FabricRelaxationList = () => {
   const { message } = App.useApp();
-  const [rows, setRows] = useState([]);
-  const [receipts, setReceipts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list = useServerList(fetchRelaxationPage, NO_FILTERS, 'Failed to load relaxations');
+  const { load } = list;
   const [drawer, setDrawer] = useState({ open: false, record: null, readOnly: false });
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [relax, rec] = await Promise.all([listRelaxations(), listReceipts()]);
-      // Duration computed once at load (live "so far" for in-progress rows).
-      const at = dayjs();
-      setRows(relax.map((r) => ({
-        ...r,
-        durationMins: r.startTime ? (r.endTime ? dayjs(r.endTime) : at).diff(dayjs(r.startTime), 'minute') : 0,
-      })));
-      setReceipts(rec);
-    } catch { message.error('Failed to load relaxations'); } finally { setLoading(false); }
-  }, [message]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const receiptNo = useCallback((id) => receipts.find((r) => r.id === id)?.receiptNo || '—', [receipts]);
-  // One relaxation per fabric receipt: a new cycle can only start on a receipt that has none
-  const freeReceipts = useMemo(() => {
-    const relaxed = new Set(rows.map((r) => r.receiptId));
-    return receipts.filter((r) => !relaxed.has(r.id));
-  }, [receipts, rows]);
-  const receiptFabric = useCallback((id) => {
-    const rec = receipts.find((r) => r.id === id);
-    return rec?.fabricName || rec?.fabricType || '—';
-  }, [receipts]);
 
   const handleReport = useCallback(async (record) => {
     try {
@@ -58,8 +52,8 @@ const FabricRelaxationList = () => {
 
   const columns = useMemo(() => [
     { title: 'Relaxation #', dataIndex: 'relaxationNo', width: 170, render: (v) => <code>{v}</code> },
-    { title: 'Fabric Receipt', dataIndex: 'receiptId', width: 170, render: receiptNo },
-    { title: 'Fabric', key: 'fabric', width: 180, ellipsis: true, render: (_, r) => receiptFabric(r.receiptId) },
+    { title: 'Fabric Receipt', dataIndex: 'receiptNo', width: 170, render: (v, r) => v || r.receipt?.receiptNo || '—' },
+    { title: 'Fabric', key: 'fabric', width: 180, ellipsis: true, render: (_, r) => r.receipt?.fabricName || r.receipt?.fabricType || '—' },
     { title: 'Fabric Type', dataIndex: 'fabricType', width: 130, render: (v) => v || '—' },
     { title: 'Start', dataIndex: 'startTime', width: 140, render: (v) => (v ? dayjs(v).format('DD-MMM HH:mm') : '—') },
     { title: 'End', dataIndex: 'endTime', width: 140, render: (v) => (v ? dayjs(v).format('DD-MMM HH:mm') : '—') },
@@ -88,7 +82,7 @@ const FabricRelaxationList = () => {
         </Space>
       ),
     },
-  ], [receiptNo, receiptFabric, handleReport]);
+  ], [handleReport]);
 
   return (
     <Card>
@@ -101,17 +95,17 @@ const FabricRelaxationList = () => {
         rowKey="id"
         size="small"
         columns={columns}
-        dataSource={rows}
-        loading={loading}
+        dataSource={list.rows}
+        loading={list.loading}
+        onChange={list.onTableChange}
         scroll={{ x: 1360 }}
-        pagination={getTablePagination({ pageSize: 10 }, 'relaxations')}
+        pagination={getTablePagination({ ...list.pagination, total: list.total }, 'relaxations')}
         locale={{ emptyText: <EmptyState title="No relaxation records" description="Start relaxation once fabric is received" /> }}
       />
       <FabricRelaxationDrawer
         open={drawer.open}
         record={drawer.record}
         readOnly={drawer.readOnly}
-        receipts={drawer.record ? receipts : freeReceipts}
         onClose={() => setDrawer({ open: false, record: null, readOnly: false })}
         onSaved={() => { setDrawer({ open: false, record: null, readOnly: false }); load(); }}
       />

@@ -7,9 +7,15 @@ import PageHeader from '../../../components/PageHeader';
 import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
-import { listPanelChecks, listPanelIssues, savePanelCheck, getCutPos } from '../../../services/production/cuttingService';
+import useServerPicker from '../../../hooks/useServerPicker';
+import {
+  getPanelCheck, listPanelIssues, savePanelCheck, getCutPos, PICKER_SIZE,
+} from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { buildPanelCheckColumns } from './panelCheckColumns';
+
+// The newest panel issues, then the server's matches for a Panel PO number or process typed.
+const fetchIssues = (search) => listPanelIssues({ search, size: PICKER_SIZE });
 
 /** FR-09 — QC on panels returning from an external process, per bundle range. */
 const PanelCheckForm = () => {
@@ -18,7 +24,6 @@ const PanelCheckForm = () => {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const [check, setCheck] = useState(null);
-  const [issues, setIssues] = useState([]);
   const [cutPos, setCutPos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -29,12 +34,12 @@ const PanelCheckForm = () => {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([listPanelChecks(), listPanelIssues(), getCutPos()])
-      .then(([checks, iss, pos]) => {
-        setIssues(iss); setCutPos(pos);
-        setCheck(isEdit
-          ? checks.find((c) => c.id === Number(id))
-          : { panelIssueId: null, cuttingPoId: null, processName: null, checkDate: dayjs().format('YYYY-MM-DD'), correspondence: '', status: 'PENDING', rows: [] });
+    // An edited check is read by its id, however old it is.
+    Promise.all([isEdit ? getPanelCheck(id) : Promise.resolve(null), getCutPos()])
+      .then(([saved, pos]) => {
+        setCutPos(pos);
+        setCheck(saved
+          || { panelIssueId: null, cuttingPoId: null, processName: null, checkDate: dayjs().format('YYYY-MM-DD'), correspondence: '', status: 'PENDING', rows: [] });
       })
       .catch(() => message.error('Failed to load panel check'))
       .finally(() => setLoading(false));
@@ -59,8 +64,14 @@ const PanelCheckForm = () => {
     };
   }, [check]);
 
+  const issues = useServerPicker(fetchIssues);
+  // A saved check shows its own issue; a new one picks from the issues the server finds.
+  const issueOptions = useMemo(() => (isEdit && check
+    ? [{ value: check.panelIssueId, label: `${check.panelPoNo} · ${check.processName}` }]
+    : issues.rows.map((i) => ({ value: i.id, label: `${i.panelPoNo} · ${i.processName}` }))), [isEdit, check, issues.rows]);
+
   const handleIssueSelect = useCallback((panelIssueId) => {
-    const issue = issues.find((i) => i.id === panelIssueId);
+    const issue = issues.rows.find((i) => i.id === panelIssueId);
     patch({
       panelIssueId, cuttingPoId: issue?.cuttingPoId, processName: issue?.processName,
       rows: (issue?.lines || []).map((l, i) => ({
@@ -68,7 +79,7 @@ const PanelCheckForm = () => {
         verified: false, quality: null, comments: '', action: null, qcSign: '',
       })),
     });
-  }, [issues, patch]);
+  }, [issues.rows, patch]);
 
   const removeRow = useCallback((idx) => {
     setCheck((prev) => ({ ...prev, rows: prev.rows.filter((_, i) => i !== idx) }));
@@ -110,7 +121,8 @@ const PanelCheckForm = () => {
           <div style={{ minWidth: 280 }}>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Panel Issue (external process PO)</div>
             <FormSelect value={check.panelIssueId} style={{ width: 270 }} placeholder="Select panel issue" disabled={isEdit}
-              options={issues.map((i) => ({ value: i.id, label: `${i.panelPoNo} · ${i.processName}` }))}
+              options={issueOptions} notFoundContent={issues.loading ? 'Loading panel issues…' : 'No panel issue matches'}
+              onSearch={issues.onSearch} onOpenChange={issues.onOpenChange}
               onChange={handleIssueSelect} />
           </div>
           <div style={{ minWidth: 280 }}>

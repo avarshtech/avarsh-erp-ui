@@ -5,27 +5,25 @@ import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { formatNumber } from '../../../utils/formatters';
-import { listReceipts, getCutPos } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { pageReceipts, getCutPos } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 import FabricReceiptDrawer from './FabricReceiptDrawer';
 
-/** FR-01 — confirm which issued rolls physically arrived at the cutting floor. */
+const NO_FILTERS = {};
+
+/** FR-01 — confirm which issued rolls physically arrived at the cutting floor. Paged on the server. */
 const FabricReceiptList = () => {
   const { message } = App.useApp();
-  const [rows, setRows] = useState([]);
+  const list = useServerList(pageReceipts, NO_FILTERS, 'Failed to load fabric receipts');
   const [cutPos, setCutPos] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [drawer, setDrawer] = useState({ open: false, mode: 'create', record: null });
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [receipts, pos] = await Promise.all([listReceipts(), getCutPos()]);
-      setRows(receipts); setCutPos(pos);
-    } catch { message.error('Failed to load fabric receipts'); } finally { setLoading(false); }
+  const loadCutPos = useCallback(() => {
+    getCutPos().then(setCutPos).catch(() => message.error('Failed to load Cut POs'));
   }, [message]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadCutPos(); }, [loadCutPos]);
 
   const columns = useMemo(() => [
     { title: 'Receipt #', dataIndex: 'receiptNo', width: 170, render: (v) => <code>{v}</code> },
@@ -66,10 +64,11 @@ const FabricReceiptList = () => {
         rowKey="id"
         size="small"
         columns={columns}
-        dataSource={rows}
-        loading={loading}
+        dataSource={list.rows}
+        loading={list.loading}
+        onChange={list.onTableChange}
         scroll={{ x: 1110 }}
-        pagination={getTablePagination({ pageSize: 10 }, 'receipts')}
+        pagination={getTablePagination({ ...list.pagination, total: list.total }, 'receipts')}
         locale={{ emptyText: <EmptyState title="No fabric receipts" description="Confirm rolls received from stores to begin" /> }}
       />
       <FabricReceiptDrawer
@@ -78,7 +77,7 @@ const FabricReceiptList = () => {
         record={drawer.record}
         cutPos={cutPos}
         onClose={() => setDrawer({ open: false, mode: 'create', record: null })}
-        onSaved={() => { setDrawer({ open: false, mode: 'create', record: null }); load(); }}
+        onSaved={() => { setDrawer({ open: false, mode: 'create', record: null }); list.load(); loadCutPos(); }}
       />
     </Card>
   );

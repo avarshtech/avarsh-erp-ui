@@ -4,20 +4,23 @@ import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
-import { listBundles, listBundleIssues, getCutPos, listTmbChecks } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { listBundles, pageBundleIssues, getCutPos } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 import BundlingDrawer from './BundlingDrawer';
 import BundleIssueDrawer from './BundleIssueDrawer';
 import BundleTicketPreview from './BundleTicketPreview';
 
-/** FR-06 + FR-07 — bundle generation, QR tickets and issue to sewing lines. */
+const NO_FILTERS = {};
+
+/** FR-06 + FR-07 — bundle generation, QR tickets and issue to sewing lines. Issues page on the server. */
 const BundlingTab = () => {
   const { message } = App.useApp();
   const [view, setView] = useState('Bundles');
   const [bundles, setBundles] = useState([]);
-  const [issues, setIssues] = useState([]);
+  const issues = useServerList(pageBundleIssues, NO_FILTERS, 'Failed to load bundle issues');
+  const reloadIssues = issues.load;
   const [cutPos, setCutPos] = useState([]);
-  const [tmbChecks, setTmbChecks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [bundlingOpen, setBundlingOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
@@ -26,8 +29,8 @@ const BundlingTab = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [b, i, p, t] = await Promise.all([listBundles(), listBundleIssues(), getCutPos(), listTmbChecks()]);
-      setBundles(b); setIssues(i); setCutPos(p); setTmbChecks(t);
+      const [b, p] = await Promise.all([listBundles(), getCutPos()]);
+      setBundles(b); setCutPos(p);
     } catch { message.error('Failed to load bundles'); } finally { setLoading(false); }
   }, [message]);
 
@@ -75,14 +78,15 @@ const BundlingTab = () => {
           scroll={{ x: 850 }} pagination={getTablePagination({ pageSize: 12 }, 'bundles')}
           locale={{ emptyText: <EmptyState title="No bundles" description="Generate bundles once TMB check has passed" /> }} />
       ) : (
-        <Table rowKey="id" size="small" columns={issueColumns} dataSource={issues} loading={loading}
-          scroll={{ x: 1000 }} pagination={getTablePagination({ pageSize: 10 }, 'issues')}
+        <Table rowKey="id" size="small" columns={issueColumns} dataSource={issues.rows} loading={issues.loading}
+          onChange={issues.onTableChange}
+          scroll={{ x: 1000 }} pagination={getTablePagination({ ...issues.pagination, total: issues.total }, 'issues')}
           locale={{ emptyText: <EmptyState title="No bundle issues" description="Issue verified bundles to a sewing line" /> }} />
       )}
-      <BundlingDrawer open={bundlingOpen} cutPos={cutPos} tmbChecks={tmbChecks}
+      <BundlingDrawer open={bundlingOpen} cutPos={cutPos}
         onClose={() => setBundlingOpen(false)} onSaved={() => { setBundlingOpen(false); load(); }} />
       <BundleIssueDrawer open={issueOpen} cutPos={cutPos} bundles={bundles}
-        onClose={() => setIssueOpen(false)} onSaved={() => { setIssueOpen(false); load(); }} />
+        onClose={() => setIssueOpen(false)} onSaved={() => { setIssueOpen(false); load(); reloadIssues(); }} />
       <BundleTicketPreview ticket={ticket} onClose={() => setTicket(null)} />
     </Card>
   );
