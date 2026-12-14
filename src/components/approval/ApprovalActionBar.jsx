@@ -108,6 +108,9 @@ const ApprovalActionBar = ({
 
   const userCanAct = useMemo(() => {
     if (!level || !currentUser) return false;
+    // The server lets a superuser act at any level (ApprovalRequestService.processAction),
+    // so a flow whose approver has left can still be cleared from this bar.
+    if (currentUser.isSuperuser === true) return true;
     if (level.approverUserId != null) {
       return String(level.approverUserId) === String(currentUser.id);
     }
