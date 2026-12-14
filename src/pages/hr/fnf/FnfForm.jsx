@@ -12,8 +12,18 @@ import { employeeOptions } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import { formatRupees } from '../../../utils/formatters';
 
+/**
+ * Amounts the calculation always sets to nothing, so a figure in one of them was entered by hand.
+ * The others may be adjusted too, but only these can be named for certain without a fresh derive.
+ */
+const HAND_ENTERED_AMOUNTS = [
+  ['otherEarnings', 'Other Earnings'],
+  ['noticePeriodRecovery', 'Notice Period Recovery'],
+  ['otherDeductions', 'Other Deductions'],
+];
+
 const FnfForm = () => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const navigate = useNavigate();
   // This screen was reachable only while creating a settlement, so the
   // editable amounts existed for one visit and never again - coming back
@@ -101,23 +111,57 @@ const FnfForm = () => {
   }, [id, isEdit, applyToForm]);
 
   /** Re-derives every amount from the employee's data as it stands now. */
-  const handleRecalculate = useCallback(async () => {
+  const runRecalculate = useCallback(async (values) => {
+    setLoading(true);
     try {
-      const values = await form.validateFields(['lastWorkingDate', 'separationReason']);
-      setLoading(true);
       const result = await recalculateFnf(fnfData.id, {
         lastWorkingDate: values.lastWorkingDate.format('YYYY-MM-DD'),
         separationReason: values.separationReason,
       });
       applyToForm(result);
       message.success('Recalculated from current data');
-    } catch (err) {
-      if (err?.errorFields) return;
+    } catch {
       // axiosInstance already toasts the server's message.
     } finally {
       setLoading(false);
     }
-  }, [form, fnfData, applyToForm, message]);
+  }, [fnfData, applyToForm, message]);
+
+  /**
+   * The server replaces every amount, manual adjustments included, so the user confirms first and
+   * is told which saved adjustments go (and that unsaved edits go too).
+   */
+  const handleRecalculate = useCallback(async () => {
+    let values;
+    try {
+      values = await form.validateFields(['lastWorkingDate', 'separationReason']);
+    } catch {
+      return;
+    }
+    const handEntered = HAND_ENTERED_AMOUNTS.filter(([key]) => Number(fnfData?.[key]) > 0);
+    modal.confirm({
+      title: 'Recalculate from current data?',
+      content: (
+        <>
+          <p style={{ marginBottom: 8 }}>
+            Every amount is worked out again from the employee&apos;s salary, leave, loans and advances
+            as they stand now. Amounts adjusted by hand on this settlement are replaced.
+          </p>
+          {handEntered.length > 0 && (
+            <ul style={{ marginBottom: 8, paddingInlineStart: 20 }}>
+              {handEntered.map(([key, label]) => (
+                <li key={key}>{label} {formatRupees(fnfData[key])} goes back to {formatRupees(0)}</li>
+              ))}
+            </ul>
+          )}
+          {dirty && <p style={{ marginBottom: 0 }}>The unsaved changes on this screen are discarded as well.</p>}
+        </>
+      ),
+      okText: 'Recalculate',
+      okButtonProps: { danger: true },
+      onOk: () => runRecalculate(values),
+    });
+  }, [form, fnfData, dirty, modal, runRecalculate]);
 
   const handleCalculate = useCallback(async () => {
     try {
