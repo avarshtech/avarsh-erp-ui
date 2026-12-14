@@ -52,10 +52,11 @@ const useCppHandlers = ({ doc, selection, dispatch, view, masters }) => {
   const [printing, setPrinting] = useState(false);
   // The vendor copy is the PO as saved and approved, the copy the list prints: never an open
   // amendment or unsaved edits under the live PO number (U134).
+  const docId = doc?.id;
   const print = useCallback(async () => {
     setPrinting(true);
     try {
-      const saved = await getCpp(doc.id);
+      const saved = await getCpp(docId);
       const org = getCachedOrganisation() || (await fetchAndCacheOrganisation()) || {};
       if (!printJobWorkPo(saved, cppValue(saved), org)) message.warning('Allow pop-ups to print the vendor copy.');
     } catch (e) {
@@ -63,7 +64,7 @@ const useCppHandlers = ({ doc, selection, dispatch, view, masters }) => {
     } finally {
       setPrinting(false);
     }
-  }, [doc.id, message]);
+  }, [docId, message]);
 
   return { grid, chooseProcess, addToGrid, adding, print, printing, overrideRequest, closeOverride: () => setOverrideRequest(null) };
 };
