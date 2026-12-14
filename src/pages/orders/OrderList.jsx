@@ -136,8 +136,8 @@ const OrderList = () => {
     reload();
   };
 
-  // A save from the view (the EANs) answers the order: the open view takes its new version, and the list reloads in
-  // place so Edit from a row never carries the old one
+  // A save from the view (the EANs, the branch split) hands up the changed order: the open view takes it (its new
+  // version, its new split), and the list reloads in place so its rows never show or carry the old one
   const handleOrderChange = useCallback((order) => {
     setViewingOrder(order);
     reload();

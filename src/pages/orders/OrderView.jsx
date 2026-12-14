@@ -103,12 +103,10 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
   const referBackTextareaRef = useRef(null);
   const cancelTextareaRef = useRef(null);
 
-  // Branch split: the drawer returns the saved view, so the card updates without a
-  // round trip through the parent. Reset when a different order is shown.
+  // Branch split: the drawer returns the saved split, which is handed up as the order's new allocations, so this
+  // card, the list's Branch column and the order the list reopens all show it.
   const { isMultiBranch, branchName } = useBranch();
   const [allocOpen, setAllocOpen] = useState(false);
-  const [savedAllocations, setSavedAllocations] = useState(null);
-  useEffect(() => { setSavedAllocations(null); }, [orderData?.id]);
 
   // The buyer's EANs (Phase 3a): a save hands the answered order up, so this view and the list hold its new version
   const [eanOpen, setEanOpen] = useState(false);
@@ -825,7 +823,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
 
         {/* ── Branch Allocation (multi-branch companies only) ── */}
         {isMultiBranch && (() => {
-          const rows = savedAllocations ?? orderData.allocations ?? [];
+          const rows = orderData.allocations ?? [];
           const allocated = rows.reduce((s, a) => s + (a.qty || 0), 0);
           const unallocated = (totalOrderQty || 0) - allocated;
           return (
@@ -971,7 +969,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
           open={allocOpen}
           orderId={orderData.id}
           onClose={() => setAllocOpen(false)}
-          onSaved={(view) => setSavedAllocations(view?.rows || [])}
+          onSaved={(view) => onOrderChange?.({ ...orderData, allocations: view?.rows || [] })}
         />
       )}
       <OrderEanDrawer
