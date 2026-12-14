@@ -12,6 +12,7 @@ import { computeSampleQtyRequired, stockStatusFor } from '../../utils/sampleBomM
 import { toastUnlessHandled } from '../../utils/apiError';
 import useSampleMasters from '../../hooks/useSampleMasters';
 import useBusyAction from '../../hooks/useBusyAction';
+import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import useSampleRequestDraft from './useSampleRequestDraft';
 import useDraftSaveShortcut from './useDraftSaveShortcut';
 import SampleBomPicker from './form/SampleBomPicker';
@@ -22,6 +23,7 @@ import MaterialsTable from './form/MaterialsTable';
 import SummaryBar from './form/SummaryBar';
 
 const toDate = (v) => (v ? dayjs(v) : null);
+const LIST_PATH = '/sample-requests/list';
 
 // Same sticky header card as the Supplier PO form — actions stay reachable
 // however far down the materials table the user has scrolled.
@@ -47,6 +49,9 @@ const SampleRequestForm = () => {
   // one, since draft.record still carries the version the form was loaded with
   const [savedVersion, setSavedVersion] = useState(null);
   const [isDirty, setIsDirty] = useState(false);
+  // The sidebar, browser Back and closing the tab ask before unsaved input is dropped
+  const { clearDirty } = useUnsavedChanges(isDirty);
+  const leave = useCallback(() => { clearDirty(); navigate(LIST_PATH); }, [clearDirty, navigate]);
   // 'draft' | 'submit' | null — each header button spins only for its own action
   const { busy, setBusy, busyProps } = useBusyAction();
 
@@ -236,7 +241,7 @@ const SampleRequestForm = () => {
       message.success(saved.length > 1
         ? `${saved.length} sample requests saved as draft — ${saved.map((s) => s.srNo).join(', ')}`
         : `${saved[0].srNo} saved as draft`);
-      navigate('/sample-requests/list');
+      leave();
     } catch (e) { toastUnlessHandled(message, e, 'Failed to save'); } finally { setBusy(null); }
   };
 
@@ -250,23 +255,23 @@ const SampleRequestForm = () => {
       // batch save avoids. A set is saved as drafts and submitted from the list.
       if (saved.length > 1) {
         message.success(`${saved.length} sample requests saved as draft — submit each from the list`);
-        navigate('/sample-requests/list');
+        leave();
         return;
       }
       await changeStatus(saved[0].id, SR_STATUS.SUBMITTED, saved[0].version);
       message.success(`${saved[0].srNo} submitted`);
-      navigate('/sample-requests/list');
+      leave();
     } catch (e) { toastUnlessHandled(message, e, 'Failed to submit'); } finally { setBusy(null); }
   };
 
   const handleCancel = () => {
-    if (!isDirty) { navigate('/sample-requests/list'); return; }
+    if (!isDirty) { navigate(LIST_PATH); return; }
     modal.confirm({
       title: 'Discard changes?',
       content: 'Unsaved changes will be lost.',
       okText: 'Discard',
       okButtonProps: { danger: true },
-      onOk: () => navigate('/sample-requests/list'),
+      onOk: leave,
     });
   };
 

@@ -16,6 +16,7 @@ import RecordLink from '../../../components/RecordLink';
 import ViewDialog from '../../../components/ViewDialog';
 import { ActionButton } from '../../../components/buttons';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import useDraftSaveShortcut from '../useDraftSaveShortcut';
 import FeedbackCapture from './FeedbackCapture';
 
@@ -32,7 +33,7 @@ const CLOSED_DIALOG = { open: false, id: null, srNo: null };
 
 /** Customer Comments (R2) — buyer feedback captured per SR on its own page. */
 const CustomerCommentsPage = () => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState([]);
@@ -51,6 +52,9 @@ const CustomerCommentsPage = () => {
   const footerRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  // Comments typed, imported or attached in the dialog and not saved yet
+  const [captureDirty, setCaptureDirty] = useState(false);
+  useUnsavedChanges(dialog.open && captureDirty);
 
   const canUpdate = hasPermission('sample-comments', 'update');
 
@@ -110,7 +114,20 @@ const CustomerCommentsPage = () => {
     setDetail(null);
     setSaving(false);
     setSavingDraft(false);
+    setCaptureDirty(false);
   }, []);
+
+  // Close, the X, Esc and a click outside ask before unsaved comments are dropped
+  const requestClose = useCallback(() => {
+    if (!captureDirty) { closeDialog(); return; }
+    modal.confirm({
+      title: 'Discard changes?',
+      content: 'The comments entered here are not saved and will be lost.',
+      okText: 'Discard',
+      okButtonProps: { danger: true },
+      onOk: closeDialog,
+    });
+  }, [captureDirty, closeDialog, modal]);
 
   // Never render a previous SR's feedback while the next one loads
   const fresh = detail && detail.id === dialog.id ? detail : null;
@@ -262,7 +279,7 @@ const CustomerCommentsPage = () => {
 
       <ViewDialog
         open={dialog.open}
-        onClose={closeDialog}
+        onClose={requestClose}
         width={1040}
         // No `loading` — ViewDialog would swap children for a generic blob and
         // the structured skeleton below would never paint
@@ -294,7 +311,7 @@ const CustomerCommentsPage = () => {
                 : ''}
             </Text>
             <Space>
-              <ActionButton action="close" text="Close" onClick={closeDialog} />
+              <ActionButton action="close" text="Close" onClick={requestClose} />
               {feedbackEditable && (
                 <>
                   <Button loading={savingDraft} onClick={() => runSave('draft')}>Save as Draft</Button>
@@ -337,7 +354,14 @@ const CustomerCommentsPage = () => {
             <Skeleton.Input active block style={{ height: 80 }} />
           </div>
         ) : (
-          <FeedbackCapture ref={captureRef} sr={fresh} canUpdate={canUpdate} onChanged={fetchData} onClose={closeDialog} />
+          <FeedbackCapture
+            ref={captureRef}
+            sr={fresh}
+            canUpdate={canUpdate}
+            onDirtyChange={setCaptureDirty}
+            onChanged={fetchData}
+            onClose={closeDialog}
+          />
         )}
       </ViewDialog>
     </div>
