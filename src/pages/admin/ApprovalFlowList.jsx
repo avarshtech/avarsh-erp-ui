@@ -13,7 +13,6 @@ import {
   App,
 } from 'antd';
 import {
-  PlusOutlined,
   ApartmentOutlined,
   CopyOutlined,
   LockOutlined,
@@ -233,9 +232,11 @@ const ApprovalFlowList = () => {
       render: (_, record) => (
         <Space size="small">
           <PermissionGuard module="approval-flows" operation="update">
-            <Tooltip title={record.hasHistory ? 'Edit (levels locked — clone to restructure)' : undefined}>
-              <ActionButton type="edit" onClick={() => handleEdit(record)} />
-            </Tooltip>
+            <ActionButton
+              action="edit"
+              tooltip={record.hasHistory ? 'Edit (levels locked — clone to restructure)' : undefined}
+              onClick={() => handleEdit(record)}
+            />
           </PermissionGuard>
           <PermissionGuard module="approval-flows" operation="add">
             <Tooltip title="Clone as a new inactive flow (use this to change levels of a flow with history)">
@@ -283,12 +284,7 @@ const ApprovalFlowList = () => {
             />
           </Space>
           <PermissionGuard module="approval-flows" operation="add">
-            <ActionButton
-              type="add"
-              label="New Flow"
-              icon={<PlusOutlined />}
-              onClick={handleAdd}
-            />
+            <ActionButton action="create" text="New Flow" onClick={handleAdd} />
           </PermissionGuard>
         </Space>
 
