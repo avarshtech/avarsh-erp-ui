@@ -108,7 +108,6 @@ const createEmptyLine = () => ({
   processes: [],
   processAllowances: [],
   totalQty: null,
-  cadPreviewUrl: null,
   _cadFileId: null,
   isPoGenerated: false,
   remarks: '',
@@ -132,7 +131,7 @@ const resetItemFields = (line) => ({
   _savedBaseQty: null, overrideBaseQty: null, overrideBaseQtyColor: null,
   partsName: '', processes: [], processAllowances: [],
   consumptionMode: 'SIMPLE', consumptionMatrix: null, variantMapping: null,
-  cadPreviewUrl: null, _cadFileId: null, _cadFileName: null, _cadStagedFile: null,
+  _cadFileId: null, _cadFileName: null, _cadStagedFile: null,
   _cadToDelete: line?._cadFileId || line?._cadToDelete || null,
 });
 
@@ -414,7 +413,6 @@ const BOMForm = () => {
               variantMapping: l.variantMapping || null,
               totalQty: l.totalQty,
               _savedBaseQty: l.baseQty || null,
-              cadPreviewUrl: null,
               _cadFileId: null,
               isPoGenerated: l.isPoGenerated || false,
               remarks: l.remarks || '',
@@ -452,19 +450,23 @@ const BOMForm = () => {
 
           setLines(mappedLines);
 
-          // Load CAD files for fabric lines only (async, non-blocking — doesn't block skeleton)
+          // Look up each fabric line's CAD marker (async, non-blocking — doesn't block skeleton).
+          // Only the file's metadata is needed for the tick and its name; the file is not downloaded.
           const linesWithId = mappedLines.filter((l) => l.id && isFabricCategory(l));
           for (const l of linesWithId) {
             getFilesByEntity('BOM_LINE', l.id)
               .then((files) => {
                 const cadFile = (files?.data || files || []).find((f) => f.fileCategory === 'CAD_MARKER');
                 if (!cadFile) return;
-                return downloadFileAsBlob(cadFile.fileId).then((blob) => {
-                  const url = URL.createObjectURL(blob);
-                  setLines((prev) => prev.map((line) =>
-                    line.id === l.id ? { ...line, cadPreviewUrl: url, _cadFileId: cadFile.fileId, _cadFileName: cadFile.originalFilename } : line,
-                  ));
-                });
+                setLines((prev) => prev.map((line) => {
+                  if (line.id !== l.id) return line;
+                  // A replacement was staged (or the item changed) before this answer arrived: the
+                  // saved marker is not shown again, only queued for deletion on save.
+                  if (line._cadStagedFile || line.itemId !== l.itemId) {
+                    return { ...line, _cadToDelete: line._cadToDelete || cadFile.fileId };
+                  }
+                  return { ...line, _cadFileId: cadFile.fileId, _cadFileName: cadFile.originalFilename };
+                }));
               })
               .catch(() => { /* CAD file unavailable */ });
           }
@@ -1253,7 +1255,7 @@ const BOMForm = () => {
     // Every figure below is computed from the line being mapped. Reading lines[idx] here took the
     // figures of a different line once a PO-generated line had been filtered out ahead of it (U028).
     const cleanLines = lines.filter((l) => !l.isPoGenerated).map((line) => {
-      const { key, availableVariants, primaryUom, primaryUomId, secondaryUom, secondaryUomId, itemName: _in, categoryName: _cn, subCategoryName: _sn, itemTypeName: _itn, colorInvalid: _ci, overrideBaseQty: _obq, overrideBaseQtyColor: _obqc, _savedBaseQty, cadPreviewUrl: _cpu, _cadUploading, _cadFileName, _cadFileId, _cadStagedFile, _cadToDelete, variants: _v, categoryId: _cid, subCategoryId: _scid, isPoGenerated: _ipg, _processNames, ...rest } = line;
+      const { key, availableVariants, primaryUom, primaryUomId, secondaryUom, secondaryUomId, itemName: _in, categoryName: _cn, subCategoryName: _sn, itemTypeName: _itn, colorInvalid: _ci, overrideBaseQty: _obq, overrideBaseQtyColor: _obqc, _savedBaseQty, _cadUploading, _cadFileName, _cadFileId, _cadStagedFile, _cadToDelete, variants: _v, categoryId: _cid, subCategoryId: _scid, isPoGenerated: _ipg, _processNames, ...rest } = line;
       return ({
       ...rest,
       // For VARIANT_PER_SIZE, clear variantId (variants come from variantMapping)
@@ -2208,7 +2210,7 @@ const BOMForm = () => {
           const isDisabled = !record.itemId || (!record.variantId && (record.availableVariants || []).length > 1);
 
           // Show file name tooltip if CAD is uploaded or staged
-          if (record.cadPreviewUrl || record._cadFileId || record._cadStagedFile) {
+          if (record._cadFileId || record._cadStagedFile) {
             const isStaged = !record._cadFileId && record._cadStagedFile;
             return (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -2225,7 +2227,6 @@ const BOMForm = () => {
                       // pre-existing `_cadToDelete` that may have been queued
                       // during a replace-then-remove sequence.
                       updateLineMulti(record.key, {
-                        cadPreviewUrl: null,
                         _cadFileId: null,
                         _cadFileName: null,
                         _cadStagedFile: null,
@@ -2244,16 +2245,12 @@ const BOMForm = () => {
               showUploadList={false}
               disabled={isDisabled}
               beforeUpload={(file) => {
-                const isImage = file.type?.startsWith('image/');
-                const previewUrl = isImage ? URL.createObjectURL(file) : null;
-
                 // Always stage — both new and existing lines. If this line
                 // already had a persisted CAD, queue it for deletion so a
                 // failed upload on save doesn't orphan the slot. New-line
                 // `toDelete` carry-over (from a previous pick-then-pick on the
                 // same unsaved line) is preserved.
                 updateLineMulti(record.key, {
-                  cadPreviewUrl: previewUrl,
                   _cadFileName: file.name,
                   _cadStagedFile: file,
                   _cadFileId: null,
