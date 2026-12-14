@@ -15,7 +15,9 @@ import MaterialStockPanel from '../components/MaterialStockPanel';
 import MarkerUploadCard from '../components/MarkerUploadCard';
 import PpSampleGate from '../components/PpSampleGate';
 import ReferBackNotice from '../components/ReferBackNotice';
-import { PO_TYPE, PO_ACTION, isPpApproved, computeVariancePercent, VARIANCE_THRESHOLD } from '../../../utils/productionConstants';
+import {
+  PO_TYPE, PO_ACTION, isPpApproved, computeVariancePercent, computePlannedQty, VARIANCE_THRESHOLD,
+} from '../../../utils/productionConstants';
 import {
   getConfirmedOrders, getOrderForPo, getConsumptionComparison, getStockByBom, getPpApprovalStatus, setPpApprovalStatus,
 } from '../../../services/po/production/productionLookupService';
@@ -153,7 +155,7 @@ const CuttingPoForm = () => {
     setOrder((o) => ({ ...o, allowancePercent: val }));
     onItemsChange(items.map((i) => ({
       ...i, allowancePercent: val,
-      plannedQty: Math.ceil((i.orderQty || 0) * (1 + val / 100)),
+      plannedQty: computePlannedQty(i.orderQty, val),
     })));
   };
 

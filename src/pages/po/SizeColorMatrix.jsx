@@ -1,6 +1,7 @@
 import { useMemo, useCallback } from 'react';
 import { Table, InputNumber, Typography } from 'antd';
 import { numericInputProps } from '../../utils/inputHelpers';
+import { computePlannedQty } from '../../utils/productionConstants';
 
 const { Text } = Typography;
 
@@ -10,7 +11,7 @@ const SizeColorMatrix = ({ items, onChange, editable = true, allowanceEditable =
     const item = { ...updated[index] };
     item[field] = value;
     if (field === 'allowancePercent') {
-      item.plannedQty = Math.ceil((item.orderQty || 0) * (1 + (value || 0) / 100));
+      item.plannedQty = computePlannedQty(item.orderQty, value);
     }
     updated[index] = item;
     onChange(updated);

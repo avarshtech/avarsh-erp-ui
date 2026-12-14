@@ -155,9 +155,14 @@ export const getVarianceStatus = (variancePercent) => {
 
 // ==================== CALC HELPERS ====================
 
-// PRD §3.3: Planned Qty = Order Qty + (Order Qty × Allowance %).
-export const computePlannedQty = (orderQty, allowancePercent) =>
-  Math.ceil((Number(orderQty) || 0) * (1 + (Number(allowancePercent) || 0) / 100));
+// PRD §3.3: Planned Qty = Order Qty + (Order Qty × Allowance %), rounded up — the server's rule
+// (ProductionLookupService.plannedQty: allowance ÷ 100 to six places, then the ceiling). Worked in whole
+// millionths, so binary floats never add a piece: 100 at 10% is 110, not ceil(110.00000000000001) = 111.
+export const computePlannedQty = (orderQty, allowancePercent) => {
+  const qty = Math.round(Number(orderQty) || 0);
+  const factor = 1000000 + Math.round((Number(allowancePercent) || 0) * 10000);
+  return Math.ceil((qty * factor) / 1000000);
+};
 
 // PRD §4.1: variance % = ((CAD − BOM) / BOM) × 100.
 export const computeVariancePercent = (cadPerPc, bomPerPc) => {
