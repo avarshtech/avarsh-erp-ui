@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { App, Card, Steps, Form, Button, Space, Typography, Tag, Alert, Grid, InputNumber } from 'antd';
 import { HomeOutlined, CarOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -51,11 +51,17 @@ const FinishingPoGenerateWizard = () => {
 
   useEffect(() => { getConfirmedOrders().then(setOrders); getVendors('FINISHING').then(setVendors); }, []);
 
+  // An answer for an order picked before the current one is dropped, so the work orders offered are always the
+  // selected order's (U155)
+  const orderRequest = useRef(0);
   const handleOrderSelect = useCallback(async (orderId) => {
+    const mine = ++orderRequest.current;
     form.setFieldValue('workOrderId', undefined);
+    setWorkOrders([]); // the previous order's work orders are not offered while this one loads
     const [wos, pp, existing] = await Promise.all([
       getApprovedWorkOrders(orderId), getPpApprovalStatus(orderId), getFinishingPosByOrder(orderId).catch(() => []),
     ]);
+    if (mine !== orderRequest.current) return;
     setWorkOrders(wos); setPpStatus(pp);
     const nowCovered = coveredProcesses(existing);
     setCovered(nowCovered);

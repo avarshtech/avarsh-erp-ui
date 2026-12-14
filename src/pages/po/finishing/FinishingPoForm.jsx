@@ -42,24 +42,32 @@ const FinishingPoForm = () => {
   const { setBusy, busyProps } = useBusyAction();
 
   useEffect(() => {
+    // A late answer for another PO (the route moved on) is dropped (U155)
+    let alive = true;
     getFinishingPo(id).then(async (record) => {
+      if (!alive) return undefined;
       if (!record) { message.error('Finishing PO not found'); return navigate(listPath(LIST)); }
       setPo(record);
       // Only the units of the branch this PO is made at (it follows its work order)
-      getProcessingUnits('UNIT', record.branchId).then(setUnits);
+      getProcessingUnits('UNIT', record.branchId).then((list) => { if (alive) setUnits(list); });
       setItems(record.items || []);
-      setPpStatus(await getPpApprovalStatus(record.orderId));
+      const pp = await getPpApprovalStatus(record.orderId);
+      if (!alive) return undefined;
+      setPpStatus(pp);
       if ((record.processes || []).some((p) => p.processName === FINISHING_PROCESS.PACKING)) {
-        setStock(await getStockByBom(record, 'packing', { plannedQty: record.totalPlannedQty, branchId: record.branchId }));
+        const rows = await getStockByBom(record, 'packing', { plannedQty: record.totalPlannedQty, branchId: record.branchId });
+        if (!alive) return undefined;
+        setStock(rows);
       }
-      setInitialValues({
+      return setInitialValues({
         plannedStartDate: record.plannedStartDate ? dayjs(record.plannedStartDate) : null,
         plannedEndDate: record.plannedEndDate ? dayjs(record.plannedEndDate) : null,
         processingUnitId: record.processingUnitId,
         vendorRate: record.vendorRate, vendorDeliveryDate: record.vendorDeliveryDate ? dayjs(record.vendorDeliveryDate) : null,
         remarks: record.remarks,
       });
-    }).finally(() => setBooting(false));
+    }).finally(() => { if (alive) setBooting(false); });
+    return () => { alive = false; };
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The PO's one Rate/Pc on every matrix row (its items carry no rate of their own), so the row

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { App, Card, Form, Tabs, Col, Input, InputNumber, Button, Typography, Space, Spin, Alert } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -65,23 +65,38 @@ const CuttingPoForm = () => {
 
   useEffect(() => { getConfirmedOrders().then(setOrders); }, []);
 
+  // Each order pick and each stock fetch is numbered: an answer for an older one is dropped, so the PO is
+  // never built from an order the select no longer shows (U155)
+  const orderRequest = useRef(0);
+  const stockRequest = useRef(0);
+
+  // The server's figures as they come: Allocated is what other POs have reserved, so Available
+  // and the shortage include them (U128). branchId: the branch the PO is made at, once known (U148).
+  const loadStock = useCallback((o, opts) => {
+    const mine = ++stockRequest.current;
+    return getStockByBom(o, 'fabric', opts)
+      .then((rows) => { if (mine === stockRequest.current) setStock(rows); })
+      .catch(() => { /* the interceptor has said why; the panel keeps its rows */ });
+  }, []);
+
   // plannedQty: the PO's total when editing; a fresh order's own planned rows otherwise.
   // Both the consumption totals and the stock requirement are per-piece × this total.
-  // branchId: the edited PO's own, or the form's (a new PO); the form is not mounted while an edit loads
-  const hydrateFromOrder = useCallback(async (orderId, cadPerPc, plannedQty, branchId = form.getFieldValue('branchId')) => {
+  // branchId: the edited PO's own, or the one a fresh pick starts with. Resolves to null when a later pick took over.
+  const hydrateFromOrder = useCallback(async (orderId, cadPerPc, plannedQty, branchId) => {
+    const mine = ++orderRequest.current;
     const [o, pp, alloc] = await Promise.all([
       getOrderForPo(orderId), getPpApprovalStatus(orderId),
       getOrderAllocations(orderId).catch(() => null),
     ]);
+    if (mine !== orderRequest.current) return null;
     const total = plannedQty ?? sum(o.items || [], 'plannedQty');
     const cons = await getConsumptionComparison(o, cadPerPc, total);
+    if (mine !== orderRequest.current) return null;
     setOrder(o); setConsumption(cons); setPpStatus(pp);
     setAllocations(alloc?.rows || []);
-    // The server's figures as they come: Allocated is what other POs have reserved, so Available
-    // and the shortage include them (U128).
-    setStock(await getStockByBom(o, 'fabric', { cadPerPc: cons[0]?.cadPerPc, plannedQty: total, branchId }));
+    await loadStock(o, { cadPerPc: cons[0]?.cadPerPc, plannedQty: total, branchId });
     return o;
-  }, [form]);
+  }, [loadStock]);
 
   // Edit: load existing PO
   useEffect(() => {
@@ -90,6 +105,7 @@ const CuttingPoForm = () => {
       if (!po) { message.error('Cutting PO not found'); return navigate(listPath(LIST)); }
       setSaved(po);
       const o = await hydrateFromOrder(po.orderId, po.cadConsumptionPerPc, po.totalPlannedQty, po.branchId);
+      if (!o) return;
       setItems(po.items || []);
       getCuttingPoCoverage(po.orderId, id).then(setCoverage);
       if (o && po.allowancePercent != null && o.allowancePercent !== po.allowancePercent) {
@@ -106,18 +122,23 @@ const CuttingPoForm = () => {
   }, [id, isEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleOrderSelect = async (orderId) => {
-    const o = await hydrateFromOrder(orderId);
-    setItems((o.items || []).map((i) => ({ ...i, ratePerPiece: 0 })));
-    setAllowanceWarn(null);
     // A fresh pick of the order clears the allocation; a single-branch company
     // has no picker, so its branch is the only one there is.
-    form.setFieldsValue({ orderAllocationId: undefined, branchId: isMultiBranch ? undefined : effectiveBranchId, processingUnitId: undefined, processingUnitName: '' });
-    getCuttingPoCoverage(orderId).then(setCoverage);
+    const branchId = isMultiBranch ? undefined : effectiveBranchId;
+    const o = await hydrateFromOrder(orderId, undefined, undefined, branchId);
+    if (!o) return; // a later pick took over
+    setItems((o.items || []).map((i) => ({ ...i, ratePerPiece: 0 })));
+    setAllowanceWarn(null);
+    form.setFieldsValue({ orderAllocationId: undefined, branchId, processingUnitId: undefined, processingUnitName: '' });
+    const mine = orderRequest.current;
+    getCuttingPoCoverage(orderId).then((c) => { if (mine === orderRequest.current) setCoverage(c); });
   };
 
+  // The allocation fixes the branch the PO is made at, so the fabric stock is read again for it (U148)
   const handleAllocationSelect = (allocationId) => {
     const row = allocations.find((a) => a.id === allocationId);
     form.setFieldsValue({ branchId: row?.branchId, processingUnitId: undefined, processingUnitName: '' });
+    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: row?.branchId });
   };
 
   const thisPoQty = sum(items, 'plannedQty');
@@ -140,7 +161,7 @@ const CuttingPoForm = () => {
 
   const refreshStock = (rows) => {
     setConsumption(rows);
-    if (order) getStockByBom(order, 'fabric', { cadPerPc: rows[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId') }).then(setStock);
+    if (order) loadStock(order, { cadPerPc: rows[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId') });
   };
 
   // Editing Planned Qty re-derives the BOM-based requirement (per-garment from BOM × planned qty)
@@ -149,7 +170,7 @@ const CuttingPoForm = () => {
     setItems(newItems);
     const total = sum(newItems, 'plannedQty');
     setConsumption((cons) => cons.map((r) => ({ ...r, plannedQty: total })));
-    if (order) getStockByBom(order, 'fabric', { cadPerPc: consumption[0]?.cadPerPc, plannedQty: total, branchId: form.getFieldValue('branchId') }).then(setStock);
+    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: total, branchId: form.getFieldValue('branchId') });
   };
 
   // Allowance % is editable on the PO (decision ②) — default comes from the
@@ -185,6 +206,8 @@ const CuttingPoForm = () => {
     let values;
     try { values = await form.validateFields(); }
     catch { return message.warning('Please complete the required fields in General'); }
+    // The PO is built from the order on screen; until the picked one has loaded, that is still the previous one
+    if (String(order?.id) !== String(values.orderId)) return message.warning('The selected order is still loading — try again in a moment');
     if (!items.length || items.some((i) => !i.ratePerPiece || i.ratePerPiece <= 0)) {
       return message.warning('Enter a rate/price for every size-color row before saving');
     }

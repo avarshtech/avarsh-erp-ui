@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { App, Card, Form, Tabs, Col, Input, InputNumber, Button, Tag, Space, Typography, Spin, Alert } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -67,14 +67,29 @@ const WorkOrderForm = () => {
 
   useEffect(() => { getConfirmedOrders().then(setOrders); getSewingLines().then(setLines); }, []);
 
-  // branchId: the edited Work Order's own, or the form's (a new one); the form is not mounted while an edit loads
-  const hydrateOrder = useCallback(async (orderId, branchId = form.getFieldValue('branchId')) => {
+  // Each order pick and each stock fetch is numbered: an answer for an older one is dropped, so the work order is
+  // never built from an order (or its cutting POs) the select no longer shows (U155)
+  const orderRequest = useRef(0);
+  const stockRequest = useRef(0);
+
+  // The server's reservation-aware figures, unchanged (U128); branchId: where the work order is made, once known (U148)
+  const loadStock = useCallback((o, opts) => {
+    const mine = ++stockRequest.current;
+    return getStockByBom(o, 'trim', opts)
+      .then((rows) => { if (mine === stockRequest.current) setStock(rows); })
+      .catch(() => { /* the interceptor has said why; the panel keeps its rows */ });
+  }, []);
+
+  // branchId: the edited Work Order's own; a new one's is its cutting PO's, not known yet.
+  // Resolves to null when a later pick took over.
+  const hydrateOrder = useCallback(async (orderId, branchId) => {
+    const mine = ++orderRequest.current;
     const [o, pp, cps] = await Promise.all([getOrderForPo(orderId), getPpApprovalStatus(orderId), getApprovedCuttingPos(orderId)]);
+    if (mine !== orderRequest.current) return null;
     setOrder(o); setPpStatus(pp); setCuttingPos(cps);
-    // The server's reservation-aware figures, unchanged (U128)
-    setStock(await getStockByBom(o, 'trim', { branchId }));
+    await loadStock(o, { branchId });
     return o;
-  }, [form]);
+  }, [loadStock]);
 
   // Consumption is settled on the cutting PO; a work order inherits it and does not
   // review it again, so there is no consumption screen here.
@@ -89,6 +104,7 @@ const WorkOrderForm = () => {
       if (!wo) { message.error('Work Order not found'); return navigate(listPath(LIST)); }
       setSaved(wo);
       const o = await hydrateOrder(wo.orderId, wo.branchId);
+      if (!o) return;
       getWorkOrderCoverage(wo.orderId, id).then(setCoverage);
       getWorkOrderJobWorkGaps(wo.orderId).then(setJobWorkGaps);
       if (o && wo.allowancePercent != null && o.allowancePercent !== wo.allowancePercent) {
@@ -114,19 +130,23 @@ const WorkOrderForm = () => {
   const handleOrderSelect = async (orderId) => {
     form.setFieldValue('cuttingPoId', undefined); setCuttingPo(null); setItems([]);
     setAllowanceWarn(null);
-    const o = await hydrateOrder(orderId);
+    setJobWorkGaps([]);
+    const o = await hydrateOrder(orderId, null);
+    if (!o) return; // a later pick took over
     // the order's delivery date (its earliest line dispatch date) is the default; still editable
     form.setFieldValue('plannedDeliveryDate', o?.deliveryDate ? dayjs(o.deliveryDate) : null);
-    getWorkOrderCoverage(orderId).then(setCoverage);
-    setJobWorkGaps([]);
-    getWorkOrderJobWorkGaps(orderId).then(setJobWorkGaps);
+    const mine = orderRequest.current;
+    getWorkOrderCoverage(orderId).then((c) => { if (mine === orderRequest.current) setCoverage(c); });
+    getWorkOrderJobWorkGaps(orderId).then((g) => { if (mine === orderRequest.current) setJobWorkGaps(g); });
   };
 
   const handleCuttingPoSelect = async (cpId) => {
     const cp = cuttingPos.find((c) => c.id === cpId);
     if (cp && order) applyCuttingPo(cp, order);
-    // Made where the cutting was: the unit picker narrows to that branch's units
+    // Made where the cutting was: the unit picker narrows to that branch's units, and the trim
+    // stock is read again for that branch and the cutting PO's quantities (U148)
     form.setFieldsValue({ branchId: cp?.branchId, processingUnitId: undefined, processingUnitName: '' });
+    if (cp && order) loadStock(order, { plannedQty: sum(cp.items || order.items || [], 'plannedQty'), branchId: cp.branchId });
   };
 
   const applyBulkRate = () => {
@@ -139,7 +159,7 @@ const WorkOrderForm = () => {
   const onItemsChange = (newItems) => {
     setItems(newItems);
     const total = sum(newItems, 'plannedQty');
-    if (order) getStockByBom(order, 'trim', { plannedQty: total, branchId: form.getFieldValue('branchId') }).then(setStock);
+    if (order) loadStock(order, { plannedQty: total, branchId: form.getFieldValue('branchId') });
   };
 
   const thisPoQty = sum(items, 'plannedQty');
@@ -178,6 +198,8 @@ const WorkOrderForm = () => {
     let values;
     try { values = await form.validateFields(); }
     catch { return message.warning('Please complete the required fields in General'); }
+    // The work order is built from the order on screen; until the picked one has loaded, that is still the previous one
+    if (String(order?.id) !== String(values.orderId)) return message.warning('The selected order is still loading — try again in a moment');
     if (!cuttingPo) return message.warning('Select an approved Cutting PO');
     if (!items.length || items.some((i) => !i.ratePerPiece || i.ratePerPiece <= 0)) {
       return message.warning('Enter a rate/price for every size-color row before saving');
