@@ -1,15 +1,15 @@
 import { Drawer, Descriptions, Divider, Typography } from 'antd';
 import { ActionButton } from '../../../components/buttons';
-import { formatDate, formatNumber } from '../../../utils/formatters';
+import { formatDate } from '../../../utils/formatters';
 import AdjustmentCountTable from './AdjustmentCountTable';
+import VarianceByUnit from './VarianceByUnit';
+import { varianceByUnit } from './adjustmentVariance';
 
 const { Text } = Typography;
 
 const AdjustmentViewDrawer = ({ open, onClose, record }) => {
   if (!record) return null;
 
-  const totalVarianceQty = record.totalVarianceQty ?? (record.items || []).reduce((s, i) => s + (i.variance || 0), 0);
-  const uom = record.uom || record.items?.[0]?.uom || '';
 
   return (
     <Drawer
@@ -37,9 +37,7 @@ const AdjustmentViewDrawer = ({ open, onClose, record }) => {
       <Descriptions size="small" column={{ xs: 1, sm: 2 }} title="Variance Summary">
         <Descriptions.Item label="Items Count">{record.items?.length || 0}</Descriptions.Item>
         <Descriptions.Item label="Total Variance">
-          <Text strong style={{ color: totalVarianceQty < 0 ? 'var(--error-color)' : totalVarianceQty > 0 ? 'var(--success-color)' : undefined }}>
-            {totalVarianceQty >= 0 ? '+' : ''}{formatNumber(totalVarianceQty, 2)} <Text type="secondary">{uom}</Text>
-          </Text>
+          <VarianceByUnit totals={varianceByUnit(record)} />
         </Descriptions.Item>
       </Descriptions>
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { App, Table, Card, Space, Input, Select, DatePicker, Row, Col, Typography } from 'antd';
+import { App, Table, Card, Space, Input, Select, DatePicker, Row, Col } from 'antd';
 import { SearchOutlined, FileTextOutlined, SwapOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -15,11 +15,12 @@ import { getAllCategories, getAllSubCategories } from '../../../services/master/
 import { useStore } from '../../../context/StoreContext';
 import { formatNumber } from '../../../utils/formatters';
 import AdjustmentViewDrawer from './AdjustmentViewDrawer';
+import VarianceByUnit from './VarianceByUnit';
+import { varianceByUnit, absVarianceByUnit } from './adjustmentVariance';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
 
 const { RangePicker } = DatePicker;
-const { Text } = Typography;
 
 const fyStart = (today = dayjs()) => (today.month() + 1 >= 4 ? today.startOf('year').month(3) : today.subtract(1, 'year').startOf('year').month(3)).startOf('day');
 const fyEnd = (today = dayjs()) => fyStart(today).add(1, 'year').subtract(1, 'day').endOf('day');
@@ -113,7 +114,11 @@ const StockAdjustmentList = () => {
       const d = dayjs(a.adjustmentDate);
       return d.isAfter(start.subtract(1, 'ms')) && d.isBefore(end.add(1, 'ms'));
     });
-    const totalVariance = filtered.reduce((sum, a) => sum + Math.abs(a.totalVarianceQty || 0), 0);
+    // Per unit: kg, pcs and m are not added together (U242)
+    const byUnit = absVarianceByUnit(filtered);
+    const totalVariance = byUnit.length
+      ? byUnit.map(({ uom, qty }) => `${formatNumber(qty, 2)}${uom ? ` ${uom}` : ''}`).join(' · ')
+      : formatNumber(0, 2);
     return { totalFy: inFy.length, totalVariance };
   }, [filtered]);
 
@@ -138,14 +143,7 @@ const StockAdjustmentList = () => {
     { title: 'Items', dataIndex: 'items', key: 'itemsCount', width: 80, align: 'center', render: (items) => items?.length || 0 },
     {
       title: 'Total Variance', key: 'totalVarianceQty', width: 160, align: 'center',
-      render: (_, r) => {
-        const q = r.totalVarianceQty || 0;
-        return (
-          <Text strong style={{ color: q < 0 ? 'var(--error-color)' : q > 0 ? 'var(--success-color)' : undefined }}>
-            {q >= 0 ? '+' : ''}{formatNumber(q, 2)} <Text type="secondary">{r.uom}</Text>
-          </Text>
-        );
-      },
+      render: (_, r) => <VarianceByUnit totals={varianceByUnit(r)} />,
     },
     { title: 'Adjusted By', dataIndex: 'adjustedBy', key: 'adjustedBy', width: 160, align: 'center' },
     {
@@ -171,7 +169,7 @@ const StockAdjustmentList = () => {
           <StatCard title="Total Adjustments" value={stats.totalFy} color="var(--primary-color)" icon={<FileTextOutlined />} />
         </Col>
         <Col xs={12} sm={12}>
-          <StatCard title="Total Variance" value={formatNumber(stats.totalVariance, 2)} color="var(--warning-color)" icon={<SwapOutlined />} />
+          <StatCard title="Total Variance" value={stats.totalVariance} color="var(--warning-color)" icon={<SwapOutlined />} />
         </Col>
       </Row>
 
