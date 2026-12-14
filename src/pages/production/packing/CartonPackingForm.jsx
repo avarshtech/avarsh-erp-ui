@@ -161,10 +161,12 @@ const CartonPackingForm = () => {
   /** Sizes in preset order — the persisted qty maps are unordered (utils/orderSizes). */
   const resolveSizes = useCallback((order) => resolveOrderSizes(order, presetsRef.current), []);
 
-  const handleOrderSelect = useCallback(
-    (orderNo) => {
-      const order = orderOptions.find((o) => o.orderNo === orderNo);
-      if (!order) return;
+  // The order the carton groups on screen were entered for, so a change of order can be undone
+  const groupsOrderNoRef = useRef(null);
+
+  const applyOrder = useCallback(
+    (order) => {
+      groupsOrderNoRef.current = order.orderNo;
       setOrderId(order.id);
       setSizes(resolveSizes(order));
       setOrderPos(orderPosOf(order));
@@ -189,7 +191,36 @@ const CartonPackingForm = () => {
       });
       setIsDirty(true);
     },
-    [orderOptions, form, resolveSizes],
+    [form, resolveSizes],
+  );
+
+  /*
+   * Carton groups belong to the order they were entered for: their buyer POs and size keys are that order's. Another
+   * order clears them, after a confirm; keeping them saved the first order's POs and sizes against the second.
+   */
+  const handleOrderSelect = useCallback(
+    (orderNo) => {
+      const order = orderOptions.find((o) => o.orderNo === orderNo);
+      if (!order) return;
+      const previous = groupsOrderNoRef.current;
+      if (!groups.length || order.id === orderId) {
+        applyOrder(order);
+        return;
+      }
+      modal.confirm({
+        title: 'Change the order?',
+        content: `The ${groups.length} carton group(s) entered for ${previous} will be cleared: their buyer POs and sizes belong to that order.`,
+        okText: 'Change order',
+        okButtonProps: { danger: true },
+        cancelText: `Keep ${previous}`,
+        onOk: () => {
+          setGroups([]);
+          applyOrder(order);
+        },
+        onCancel: () => form.setFieldsValue({ orderNo: previous }),
+      });
+    },
+    [orderOptions, groups.length, orderId, applyOrder, modal, form],
   );
 
   // ── Derived ──────────────────────────────────────────────────────────────────
