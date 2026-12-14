@@ -107,6 +107,9 @@ const PtSlabMaster = ({ onDirtyChange }) => {
       setSubmitting(true);
       const payload = {
         ...values,
+        // Payroll looks slabs up by the upper-case code, and the match is case-sensitive: a slab
+        // saved as "tn" was never found and nobody in its band paid PT. Re-saving an old one fixes it.
+        stateCode: String(values.stateCode || '').trim().toUpperCase(),
         effectiveFrom: values.effectiveFrom?.format('YYYY-MM-DD'),
       };
       if (selectedId) {
@@ -153,7 +156,13 @@ const PtSlabMaster = ({ onDirtyChange }) => {
       onValuesChange={() => { if (!skipDirty.current) markDirty(true); }}
       disabled={isReadOnly}
     >
-      <Form.Item name="stateCode" label="State Code" rules={[{ required: true, message: 'Enter state code' }]}>
+      <Form.Item
+        name="stateCode"
+        label="State Code"
+        // Stored as shown: the box only looked upper case, and kept what was typed
+        getValueFromEvent={(e) => e.target.value.toUpperCase()}
+        rules={[{ required: true, message: 'Enter state code' }]}
+      >
         <Input placeholder="e.g., TN" maxLength={2} style={{ textTransform: 'uppercase' }} />
       </Form.Item>
       <Form.Item name="halfYearlyIncomeFrom" label="From Amount (Half-Yearly)" rules={[{ required: true, message: 'Enter from amount' }]}>
