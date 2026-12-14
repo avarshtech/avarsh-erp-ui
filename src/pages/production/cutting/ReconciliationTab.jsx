@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Card, Table, Space, Row, Col, Progress, Alert, InputNumber, Checkbox, Spin, Tag, Button, Tooltip } from 'antd';
 import { InboxOutlined, ScissorOutlined, DeleteOutlined, RestOutlined, RollbackOutlined } from '@ant-design/icons';
 import StatCard from '../../../components/StatCard';
 import { FormSelect } from '../../../components/form';
 import { formatNumber } from '../../../utils/formatters';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getReconciliation, saveEndBit, returnToInventory, getCutPos } from '../../../services/production/cuttingService';
@@ -48,20 +49,47 @@ const ReconciliationTab = () => {
 
   const pickCutPo = (v) => { selectCutPo(cutPos.find((p) => p.id === v)); setCutPoId(v); };
 
+  // The Cut PO on screen now, so a reply that lands after the user moved to another one is dropped
+  const shownPoRef = useRef(cutPoId);
+  useEffect(() => { shownPoRef.current = cutPoId; }, [cutPoId]);
+
   const load = useCallback(async () => {
     if (!cutPoId) return;
     setLoading(true);
     setSelectedRolls([]);
-    try { setRecon(await getReconciliation(cutPoId)); }
-    catch { message.error('Failed to load reconciliation'); } finally { setLoading(false); }
+    try {
+      const next = await getReconciliation(cutPoId);
+      if (shownPoRef.current === cutPoId) setRecon(next);
+    } catch { message.error('Failed to load reconciliation'); } finally { setLoading(false); }
   }, [cutPoId, message]);
 
   useEffect(() => { load(); }, [load]);
 
-  const handleEndBit = useCallback(async (rollNo, patch) => {
-    const updated = await saveEndBit(cutPoId, rollNo, patch);
-    setRecon(updated);
-  }, [cutPoId]);
+  /*
+   * End-bit saves (weight and Reusable) go to the server one at a time, in the order they were made: two at
+   * once could both insert the roll's first end-bit row, and a reply landing out of order could put an older
+   * weight back on screen, which Return End-Bit then credits to stock. Only the newest reply is shown, and a
+   * refused save re-reads the register so the field shows what is stored.
+   */
+  const saveQueue = useRef(Promise.resolve());
+  const saveSeq = useRef(0);
+  const handleEndBit = useCallback((rollNo, patch) => {
+    const poId = cutPoId;
+    saveSeq.current += 1;
+    const seq = saveSeq.current;
+    const run = async () => {
+      let next = null;
+      try {
+        next = await saveEndBit(poId, rollNo, patch);
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Could not save the end-bit');
+        next = await getReconciliation(poId).catch(() => null);
+      }
+      if (next && seq === saveSeq.current && shownPoRef.current === poId) setRecon(next);
+    };
+    saveQueue.current = saveQueue.current.then(run);
+    return saveQueue.current;
+  }, [cutPoId, message]);
 
   const returnableQty = useCallback((row) => (row.status === 'IN_STOCK' ? row.received : row.endBit), []);
   const isReturnable = useCallback((row) => !row.returned && returnableQty(row) > 0, [returnableQty]);
@@ -76,6 +104,8 @@ const ReconciliationTab = () => {
       content: `${breakdown} — total ${totalKg.toFixed(3)} kg will be stocked back under one Fabric Return Note.`,
       okText: 'Return to Inventory', cancelText: 'Cancel',
       onOk: async () => {
+        // An end-bit weight still being saved is stored before the return reads it
+        await saveQueue.current;
         const updated = await returnToInventory(cutPoId, list.map((r) => r.rollNo));
         setRecon(updated);
         setSelectedRolls([]);
