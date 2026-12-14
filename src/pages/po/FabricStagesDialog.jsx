@@ -210,10 +210,17 @@ const FabricStagesDialog = ({
         };
       }).filter(Boolean);
 
-      // Extract only new stages for the addStages API, but pass the full ordered list
+      // Extract only new stages for the addStages API
       const newOnly = orderedResult.filter((s) => !s._isExisting).map(({ _isExisting, ...rest }) => rest);
+      // New stages that all follow the existing ones are appended on the server, to the stages it
+      // holds now, so a completion recorded since this view opened is kept. Only a new stage dragged
+      // in between existing ones needs the full reordered list, which replaces them all (U172).
+      const existingCount = orderedResult.filter((s) => s._isExisting).length;
+      const appendedAtEnd = orderedResult.slice(0, existingCount).every((s) => s._isExisting);
       if (newOnly.length === 0) {
         onSave(null);
+      } else if (appendedAtEnd) {
+        onSave(newOnly);
       } else {
         // Pass full reordered list so caller can rebuild the stages array in correct order
         onSave(newOnly, orderedResult);
