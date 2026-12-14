@@ -9,6 +9,7 @@ import useActionRunner from '../../../hooks/useActionRunner';
 import useEditParam from '../../../hooks/useEditParam';
 import { useBranch } from '../../../context/BranchContext';
 import { JOB_WORK_PO_PATH } from '../../../utils/jobWorkConstants';
+import { listPath } from '../../../utils/listMemory';
 import { validateGpo, requirementCards, gpoLineLabel } from '../../../utils/garmentProcessPoCalc';
 import { refetchGpoLines } from '../../../utils/jobWorkRefetch';
 import { getGpoAudit } from '../../../services/po/garmentProcessPo/garmentProcessPoService';
@@ -73,7 +74,7 @@ const GarmentProcessPoForm = () => {
   const units = useJobWorkUnits(po.doc?.branchId ?? (activeBranch || defaultBranch)?.id, { enabled: Boolean(view?.draft || amendOpen) });
 
   if (po.loading) return <Skeleton active paragraph={{ rows: 14 }} />;
-  if (!po.doc) return <Result status="404" title="Garment Process PO not found" extra={<Button onClick={() => navigate(LIST)}>Back to list</Button>} />;
+  if (!po.doc) return <Result status="404" title="Garment Process PO not found" extra={<Button onClick={() => navigate(listPath(LIST))}>Back to list</Button>} />;
   const { doc, dispatch } = po;
   const patch = (p) => dispatch({ type: 'PATCH', patch: p });
   const on = {
@@ -85,7 +86,7 @@ const GarmentProcessPoForm = () => {
     <div className="animate-fade-in-up">
       <JobWorkPoHero
         doc={doc} typeLabel="Garment Process PO" total={view.value.total} totalLabel="Grand total" dueDate={doc.expectedReturnDate}
-        subtitle={<GpoTraceLine doc={doc} />} onBack={() => navigate(LIST)}
+        subtitle={<GpoTraceLine doc={doc} />} onBack={() => navigate(listPath(LIST))}
         actions={doc.id && (
           <>
             {doc.status !== 'DRAFT' && <Button icon={<PrinterOutlined />} loading={h.printing} onClick={h.print}>Print</Button>}

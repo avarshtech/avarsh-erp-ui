@@ -8,6 +8,7 @@ import useActionRunner from '../../../hooks/useActionRunner';
 import useEditParam from '../../../hooks/useEditParam';
 import { useBranch } from '../../../context/BranchContext';
 import { JOB_WORK_PO_PATH } from '../../../utils/jobWorkConstants';
+import { listPath } from '../../../utils/listMemory';
 import { validateCpp } from '../../../utils/cutPanelPoCalc';
 import { revisionChanges, ISSUED_FIELDS, REVISION_FIELDS } from '../../../utils/cutPanelPoRevision';
 import { refetchCppLines } from '../../../utils/jobWorkRefetch';
@@ -72,7 +73,7 @@ const CutPanelPoForm = () => {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   if (po.loading) return <Skeleton active paragraph={{ rows: 14 }} />;
-  if (!po.doc) return <Result status="404" title="Cut Panel PO not found" extra={<Button onClick={() => navigate(LIST)}>Back to list</Button>} />;
+  if (!po.doc) return <Result status="404" title="Cut Panel PO not found" extra={<Button onClick={() => navigate(listPath(LIST))}>Back to list</Button>} />;
   const { doc, dispatch } = po;
   // While an amendment is open, its fields go to the amendment, never to the live PO.
   const patch = (p) => dispatch({ type: po.rev && Object.keys(p).every((k) => AMENDABLE.has(k)) ? 'COMMERCIAL' : 'PATCH', patch: p });
@@ -90,7 +91,7 @@ const CutPanelPoForm = () => {
       <JobWorkPoHero
         doc={working} typeLabel="Cut Panel PO" total={view.value.rounded} totalLabel="PO value" dueDate={working.requiredDeliveryDate}
         subtitle="Job work on cut panels against a submitted Cut Panel Requirement — who does it, how much, at what rate"
-        onBack={() => navigate(LIST)}
+        onBack={() => navigate(listPath(LIST))}
         actions={doc.id && (
           <>
             {doc.status !== 'DRAFT' && <Button icon={<PrinterOutlined />} loading={h.printing} onClick={h.print}>Print vendor copy</Button>}

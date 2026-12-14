@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { JOB_WORK_PO_PATH } from '../../../utils/jobWorkConstants';
+import { listPath } from '../../../utils/listMemory';
 import { withLiveVendor, vendorChanged } from '../../../utils/jobWorkPoLines';
 import {
   saveCpp, submitCpp, deleteCpp, requestCppOverride, authoriseCppOverride,
@@ -43,7 +44,7 @@ const useCppDraftActions = ({ doc, dirty, dispatch, clearDirty, runner, unit, li
   const remove = useCallback(() => run('remove', async () => {
     await deleteCpp(doc);
     clearDirty();
-    navigate(`${BASE}/list`, { replace: true });
+    navigate(listPath(`${BASE}/list`), { replace: true });
   }, 'Draft deleted'), [run, doc, clearDirty, navigate]);
 
   const requestOverride = useCallback((payload) => run('override', async () => {
