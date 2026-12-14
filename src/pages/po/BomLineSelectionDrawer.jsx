@@ -82,20 +82,19 @@ const isFabricLine = (line) =>
  *  - onClose: () => void
  *  - poType: 'Regular' | 'Combined'
  *  - bomOrders: [{ orderNo, bomId, styleName, season, orderQty, bomLines: [...] }]
- *  - onBomOrdersChange: (orders) => void — updates parent state
  *  - onFetchBom: (orderNo) => Promise — fetches BOM and adds to bomOrders
  *  - bomLoading: boolean
  *  - supplierFabric: boolean
  *  - supplierTrims: boolean
  *  - existingBomLineIds: Set<number>
- *  - onConfirm: (selectedLines: [{ bomLine, bomId }]) => void
+ *  - onConfirm: (selectedLines: [{ bomLine, bomId }], removedOrderNos: string[]) => void — an order removed
+ *    here (its X) is only hidden until confirm, so Cancel leaves the PO's orders and lines as they were
  */
 const BomLineSelectionDrawer = ({
   open,
   onClose,
   poType,
   bomOrders = [],
-  onBomOrdersChange,
   onFetchBom,
   bomLoading = false,
   supplierFabric = false,
@@ -108,6 +107,14 @@ const BomLineSelectionDrawer = ({
   const [selectedKeys, setSelectedKeys] = useState(new Set());
   const [orderNoInput, setOrderNoInput] = useState('SG/');
   const [recentBoms, setRecentBoms] = useState([]);
+  // Orders removed in this sitting: hidden here, and removed from the PO (with their lines) only on
+  // confirm. Removing used to apply at once, so Cancel left the order's lines on the PO while the order
+  // itself dropped out of its references (U158).
+  const [removedOrderNos, setRemovedOrderNos] = useState(() => new Set());
+  const visibleOrders = useMemo(
+    () => bomOrders.filter((o) => !removedOrderNos.has(o.orderNo)),
+    [bomOrders, removedOrderNos],
+  );
 
   // Fetch recently created BOMs (suggestions) each time the drawer opens
   useEffect(() => {
@@ -116,18 +123,19 @@ const BomLineSelectionDrawer = ({
   }, [open]);
 
   const recentBomItems = useMemo(() => {
-    const usedOrderNos = new Set(bomOrders.map((o) => o.orderNo));
+    const usedOrderNos = new Set(visibleOrders.map((o) => o.orderNo));
     return recentBoms
       .filter((b) => b.orderNo && !usedOrderNos.has(b.orderNo))
       .map((b) => ({
         value: b.orderNo,
         label: [b.orderNo, b.styleName, b.season].filter(Boolean).join(' · '),
       }));
-  }, [recentBoms, bomOrders]);
+  }, [recentBoms, visibleOrders]);
 
   // Initialize selection and reset input when drawer opens
   useMemo(() => {
     if (open) setOrderNoInput('SG/');
+    if (open) setRemovedOrderNos(new Set());
     if (open && existingBomLineIds.size > 0) {
       const keys = new Set();
       bomOrders.forEach((order) => {
@@ -157,7 +165,7 @@ const BomLineSelectionDrawer = ({
 
   // Compute filtered lines per order
   const ordersWithFilteredLines = useMemo(() => {
-    return bomOrders.map((order) => {
+    return visibleOrders.map((order) => {
       const allLines = order.bomLines || [];
       const filteredLines = allLines.filter((line) => {
         const isFabric = isFabricLine(line);
@@ -170,7 +178,7 @@ const BomLineSelectionDrawer = ({
       const trimLines = filteredLines.filter((l) => !isFabricLine(l));
       return { ...order, fabricLines, trimLines, filteredLines };
     });
-  }, [bomOrders, showAll, showFabric, showTrims]);
+  }, [visibleOrders, showAll, showFabric, showTrims]);
 
   const toggleLine = useCallback((bomId, lineId) => {
     const key = `${bomId}_${lineId}`;
@@ -209,15 +217,34 @@ const BomLineSelectionDrawer = ({
       message.warning('Enter a valid order number (e.g. SG/25-26/1001)');
       return;
     }
+    // An order removed in this sitting comes back as it was (its lines on the PO ticked again), rather
+    // than being fetched again
+    const removedOrder = removedOrderNos.has(val) ? bomOrders.find((o) => o.orderNo === val) : null;
+    if (removedOrder) {
+      setRemovedOrderNos((prev) => {
+        const next = new Set(prev);
+        next.delete(val);
+        return next;
+      });
+      setSelectedKeys((prev) => {
+        const next = new Set(prev);
+        (removedOrder.bomLines || []).forEach((line) => {
+          if (existingBomLineIds.has(line.id)) next.add(`${removedOrder.bomId}_${line.id}`);
+        });
+        return next;
+      });
+      setOrderNoInput('SG/');
+      return;
+    }
     if (poType === 'Combined' && bomOrders.some(o => o.orderNo === val)) {
       message.warning('This order has already been added');
       return;
     }
     await onFetchBom(val);
     setOrderNoInput('SG/');
-  }, [orderNoInput, onFetchBom, poType, bomOrders]);
+  }, [orderNoInput, onFetchBom, poType, bomOrders, removedOrderNos, existingBomLineIds]);
 
-  // Remove an order (Combined only)
+  // Remove an order: hidden now, applied on confirm
   const handleRemoveOrder = useCallback((orderNo) => {
     // Deselect lines from removed order
     const orderToRemove = bomOrders.find(o => o.orderNo === orderNo);
@@ -230,21 +257,21 @@ const BomLineSelectionDrawer = ({
         return next;
       });
     }
-    onBomOrdersChange(bomOrders.filter(o => o.orderNo !== orderNo));
-  }, [bomOrders, onBomOrdersChange]);
+    setRemovedOrderNos((prev) => new Set(prev).add(orderNo));
+  }, [bomOrders]);
 
   const handleConfirm = useCallback(() => {
     const selectedLines = [];
-    bomOrders.forEach((order) => {
+    visibleOrders.forEach((order) => {
       (order.bomLines || []).forEach((line) => {
         if (selectedKeys.has(`${order.bomId}_${line.id}`)) {
           selectedLines.push({ bomLine: line, bomId: order.bomId });
         }
       });
     });
-    onConfirm(selectedLines);
+    onConfirm(selectedLines, [...removedOrderNos]);
     onClose();
-  }, [selectedKeys, bomOrders, onConfirm, onClose]);
+  }, [selectedKeys, visibleOrders, removedOrderNos, onConfirm, onClose]);
 
   // Render a single BOM line row
   const renderLineRow = (line, bomId) => {
@@ -410,7 +437,7 @@ const BomLineSelectionDrawer = ({
     >
       <div style={{ flex: 1, overflowY: 'auto' }}>
         {/* Order Number Input — hidden for Regular when order is loaded */}
-        {!(isRegular && bomOrders.length > 0) && (
+        {!(isRegular && visibleOrders.length > 0) && (
           <div style={{ padding: '16px 16px 0' }}>
             <div style={{ marginBottom: 4 }}>
               <Text strong style={{ fontSize: 13 }}>
@@ -453,9 +480,9 @@ const BomLineSelectionDrawer = ({
         )}
 
         {/* Loaded orders — statistic-style */}
-        {bomOrders.length > 0 && (
+        {visibleOrders.length > 0 && (
           <div style={{ padding: '12px 16px 0' }}>
-            {bomOrders.map((order, idx) => (
+            {visibleOrders.map((order, idx) => (
               <div key={order.orderNo}>
                 {idx > 0 && <Divider style={{ margin: '8px 0' }} />}
                 <Row gutter={[12, 6]} align="middle">
@@ -495,7 +522,7 @@ const BomLineSelectionDrawer = ({
         )}
 
         {/* Filter alert */}
-        {bomOrders.length > 0 && filterMessage && (
+        {visibleOrders.length > 0 && filterMessage && (
           <Alert
             type="info"
             title={filterMessage}
@@ -505,7 +532,7 @@ const BomLineSelectionDrawer = ({
           />
         )}
 
-        {noMatchingLines && bomOrders.length > 0 && (
+        {noMatchingLines && visibleOrders.length > 0 && (
           <Alert
             type="warning"
             title="This supplier does not supply fabric or trims. No BOM lines can be selected."
@@ -518,7 +545,7 @@ const BomLineSelectionDrawer = ({
         <Divider style={{ margin: '12px 0 0' }} />
 
         {/* Empty state when no orders loaded — illustration pointing to input */}
-        {bomOrders.length === 0 && (
+        {visibleOrders.length === 0 && (
           <div style={{ padding: '40px 40px', textAlign: 'center' }}>
             <img
               src={orderInputIllustration}
@@ -535,7 +562,7 @@ const BomLineSelectionDrawer = ({
         )}
 
         {/* BOM line sections */}
-        {collapseItems.length === 0 && bomOrders.length > 0 && !noMatchingLines && (
+        {collapseItems.length === 0 && visibleOrders.length > 0 && !noMatchingLines && (
           <div style={{ padding: 40 }}>
             <Empty description="No matching BOM lines for this supplier" />
           </div>

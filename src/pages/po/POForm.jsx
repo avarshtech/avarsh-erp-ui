@@ -1030,10 +1030,7 @@ const POForm = () => {
     }
   }, [poType, bomOrders]);
 
-  // Remove BOM order (for Combined PO)
-  // UNWIRED: a Combined PO can add BOM orders but has no control to remove
-  // one, so this never runs.
-  // eslint-disable-next-line no-unused-vars
+  // Remove a BOM order and the lines raised from it (applied when "Select BOM Lines" is confirmed)
   const removeOrder = useCallback((orderNo) => {
     setBomOrders(prev => prev.filter(o => o.orderNo !== orderNo));
     // Remove line items that came from this order's BOM
@@ -1177,6 +1174,14 @@ const POForm = () => {
     });
     setIsDirty(true);
   }, [poType, uoms, message]);
+
+  // "Select BOM Lines" confirmed: the orders removed in the drawer go first, with their lines, then the
+  // ticked lines are merged in. Until confirm a removal is only shown in the drawer, so Cancel leaves the
+  // PO's orders and lines as they were (U158).
+  const handleBomDrawerConfirm = useCallback((selectedLines, removedOrderNos = []) => {
+    removedOrderNos.forEach((orderNo) => removeOrder(orderNo));
+    handleBomLineSelectionConfirm(selectedLines);
+  }, [removeOrder, handleBomLineSelectionConfirm]);
 
   // Asked once for every line on the form rather than once per line: on a twenty-line
   // combined PO that is the difference between one round trip and twenty. Keyed on the
@@ -2649,13 +2654,12 @@ const POForm = () => {
         onClose={() => setBomDrawerOpen(false)}
         poType={poType}
         bomOrders={bomOrders}
-        onBomOrdersChange={setBomOrders}
         onFetchBom={handleFetchBom}
         bomLoading={bomLoading}
         supplierFabric={selectedSupplier?.suppliesFabric || false}
         supplierTrims={selectedSupplier?.suppliesTrims || false}
         existingBomLineIds={new Set(lineItems.flatMap(li => (li.bomLineSources || []).map(s => s.lineId)))}
-        onConfirm={handleBomLineSelectionConfirm}
+        onConfirm={handleBomDrawerConfirm}
       />
       {/* Fabric processing stages dialog */}
       {stagesDialogState.open && (() => {
