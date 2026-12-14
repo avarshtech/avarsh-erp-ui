@@ -82,29 +82,42 @@ const POList = () => {
   // Delete loading state
   const [deletingId, setDeletingId] = useState(null);
 
-  // Deep link from a push notification (?viewId=X&action=approve): the PO opens on the first render,
-  // and the two parameters then leave the address (the list's own parameters stay).
+  // View modal state
+  const [viewModalVisible, setViewModalVisible] = useState(false);
+  // General PO → customer order mapping workspace
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const [viewingPO, setViewingPO] = useState(null);
+  // A notification's Approve/Reject, bound to the PO it came for ({ action, poId }). It is used once:
+  // opening any PO from the list, finishing an action or closing the view clears it, so it never
+  // opens the action on another PO the user opens afterwards (U371).
+  const [pendingAction, setPendingAction] = useState(null);
+
+  // Deep link from a notification (?viewId=X&action=approve). Read whenever the address gains one, so a
+  // bell or live-feed link opens its PO while the list is already open too (U169); the two parameters
+  // then leave the address (the list's own parameters stay), so a refresh or Back does not replay them.
   const [searchParams, setSearchParams] = useSearchParams();
-  const [deepLink] = useState(() => {
-    const viewId = searchParams.get('viewId');
-    return viewId ? { id: parseInt(viewId), action: searchParams.get('action') } : null;
-  });
+  const deepLinkId = searchParams.get('viewId');
+  const deepLinkAction = searchParams.get('action');
+  const deepLink = deepLinkId ? `${deepLinkId}|${deepLinkAction || ''}` : null;
+  const [seenDeepLink, setSeenDeepLink] = useState(null);
+  if (deepLink !== seenDeepLink) {
+    setSeenDeepLink(deepLink);
+    const poId = deepLinkId ? parseInt(deepLinkId, 10) : NaN;
+    if (Number.isFinite(poId)) {
+      setPendingAction(deepLinkAction ? { action: deepLinkAction, poId } : null);
+      setViewingPO({ id: poId });
+      setViewModalVisible(true);
+    }
+  }
   useEffect(() => {
-    if (!deepLink) return;
+    if (!deepLinkId) return;
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('viewId');
       next.delete('action');
       return next;
     }, { replace: true });
-  }, [deepLink, setSearchParams]);
-
-  // View modal state
-  const [viewModalVisible, setViewModalVisible] = useState(!!deepLink);
-  // General PO → customer order mapping workspace
-  const [mappingOpen, setMappingOpen] = useState(false);
-  const [viewingPO, setViewingPO] = useState(deepLink ? { id: deepLink.id } : null);
-  const [pendingAction, setPendingAction] = useState(deepLink?.action || null);
+  }, [deepLinkId, setSearchParams]);
 
   // History modal state
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -117,12 +130,14 @@ const POList = () => {
 
   // View PO
   const handleView = useCallback((record) => {
+    setPendingAction(null);
     setViewingPO(record);
     setViewModalVisible(true);
   }, []);
 
   // After status action in view, refresh list
   const handleStatusActionComplete = () => {
+    setPendingAction(null);
     setViewModalVisible(false);
     setViewingPO(null);
     reload();
@@ -368,7 +383,7 @@ const POList = () => {
       <POView
         open={viewModalVisible}
         poData={viewingPO}
-        pendingAction={pendingAction}
+        pendingAction={pendingAction && pendingAction.poId === viewingPO?.id ? pendingAction.action : null}
         onClose={() => {
           setViewModalVisible(false);
           setViewingPO(null);

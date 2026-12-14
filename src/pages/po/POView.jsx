@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Modal,
   Tag,
@@ -232,12 +232,15 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   const [addStagesDialog, setAddStagesDialog] = useState({ open: false, lineItem: null });
   const [completeStageModal, setCompleteStageModal] = useState({ open: false, lineItemId: null, stageIndex: null });
   const [reviseDeliveryOpen, setReviseDeliveryOpen] = useState(false);
+  // The PO a notification's action was last offered on (U371)
+  const pendingActionShownFor = useRef(null);
 
   useEffect(() => {
     if (open && poData?.id) {
       loadPODetails(poData.id);
     }
     if (!open) {
+      pendingActionShownFor.current = null;
       setPo(null);
       setNotes([]);
       setNewNote('');
@@ -419,14 +422,17 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
 
   const availableActions = po ? statusActions.filter((a) => a.fromStatus.includes(po.status) && a.canPerform()) : [];
 
-  // Handle pending action from push notification deep link
+  // Handle pending action from a notification deep link: once, and only on the PO it was sent for,
+  // so a later refresh of this PO (a stage marked, a date revised) does not open the confirm again (U371)
   useEffect(() => {
-    if (!pendingAction || !po || activeAction) return;
+    if (!pendingAction || !po || po.id !== poData?.id || activeAction) return;
+    if (pendingActionShownFor.current === po.id) return;
+    pendingActionShownFor.current = po.id;
     const action = availableActions.find((a) => a.key === pendingAction);
     if (action) {
       handleStatusAction(action);
     }
-  }, [po, pendingAction]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [po, pendingAction, poData?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleStatusAction = (action) => {
     if (action.requiresReason) {
