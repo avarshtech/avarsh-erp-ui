@@ -124,6 +124,12 @@ const CustomerCommentsPage = () => {
     setCaptureDirty(false);
   }, []);
 
+  // A draft save answers with the request; adopting it keeps the next save on the version the
+  // server holds now, rather than the one the dialog opened with.
+  const adoptSaved = useCallback((updated) => {
+    setDetail((prev) => (prev && updated?.id === prev.id ? updated : prev));
+  }, []);
+
   // Close, the X, Esc and a click outside ask before unsaved comments are dropped
   const requestClose = useCallback(() => {
     if (!captureDirty) { closeDialog(); return; }
@@ -366,6 +372,7 @@ const CustomerCommentsPage = () => {
             sr={fresh}
             canUpdate={canUpdate}
             onDirtyChange={setCaptureDirty}
+            onSaved={adoptSaved}
             onChanged={fetchData}
             onClose={closeDialog}
           />

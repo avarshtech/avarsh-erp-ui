@@ -52,10 +52,11 @@ const useFeedbackSave = ({
 
   const saveDraft = useCallback(async () => {
     try {
-      await saveFeedbackDraft(sr.id, buildDto(form.getFieldsValue()));
+      // The record the save returns is adopted (onSaved), so the next save sends its version
+      const updated = await saveFeedbackDraft(sr.id, buildDto(form.getFieldsValue()));
       await uploadPending();
       message.success('Comment record saved — status unchanged');
-      onSaved?.();
+      onSaved?.(updated);
       onChanged?.();
     } catch (e) {
       toastUnlessHandled(message, e, 'Failed to save');
@@ -70,7 +71,7 @@ const useFeedbackSave = ({
       const updated = await recordFeedback(sr.id, buildDto(values));
       await uploadPending();
       message.success(`Comments saved — ${updated.srNo} is now ${getSrStatusLabel(updated.status)}`);
-      onSaved?.();
+      onSaved?.(updated);
       onChanged?.();
       onClose?.();
     } catch (e) {

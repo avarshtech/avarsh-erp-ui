@@ -25,9 +25,10 @@ const DEFAULT_LABELS = { fit: 'Fit', fabricShade: 'Fabric / Shade', measurement:
  * ref instead of being rendered here; the caller awaits them for its own
  * button loading state. `onDirtyChange(true)` reports input that is not saved
  * yet (typed, imported or attached), and `onDirtyChange(false)` a save of it,
- * so the dialog can ask before dropping it.
+ * so the dialog can ask before dropping it. `onSaved(record)` hands over the
+ * request a save returned, whose version the next save must send.
  */
-const FeedbackCapture = ({ sr, onChanged, onClose, onDirtyChange, canUpdate = true, ref }) => {
+const FeedbackCapture = ({ sr, onChanged, onClose, onDirtyChange, onSaved, canUpdate = true, ref }) => {
   const [form] = Form.useForm();
   const { rejectionReasonOptions, feedbackLabels } = useSampleMasters();
   const labels = { ...DEFAULT_LABELS, ...feedbackLabels };
@@ -63,7 +64,10 @@ const FeedbackCapture = ({ sr, onChanged, onClose, onDirtyChange, canUpdate = tr
   }, [sr.id]);
 
   const markDirty = useCallback(() => onDirtyChange?.(true), [onDirtyChange]);
-  const markSaved = useCallback(() => onDirtyChange?.(false), [onDirtyChange]);
+  const markSaved = useCallback((updated) => {
+    onDirtyChange?.(false);
+    onSaved?.(updated);
+  }, [onDirtyChange, onSaved]);
 
   const handleApply = useCallback((patch, fileName, unmapped) => {
     form.setFieldsValue(patch);
