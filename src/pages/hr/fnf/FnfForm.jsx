@@ -11,6 +11,7 @@ import { SEPARATION_REASONS, FNF_STATUS } from '../../../utils/hrConstants';
 import { employeeOptions } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import { formatRupees } from '../../../utils/formatters';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 
 /**
  * Amounts the calculation always sets to nothing, so a figure in one of them was entered by hand.
@@ -38,6 +39,8 @@ const FnfForm = () => {
   // The amount fields are overrides. Until they are saved they exist only in
   // the form, so approving while dirty would silently approve the old figures.
   const [dirty, setDirty] = useState(false);
+  // Back, the sidebar and closing the tab ask before unsaved amounts are dropped
+  useUnsavedChanges(dirty);
 
   const canApprove = hasPermission('hr-fnf', 'approve');
 

@@ -15,6 +15,7 @@ import { hasPermission } from '../../../utils/permissions';
 import { ATTENDANCE_STATUS } from '../../../utils/hrConstants';
 import { unitOptions } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 
 const statusOptions = ATTENDANCE_STATUS.map((s) => ({ value: s.value, label: s.label }));
 
@@ -140,6 +141,29 @@ const AttendanceBulkEntry = () => {
   }, []);
 
   const editedRows = useMemo(() => data.filter((r) => r._edited), [data]);
+  const isDirty = editedRows.length > 0;
+  // Leaving the page asks before edited rows are dropped
+  useUnsavedChanges(isDirty);
+
+  // Another date or unit reloads the grid, so edited rows are confirmed away first. The date box
+  // keeps what was typed, so a cancelled change remounts it on the date still shown.
+  const [dateInputKey, setDateInputKey] = useState(0);
+  const confirmDiscard = useCallback((apply, onCancel) => {
+    if (!isDirty) { apply(); return; }
+    modal.confirm({
+      title: 'Discard changes?',
+      content: 'The attendance edited on this screen is not saved and will be lost.',
+      okText: 'Discard',
+      okButtonProps: { danger: true },
+      onOk: apply,
+      onCancel,
+    });
+  }, [isDirty, modal]);
+  const handleDateChange = useCallback((date) => confirmDiscard(
+    () => setSelectedDate(date),
+    () => setDateInputKey((k) => k + 1),
+  ), [confirmDiscard]);
+  const handleUnitChange = useCallback((unit) => confirmDiscard(() => setUnitId(unit)), [confirmDiscard]);
 
   const handleSaveAll = useCallback(async () => {
     if (!selectedDate || !unitId) {
@@ -311,8 +335,9 @@ const AttendanceBulkEntry = () => {
       <Row gutter={16} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={8} md={6}>
           <DateInput
+            key={dateInputKey}
             value={selectedDate}
-            onChange={setSelectedDate}
+            onChange={handleDateChange}
             style={{ width: '100%' }}
             allowClear={false}
           />
@@ -323,7 +348,7 @@ const AttendanceBulkEntry = () => {
             allowClear
             style={{ width: '100%' }}
             value={unitId}
-            onChange={setUnitId}
+            onChange={handleUnitChange}
             options={unitOptions(units)}
           />
         </Col>
