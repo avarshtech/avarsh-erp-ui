@@ -482,7 +482,10 @@ const POForm = () => {
     };
   }, []);
 
-  // Auto-load variant images whenever lineItems gains a new variantId
+  // Auto-load variant images whenever lineItems gains a new variantId. Each variant is asked for once: a
+  // failed one stays in the loaded set (it was retried, with a toast, on every keystroke in any cell),
+  // its spinner is cleared, and the image bytes are read silently, as a missing photo is no error to
+  // interrupt anybody over (U167).
   useEffect(() => {
     lineItems.forEach((li) => {
       const vid = li.variantId;
@@ -494,11 +497,16 @@ const POForm = () => {
           const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
           if (!img) return;
           setLineItemImages((prev) => ({ ...prev, [vid]: 'loading' }));
-          const blob = await downloadFileAsBlob(img.fileId);
+          const blob = await downloadFileAsBlob(img.fileId, { silent: true });
           const url = URL.createObjectURL(blob);
           setLineItemImages((prev) => ({ ...prev, [vid]: url }));
         } catch {
-          loadedVariantIdsRef.current.delete(vid);
+          setLineItemImages((prev) => {
+            if (prev[vid] !== 'loading') return prev;
+            const next = { ...prev };
+            delete next[vid];
+            return next;
+          });
         }
       })();
     });
