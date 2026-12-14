@@ -4,7 +4,7 @@ import { describe, test, expect } from 'vitest';
 import {
   ALLOWANCE_POPUP_PROCESS_TYPES, BOM_STATUS, CONSUMPTION_MODE, EDITABLE_STATUSES, PROCESS_TYPES,
   buildOrderQtyGrid, calcLinePurchaseQty, calcMatrixTotal, calcPurchaseQty, calcPurchaseWidth,
-  pickOrderColor, pruneProcessAllowances, allowanceDialogRows, savedProcessNames, resolveLineProcesses,
+  pickOrderColor, pruneProcessAllowances, allowanceDialogRows, savedProcessNames, resolveLineProcesses, toLineConsumptionUnit,
   calcTrimsTotal, calcVariantBreakdown, getStatusLabel, variantWidthInches, variantPurchaseWidths,
 } from './bomConstants';
 
@@ -278,5 +278,21 @@ describe('savedProcessNames and resolveLineProcesses', () => {
     const saved = [{ processId: 17, processLossPercent: 4, rejectionPercent: 2, shipmentAllowancePercent: 1 }];
     const rows = allowanceDialogRows(procs, saved);
     expect(rows[1]).toMatchObject({ id: 17, processName: 'Enzyme Wash', defaultProcessLossPercent: 4, defaultRejectionPercent: 2 });
+  });
+});
+
+describe('toLineConsumptionUnit', () => {
+  test('converts a mass or a length into the line unit', () => {
+    expect(toLineConsumptionUnit(0.245, 'kgs', 'gms')).toEqual({ value: 245, converted: true });
+    expect(toLineConsumptionUnit(1.2, 'm', 'cm')).toEqual({ value: 120, converted: true });
+  });
+
+  test('keeps the value when the units match, or when either is unknown', () => {
+    expect(toLineConsumptionUnit(0.245, 'kg', 'KG')).toEqual({ value: 0.245, converted: true });
+    expect(toLineConsumptionUnit(0.245, undefined, 'gms')).toEqual({ value: 0.245, converted: true });
+  });
+
+  test('flags units of different kinds, returning the value as-is', () => {
+    expect(toLineConsumptionUnit(0.245, 'kg', 'm')).toEqual({ value: 0.245, converted: false });
   });
 });

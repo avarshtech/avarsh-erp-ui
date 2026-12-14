@@ -60,6 +60,7 @@ import {
   allowanceDialogRows,
   savedProcessNames,
   resolveLineProcesses,
+  toLineConsumptionUnit,
 } from '../../utils/bomConstants';
 import { conversionApplies, convertToPrimary, formatConversionLabel } from '../../utils/uomConversions';
 import ProcessAllowanceModal from './ProcessAllowanceModal';
@@ -1234,20 +1235,30 @@ const BOMForm = () => {
     setConsumptionModalOpen(true);
   }, []);
 
-  const handleConsumptionApply = useCallback(({ splitBySizes, consumption, consumptionPerSize }) => {
+  const handleConsumptionApply = useCallback(({ splitBySizes, consumption, consumptionPerSize, uom }) => {
     if (!consumptionLineKey) return;
+    // The calculator answers in its own unit (kg for knits): restate it in the line's consumption unit.
+    const line = lines.find((l) => l.key === consumptionLineKey);
+    const lineUom = line?.uom || line?.secondaryUom || line?.primaryUom || '';
+    const toLineUnit = (v) => {
+      const { value, converted } = toLineConsumptionUnit(v, uom, lineUom);
+      if (!converted) {
+        message.warning(`AI calculated in ${String(uom).toUpperCase()} but this fabric is consumed in ${lineUom.toUpperCase()}. Check the value — it was applied as-is.`);
+      }
+      return value;
+    };
     if (!splitBySizes) {
-      updateLine(consumptionLineKey, 'consumptionPerGarment', consumption);
+      updateLine(consumptionLineKey, 'consumptionPerGarment', toLineUnit(consumption));
     } else {
       const values = Object.values(consumptionPerSize || {});
       if (values.length) {
-        const avg = Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10000) / 10000;
+        const avg = toLineUnit(Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10000) / 10000);
         updateLine(consumptionLineKey, 'consumptionPerGarment', avg);
         message.info(`Applied average consumption (${avg}) across ${values.length} sizes.`);
       }
     }
     setIsDirty(true);
-  }, [consumptionLineKey, updateLine]);
+  }, [consumptionLineKey, updateLine, lines]);
 
   // ==================== SAVE / SUBMIT ====================
 

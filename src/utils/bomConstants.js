@@ -2,6 +2,8 @@
  * BOM Module Constants
  */
 
+import { convertQuantity, sameUom } from './uomConversions';
+
 // ==================== BOM STATUS ====================
 
 export const BOM_STATUS = {
@@ -184,6 +186,19 @@ export const savedProcessNames = (processes, allowances) => {
 export const resolveLineProcesses = (ids, activeList = [], knownNames = {}) =>
   (ids || []).map((id) => (activeList || []).find((p) => p.id === id)
     || { id, processName: knownNames?.[id] || String(id) });
+
+/**
+ * A consumption figure given in another unit (the AI calculator answers in kg or m) restated in
+ * the BOM line's consumption unit, rounded to 4 decimals. Masses convert through grams and
+ * lengths through metres; for units that cannot be converted the value comes back as-is with
+ * `converted: false`, so the caller can warn.
+ */
+export const toLineConsumptionUnit = (value, fromUom, lineUom) => {
+  if (value == null || !fromUom || !lineUom || sameUom(fromUom, lineUom)) return { value, converted: true };
+  const v = convertQuantity(value, fromUom, lineUom);
+  if (v == null) return { value, converted: false };
+  return { value: Math.round(v * 10000) / 10000, converted: true };
+};
 
 /**
  * Partial color match: variant color "18-1655 TCX / Mars Red" should match
