@@ -17,16 +17,9 @@ import getAccessoriesStockColumns from './AccessoriesStockColumns';
 import AccessoriesStockViewDrawer from './AccessoriesStockViewDrawer';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
-
-const CATEGORY_OPTIONS = [
-  { label: 'Buttons', value: 'Buttons' },
-  { label: 'Zippers', value: 'Zippers' },
-  { label: 'Labels', value: 'Labels' },
-  { label: 'Thread', value: 'Thread' },
-  { label: 'Elastic', value: 'Elastic' },
-  { label: 'Interlining', value: 'Interlining' },
-  { label: 'Packaging', value: 'Packaging' },
-];
+import useStoreList from '../../costing/sheet/hooks/useStoreList';
+import { getAllCategories } from '../../../services/master/masterDataService';
+import { isFabricCategory } from '../../../utils/inventoryConstants';
 
 const STOCK_FILTERS = { category: undefined };
 
@@ -59,6 +52,15 @@ const AccessoriesStockRegister = ({ embedded = false }) => {
 
   const columns = useMemo(() => [...branchColumn, ...getAccessoriesStockColumns()], [branchColumn]);
 
+  // A stock row keeps its item's category name (GRN and opening stock alike), so the filter offers the
+  // non-fabric categories of the item master; a fixed list of seven names matched few of them (U240).
+  const [categories] = useStoreList('categories', getAllCategories);
+  const categoryOptions = useMemo(() => [...new Set(categories
+    .map((c) => c.name)
+    .filter((name) => name && !isFabricCategory(name)))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({ label: name, value: name })), [categories]);
+
   // Stats sourced from the paginated response. See
   // AccessoriesStockService.search() for the server-side computation.
   const stats = apiStats || { totalItems: 0, totalQuantity: 0, totalValue: 0 };
@@ -80,7 +82,7 @@ const AccessoriesStockRegister = ({ embedded = false }) => {
       <Card>
         <Space wrap style={{ marginBottom: 16 }}>
           <Input placeholder="Search items..." prefix={<SearchOutlined />} style={{ width: 250 }} value={list.searchText} onChange={(e) => list.setSearchText(e.target.value)} allowClear />
-          <Select placeholder="Category" style={{ width: 160 }} allowClear options={CATEGORY_OPTIONS} value={list.filters.category} onChange={list.setFilter('category')} />
+          <Select placeholder="Category" style={{ width: 160 }} allowClear options={categoryOptions} value={list.filters.category} onChange={list.setFilter('category')} />
         </Space>
         <Table
           rowKey="id"
