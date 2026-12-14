@@ -16,6 +16,7 @@ import RecordLink from '../../../components/RecordLink';
 import ViewDialog from '../../../components/ViewDialog';
 import { ActionButton } from '../../../components/buttons';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
+import useDraftSaveShortcut from '../useDraftSaveShortcut';
 import FeedbackCapture from './FeedbackCapture';
 
 const { Text } = Typography;
@@ -47,6 +48,7 @@ const CustomerCommentsPage = () => {
   // The capture form lives in the dialog body; its two actions are driven from
   // the footer through this ref, with the loading state owned here.
   const captureRef = useRef(null);
+  const footerRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
 
@@ -122,6 +124,13 @@ const CustomerCommentsPage = () => {
       await (which === 'draft' ? captureRef.current?.saveDraft() : captureRef.current?.save());
     } finally { setBusy(false); }
   }, []);
+
+  // Ctrl+S in the dialog saves a draft. The app-wide shortcut presses the dialog's primary
+  // button, Save Comments, which records the buyer's decision and closes the request for good.
+  useDraftSaveShortcut(() => { if (!saving && !savingDraft) runSave('draft'); }, {
+    enabled: feedbackEditable,
+    within: footerRef,
+  });
 
   const statusOptions = useMemo(
     () => COMMENT_STATUSES.map((s) => ({ value: s, label: getSrStatusLabel(s) })),
@@ -271,10 +280,12 @@ const CustomerCommentsPage = () => {
           highlight: { label: 'Sample Type', value: fresh.sampleTypeName },
         } : { title: `Customer Comments${dialog.srNo ? ` — ${dialog.srNo}` : ''}` }}
         footer={
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            gap: 16, flexWrap: 'wrap', width: '100%',
-          }}
+          <div
+            ref={footerRef}
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              gap: 16, flexWrap: 'wrap', width: '100%',
+            }}
           >
             {/* The consequence of the primary action, stated beside it */}
             <Text type="secondary" style={{ flex: 1, minWidth: 240, fontSize: 12 }}>

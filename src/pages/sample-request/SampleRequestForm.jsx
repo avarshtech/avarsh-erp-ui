@@ -13,6 +13,7 @@ import { toastUnlessHandled } from '../../utils/apiError';
 import useSampleMasters from '../../hooks/useSampleMasters';
 import useBusyAction from '../../hooks/useBusyAction';
 import useSampleRequestDraft from './useSampleRequestDraft';
+import useDraftSaveShortcut from './useDraftSaveShortcut';
 import SampleBomPicker from './form/SampleBomPicker';
 import SectionHeader from './form/SectionHeader';
 import SectionDetails from './form/SectionDetails';
@@ -47,7 +48,7 @@ const SampleRequestForm = () => {
   const [savedVersion, setSavedVersion] = useState(null);
   const [isDirty, setIsDirty] = useState(false);
   // 'draft' | 'submit' | null — each header button spins only for its own action
-  const { setBusy, busyProps } = useBusyAction();
+  const { busy, setBusy, busyProps } = useBusyAction();
 
   const substitution = Form.useWatch('colourSubstitutionAllowed', form);
   const sampleTypeId = Form.useWatch('sampleTypeId', form);
@@ -268,6 +269,12 @@ const SampleRequestForm = () => {
       onOk: () => navigate('/sample-requests/list'),
     });
   };
+
+  // Ctrl+S saves the draft. The app-wide shortcut presses the page's primary button, which here
+  // is Submit Sample Request.
+  useDraftSaveShortcut(() => { if (!busy) handleSaveDraft(); }, {
+    enabled: !draft.needsPicker && !draft.loading && !draft.error,
+  });
 
   if (draft.needsPicker) {
     return (
