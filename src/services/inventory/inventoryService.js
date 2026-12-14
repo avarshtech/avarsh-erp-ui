@@ -261,11 +261,21 @@ const detectGRNCategory = (g) => {
   return g?.type === 'Accessories' ? 'Accessories' : 'Fabric';
 };
 
+const ALLOWANCE_PAGE_SIZE = 100;
+
 export const getAllowanceExceedGRNs = async ({ dateStart, dateEnd } = {}) => {
   if (!dateStart || !dateEnd) return [];
-  const { content } = await getGRNList({ dateStart, dateEnd });
-  // Reversed / Cancelled receipts are dead — never flag them as excess.
-  const live = (content || []).filter((g) => g.status !== 'Reversed' && g.status !== 'Cancelled');
+  // Every GRN in the range, page by page: one page held only the newest 100, so a busy month missed
+  // the older receipts (U238). The list response carries each GRN's lines.
+  const content = [];
+  for (let page = 0; ; page += 1) {
+    const res = await getGRNList({ dateStart, dateEnd, page, size: ALLOWANCE_PAGE_SIZE });
+    const rows = res.content || [];
+    content.push(...rows);
+    if (rows.length < ALLOWANCE_PAGE_SIZE || content.length >= (Number(res.totalElements) || 0)) break;
+  }
+  // Reversed / Cancelled receipts are dead, and a Draft has not been received yet: never flag them as excess.
+  const live = content.filter((g) => g.status !== 'Reversed' && g.status !== 'Cancelled' && g.status !== 'Draft');
   // If the list endpoint doesn't embed line items (live API), hydrate detail.
   const hydrated = await Promise.all(
     live.map(async (g) => {
