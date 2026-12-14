@@ -33,8 +33,10 @@ const ProcessAllowanceModal = ({
   const [qfValues, setQfValues] = useState({}); // { processId: { val, scope, field } }
   const isMatrix = consumptionMode === CONSUMPTION_MODE.SIZE_WISE || consumptionMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
 
+  // Rebuild the rows on every open, even for an empty list: the modal stays mounted between
+  // lines, so keeping the old rows would show (and Apply) the previous line's allowances.
   useEffect(() => {
-    if (open && processes.length > 0) {
+    if (open) {
       setRows(
         processes.map((p, idx) => ({
           processId: p.id,
