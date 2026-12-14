@@ -60,6 +60,10 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
   const grandTotal = poType === PO_TYPE.FINISHING
     ? (record.totalPlannedQty || 0) * (record.vendorRate || 0)
     : (record.items || []).reduce((s, i) => s + (i.plannedQty || 0) * (i.ratePerPiece || 0), 0);
+  // ...so its matrix shows that rate on every row, not the 0.00 its rate-less items would (U131)
+  const matrixItems = poType === PO_TYPE.FINISHING
+    ? (record.items || []).map((i) => ({ ...i, ratePerPiece: record.vendorRate || 0 }))
+    : record.items || [];
   const canEdit = EDITABLE_STATUSES.includes(record.status) && hasPermission(meta.permission, 'update');
   const printBlocked = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK].includes(record.status);
 
@@ -127,7 +131,7 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
 
   const tabs = [
     { key: 'overview', label: 'Overview', children: overview },
-    { key: 'matrix', label: 'Size-Color Matrix', children: <SizeColorMatrix items={record.items || []} onChange={() => {}} editable={false} /> },
+    { key: 'matrix', label: 'Size-Color Matrix', children: <SizeColorMatrix items={matrixItems} onChange={() => {}} editable={false} /> },
     { key: 'stock', label: STOCK_LABEL[poType], children: <MaterialStockPanel rows={stockRows} materialType={KIND[poType]} /> },
     { key: 'history', label: 'Approval History',
       children: <ProductionEngineHistory entityType={ENGINE_ENTITY_TYPE[poType]} entityId={record.id}

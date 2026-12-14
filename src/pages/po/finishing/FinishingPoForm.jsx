@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { App, Card, Form, Tabs, Space, Tag, Typography, Input, Descriptions, Spin } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -58,6 +58,11 @@ const FinishingPoForm = () => {
       });
     }).finally(() => setBooting(false));
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The PO's one Rate/Pc on every matrix row (its items carry no rate of their own), so the row
+  // costs and the total are the PO's value (U131). The server keeps no per-row rate.
+  const vendorRate = Form.useWatch('vendorRate', form);
+  const matrixItems = useMemo(() => items.map((i) => ({ ...i, ratePerPiece: Number(vendorRate) || 0 })), [items, vendorRate]);
 
   // Editing Planned Qty re-derives the BOM-based packing requirement.
   const onItemsChange = (newItems) => {
@@ -138,7 +143,7 @@ const FinishingPoForm = () => {
       </>
     ) },
     { key: 'matrix', label: 'Size-Color Matrix', children: (
-      <SizeColorMatrix items={items} onChange={onItemsChange} editable={false} allowanceEditable={false} plannedQtyEditable />
+      <SizeColorMatrix items={matrixItems} onChange={onItemsChange} editable={false} allowanceEditable={false} plannedQtyEditable />
     ) },
     ...(hasPacking ? [{ key: 'packing', label: 'Packing Stock', children: (
       <MaterialStockPanel rows={stock} materialType="packing" onShortageChange={setHasShortage} />

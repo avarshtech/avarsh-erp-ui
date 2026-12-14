@@ -23,7 +23,9 @@ import { useBranchColumn } from '../../../components/branch/BranchField';
 
 const STATUS_OPTIONS = Object.values(PROD_PO_STATUS).map((v) => ({ value: v, label: getStatusLabel(v) }));
 const PROCESS_OPTIONS = FINISHING_PROCESSES.map((p) => ({ value: p.key, label: p.label }));
-const poValue = (r) => (r.items || []).reduce((s, i) => s + (i.plannedQty || 0) * (i.ratePerPiece || 0), 0);
+// A finishing PO is priced at one Rate/Pc for the whole PO (its items carry no rate), as the view
+// and the print price it (U131).
+const poValue = (r) => (Number(r.totalPlannedQty) || 0) * (Number(r.vendorRate) || 0);
 
 const FinishingPoList = () => {
   const { message } = App.useApp();

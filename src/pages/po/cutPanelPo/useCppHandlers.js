@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { App } from 'antd';
-import { cppFetchLines } from '../../../services/po/cutPanelPo/cutPanelPoService';
+import { cppFetchLines, getCpp } from '../../../services/po/cutPanelPo/cutPanelPoService';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../../../services/admin/organisationService';
 import { processSnapshot } from '../../../utils/jobWorkPoLines';
 import { printJobWorkPo } from '../../../utils/jobWorkPoPrint';
+import { cppValue } from '../../../utils/cutPanelPoCalc';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import { nextLineNo } from './cppReducer';
 
 /**
@@ -48,15 +50,20 @@ const useCppHandlers = ({ doc, selection, dispatch, view, masters }) => {
 
   // `printing` spins Print while the organisation (letterhead) is fetched on first use
   const [printing, setPrinting] = useState(false);
+  // The vendor copy is the PO as saved and approved, the copy the list prints: never an open
+  // amendment or unsaved edits under the live PO number (U134).
   const print = useCallback(async () => {
     setPrinting(true);
     try {
+      const saved = await getCpp(doc.id);
       const org = getCachedOrganisation() || (await fetchAndCacheOrganisation()) || {};
-      if (!printJobWorkPo(view.working, view.value, org)) message.warning('Allow pop-ups to print the vendor copy.');
+      if (!printJobWorkPo(saved, cppValue(saved), org)) message.warning('Allow pop-ups to print the vendor copy.');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Could not print the PO');
     } finally {
       setPrinting(false);
     }
-  }, [view, message]);
+  }, [doc.id, message]);
 
   return { grid, chooseProcess, addToGrid, adding, print, printing, overrideRequest, closeOverride: () => setOverrideRequest(null) };
 };

@@ -5,10 +5,12 @@ const { Text } = Typography;
 
 /**
  * Process assignment grid (PRD §6.7 step 2). Each of the 4 finishing processes
- * is set to In-house or Outsourced; outsourced rows pick a vendor.
- * assignments: [{ processKey, mode: 'INHOUSE'|'OUTSOURCE', vendorId }].
+ * is set to In-house, Outsourced or Not needed; outsourced rows pick a vendor.
+ * assignments: [{ processKey, mode: 'INHOUSE'|'OUTSOURCE'|'NONE', vendorId }].
+ * covered: { processKey: finishingPoNo } for processes already on a live Finishing PO of the
+ * order; those stay Not needed, as the server will not cover a process twice.
  */
-const ProcessAssignmentTable = ({ assignments, onChange, vendors = [] }) => {
+const ProcessAssignmentTable = ({ assignments, onChange, vendors = [], covered = {} }) => {
   const update = (key, patch) =>
     onChange(assignments.map((a) => (a.processKey === key ? { ...a, ...patch } : a)));
 
@@ -24,14 +26,20 @@ const ProcessAssignmentTable = ({ assignments, onChange, vendors = [] }) => {
           </div>
         );
       } },
-    { title: 'Assigned To', key: 'mode', width: 240,
+    { title: 'Assigned To', key: 'mode', width: 330,
       render: (_, r) => (
-        <Radio.Group
-          optionType="button"
-          value={r.mode}
-          onChange={(e) => update(r.processKey, { mode: e.target.value, vendorId: e.target.value === 'INHOUSE' ? null : r.vendorId })}
-          options={[{ value: 'INHOUSE', label: 'In-house' }, { value: 'OUTSOURCE', label: 'Outsource' }]}
-        />
+        <>
+          <Radio.Group
+            optionType="button"
+            value={r.mode}
+            disabled={Boolean(covered[r.processKey])}
+            onChange={(e) => update(r.processKey, { mode: e.target.value, vendorId: e.target.value === 'OUTSOURCE' ? r.vendorId : null })}
+            options={[{ value: 'INHOUSE', label: 'In-house' }, { value: 'OUTSOURCE', label: 'Outsource' }, { value: 'NONE', label: 'Not needed' }]}
+          />
+          {covered[r.processKey] && (
+            <div><Text type="secondary" style={{ fontSize: 11 }}>Already on {covered[r.processKey]}</Text></div>
+          )}
+        </>
       ) },
     { title: 'Vendor', key: 'vendor', width: 240,
       render: (_, r) => (

@@ -65,7 +65,10 @@ export const generateProductionPoPdf = async (record, poType) => {
   if (!org) { try { org = await fetchAndCacheOrganisation(); } catch { org = null; } }
 
   const company = org?.organisationName || 'Avarsh Apparels';
-  const addr = [[org?.addressLine1, org?.addressLine2].filter(Boolean).join(', '), [org?.city, org?.state].filter(Boolean).join(', ') + (org?.pincode ? ' - ' + org.pincode : '')].filter(Boolean).join('<br>');
+  // Each part is escaped before the lines are joined: the address is typed in the company profile
+  // and this page is written into a window of the app's own origin (U132).
+  const addr = [[org?.addressLine1, org?.addressLine2].filter(Boolean).join(', '), [org?.city, org?.state].filter(Boolean).join(', ') + (org?.pincode ? ' - ' + org.pincode : '')]
+    .filter(Boolean).map(esc).join('<br>');
   // A finishing PO prices the whole PO at one Rate/Pc rather than per size-colour row
   const items = poType === PO_TYPE.FINISHING
     ? (record.items || []).map((i) => ({ ...i, ratePerPiece: record.vendorRate || 0 }))

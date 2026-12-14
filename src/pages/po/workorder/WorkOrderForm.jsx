@@ -30,10 +30,6 @@ const sum = (arr, f) => arr.reduce((s, i) => s + (i[f] || 0), 0);
 const JOB_WORK_PO = { CUT_PANEL: 'Cut Panel PO', GARMENT: 'Garment Process PO' };
 const JOB_WORK_GAP_TIP = 'Raise the Cut Panel / Garment Process POs for this order first';
 
-// Trim Allocated defaults to BOM requirement and is editable on the Work Order trim panel.
-const normTrimStock = (rows) => rows.map((r) => ({
-  ...r, allocated: r.bomRequired, availableBalance: r.currentStock - r.bomRequired, shortageSurplus: r.currentStock - r.bomRequired,
-}));
 
 const WorkOrderForm = () => {
   const { id } = useParams();
@@ -70,7 +66,8 @@ const WorkOrderForm = () => {
   const hydrateOrder = useCallback(async (orderId, branchId = form.getFieldValue('branchId')) => {
     const [o, pp, cps] = await Promise.all([getOrderForPo(orderId), getPpApprovalStatus(orderId), getApprovedCuttingPos(orderId)]);
     setOrder(o); setPpStatus(pp); setCuttingPos(cps);
-    setStock(normTrimStock(await getStockByBom(o, 'trim', { branchId })));
+    // The server's reservation-aware figures, unchanged (U128)
+    setStock(await getStockByBom(o, 'trim', { branchId }));
     return o;
   }, [form]);
 
@@ -137,7 +134,7 @@ const WorkOrderForm = () => {
   const onItemsChange = (newItems) => {
     setItems(newItems);
     const total = sum(newItems, 'plannedQty');
-    if (order) getStockByBom(order, 'trim', { plannedQty: total, branchId: form.getFieldValue('branchId') }).then((s) => setStock(normTrimStock(s)));
+    if (order) getStockByBom(order, 'trim', { plannedQty: total, branchId: form.getFieldValue('branchId') }).then(setStock);
   };
 
   const thisPoQty = sum(items, 'plannedQty');
@@ -290,7 +287,7 @@ const WorkOrderForm = () => {
       </>
     ) },
     { key: 'stock', label: 'Trim Stock', disabled: !order, children: (
-      <MaterialStockPanel rows={stock} materialType="trim" allocatedEditable onChange={setStock} onShortageChange={setHasShortage} />
+      <MaterialStockPanel rows={stock} materialType="trim" onShortageChange={setHasShortage} />
     ) },
   ];
 

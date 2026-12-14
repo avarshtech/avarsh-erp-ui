@@ -28,11 +28,6 @@ import { useBranch } from '../../../context/BranchContext';
 const { Text } = Typography;
 const sum = (arr, f) => arr.reduce((s, i) => s + (i[f] || 0), 0);
 
-// Allocated defaults to CAD requirement (in the stock unit, e.g. Kg) and is editable on
-// the Cutting PO fabric panel.
-const normFabricStock = (rows) => rows.map((r) => ({
-  ...r, allocated: r.cadRequired, availableBalance: r.currentStock - r.cadRequired, shortageSurplus: r.currentStock - r.cadRequired,
-}));
 
 const CuttingPoForm = () => {
   const { id } = useParams();
@@ -75,7 +70,9 @@ const CuttingPoForm = () => {
     const cons = await getConsumptionComparison(o, cadPerPc, total);
     setOrder(o); setConsumption(cons); setPpStatus(pp);
     setAllocations(alloc?.rows || []);
-    setStock(normFabricStock(await getStockByBom(o, 'fabric', { cadPerPc: cons[0]?.cadPerPc, plannedQty: total, branchId })));
+    // The server's figures as they come: Allocated is what other POs have reserved, so Available
+    // and the shortage include them (U128).
+    setStock(await getStockByBom(o, 'fabric', { cadPerPc: cons[0]?.cadPerPc, plannedQty: total, branchId }));
     return o;
   }, [form]);
 
@@ -136,7 +133,7 @@ const CuttingPoForm = () => {
 
   const refreshStock = (rows) => {
     setConsumption(rows);
-    if (order) getStockByBom(order, 'fabric', { cadPerPc: rows[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId') }).then((s) => setStock(normFabricStock(s)));
+    if (order) getStockByBom(order, 'fabric', { cadPerPc: rows[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId') }).then(setStock);
   };
 
   // Editing Planned Qty re-derives the BOM-based requirement (per-garment from BOM × planned qty)
@@ -145,7 +142,7 @@ const CuttingPoForm = () => {
     setItems(newItems);
     const total = sum(newItems, 'plannedQty');
     setConsumption((cons) => cons.map((r) => ({ ...r, plannedQty: total })));
-    if (order) getStockByBom(order, 'fabric', { cadPerPc: consumption[0]?.cadPerPc, plannedQty: total, branchId: form.getFieldValue('branchId') }).then((s) => setStock(normFabricStock(s)));
+    if (order) getStockByBom(order, 'fabric', { cadPerPc: consumption[0]?.cadPerPc, plannedQty: total, branchId: form.getFieldValue('branchId') }).then(setStock);
   };
 
   // Allowance % is editable on the PO (decision ②) — default comes from the
@@ -274,14 +271,16 @@ const CuttingPoForm = () => {
         <SizeColorMatrix items={items} onChange={onItemsChange} editable allowanceEditable={false} plannedQtyEditable />
       </>
     ) },
-    { key: 'consumption', label: 'Consumption & Marker', disabled: !order, children: (
+    // Rendered before it is opened, so the marker fields are registered and an edit sends them back
+    // (U130: saving without opening the tab wiped the marker efficiency and file).
+    { key: 'consumption', label: 'Consumption & Marker', disabled: !order, forceRender: true, children: (
       <>
         <Card size="small" style={{ marginBottom: 16 }}><MarkerUploadCard /></Card>
-        <ConsumptionComparisonPanel rows={consumption} mode="editable" onChange={refreshStock} />
+        <ConsumptionComparisonPanel rows={consumption} mode="editable" onChange={refreshStock} cadMainFabricOnly />
       </>
     ) },
     { key: 'stock', label: 'Fabric Stock', disabled: !order, children: (
-      <MaterialStockPanel rows={stock} materialType="fabric" allocatedEditable onChange={setStock} onShortageChange={setHasShortage} />
+      <MaterialStockPanel rows={stock} materialType="fabric" onShortageChange={setHasShortage} />
     ) },
   ];
 

@@ -20,10 +20,14 @@ const withUom = (value, uom) => (
  * read-only, override allowed with mandatory justification), 'view' (read-only).
  */
 const ConsumptionComparisonPanel = ({
-  rows = [], mode = 'editable', onChange, justification = '', onJustificationChange,
+  rows = [], mode = 'editable', onChange, justification = '', onJustificationChange, cadMainFabricOnly = false,
 }) => {
   const [overriding, setOverriding] = useState(false);
   const cadEditable = mode === 'editable' || (mode === 'inherited' && overriding);
+  // `cadMainFabricOnly` (Cutting PO): the PO stores one CAD figure, the main (first) fabric's, and the
+  // other fabric lines are required, reserved and issued at their BOM consumption. A CAD typed on
+  // them would change only this table and be dropped on save (U127), so they show their BOM figure.
+  const rowCadEditable = (index) => cadEditable && (!cadMainFabricOnly || index === 0);
 
   const handleCad = (index, value) => {
     const updated = rows.map((r, i) => (i === index ? { ...r, cadPerPc: value } : r));
@@ -35,7 +39,7 @@ const ConsumptionComparisonPanel = ({
       render: (_, r) => (<div><Text strong>{r.variantCode || r.itemCode}</Text><br /><Text type="secondary" style={{ fontSize: 12 }}>{r.variantName || r.itemName}</Text></div>) },
     { title: 'BOM /Pc', dataIndex: 'bomPerPc', width: 110, align: 'right', render: (v, r) => withUom((v || 0).toFixed(3), r.perPcUom) },
     { title: 'CAD /Pc', key: 'cad', width: 150, align: 'right',
-      render: (_, r, index) => cadEditable
+      render: (_, r, index) => rowCadEditable(index)
         ? <InputNumber size="small" min={0} precision={3} value={r.cadPerPc} onChange={(v) => handleCad(index, v)} style={{ width: 110 }} suffix={r.perPcUom} {...numericInputProps} />
         : withUom((r.cadPerPc || 0).toFixed(3), r.perPcUom) },
     { title: 'Variance %', key: 'variance', width: 120, align: 'right',
