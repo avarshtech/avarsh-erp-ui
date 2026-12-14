@@ -5,6 +5,7 @@ import { ActionButton } from '../../../components/buttons';
 import ApprovalReasonDialog from '../../../components/ApprovalReasonDialog';
 import { PROD_PO_STATUS, PO_ACTION, PO_TYPE_META } from '../../../utils/productionConstants';
 import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import { changeCuttingPoStatus } from '../../../services/po/production/cuttingPoService';
 import { changeWorkOrderStatus } from '../../../services/po/production/workOrderService';
 import { changeFinishingPoStatus } from '../../../services/po/production/finishingPoService';
@@ -70,7 +71,7 @@ const ProductionStatusBar = ({ poType, record, onChanged, ppApproved = true }) =
       setDialog({ open: false, action: null });
       onChanged?.(updated);
     } catch (e) {
-      message.error(e.message || 'Action failed');
+      toastUnlessHandled(message, e, 'Action failed');
     } finally {
       setLoading(false);
     }

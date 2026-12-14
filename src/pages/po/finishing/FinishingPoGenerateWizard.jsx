@@ -7,6 +7,8 @@ import { FormSelect, FormDatePicker, FormSection } from '../../../components/for
 import ProcessAssignmentTable from './ProcessAssignmentTable';
 import PpSampleGate from '../components/PpSampleGate';
 import { numericInputProps } from '../../../utils/inputHelpers';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { listPath } from '../../../utils/listMemory';
 import { FINISHING_PROCESSES, PROD_PO_STATUS, getProcessLabel, isPpApproved } from '../../../utils/productionConstants';
 import {
   getConfirmedOrders, getPpApprovalStatus, getVendors,
@@ -111,9 +113,9 @@ const FinishingPoGenerateWizard = () => {
         vendorRatePerPiece: Object.fromEntries(Object.entries(rates).filter(([k]) => k !== 'INHOUSE')),
       });
       message.success(`${created.length} Finishing PO(s) created`);
-      navigate('/purchase-orders/finishing-po/list');
+      navigate(listPath('/purchase-orders/finishing-po/list'));
     } catch (e) {
-      message.error(e.message || 'Generation failed');
+      toastUnlessHandled(message, e, 'Generation failed');
     } finally { setGenerating(false); }
   };
 
