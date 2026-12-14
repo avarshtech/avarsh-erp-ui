@@ -190,6 +190,10 @@ const OpeningStockBatchForm = ({ batchType }) => {
           const saved = batch?.id
             ? await updateDraftBatch(batch.id, payload)
             : await createDraftBatch(payload);
+          // Kept before posting: when the post fails, a retry updates this draft instead of creating a
+          // second batch with the same rows, which a later post would add to stock twice (U235)
+          setBatch(saved);
+          setRows(batchType === 'FABRIC' ? (saved.fabricLines || []) : (saved.accessoriesLines || []));
           const posted = await postBatch(saved.id);
           setBatch(posted);
           setRows(batchType === 'FABRIC' ? (posted.fabricLines || []) : (posted.accessoriesLines || []));
