@@ -193,12 +193,23 @@ const REJECTION_CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
+/**
+ * The structured entries the app itself writes as user entries (attachments, stages, the delivery-date
+ * revision). Any other structured shape (a status change, a line or PO completion) is drawn only for a
+ * system entry: a note typed into the activity box is never system-generated, so text that merely
+ * parses as one shows as the text it is (U173).
+ */
+const USER_ENTRY_TYPES = new Set(['file_upload', 'file_delete', 'stage_complete', 'stage_revert', 'stages_added', 'delivery_date_revised']);
+
 /** Map a PO payload's activity rows into the shape the timeline renders. */
 const mapActivities = (data) =>
   (data?.activities || data?.notes || []).map((activity) => ({
     id: activity.id,
     text: activity.comment || activity.text || '',
     isSystemGenerated: activity.isSystemGenerated || false,
+    // The flag as the API sends it back (PoActivityLogDTO serialises it as `systemGenerated`); it decides
+    // whether a structured entry may be drawn as a status change (U173)
+    systemGenerated: activity.systemGenerated ?? activity.isSystemGenerated ?? false,
     status: activity.status ?? null,
     timestamp: activity.createdAt || activity.timestamp || '',
     user: activity.userName || activity.name || (activity.isSystemGenerated ? 'System' : 'User'),
@@ -747,6 +758,9 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   const renderActivityComment = (note) => {
     try {
       const data = JSON.parse(note.text);
+      if (!note.systemGenerated && !USER_ENTRY_TYPES.has(data?.type)) {
+        return <Text style={{ flex: 1 }}>{note.text}</Text>;
+      }
       if (data?.type === 'status_change') {
         const fromCfg = STATUS_CONFIG[data.from] || { color: 'default' };
         const toCfg = STATUS_CONFIG[data.to] || { color: 'default' };
