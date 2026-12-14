@@ -2,7 +2,7 @@
 // markup (U076), while normal values print exactly as they always have.
 //   npx vitest run src/utils/costingPdfGenerator.test.js
 import { describe, test, expect, vi } from 'vitest';
-import { buildCostingHtml } from './costingPdfGenerator';
+import { buildCostingHtml, costedUsdRate } from './costingPdfGenerator';
 
 vi.mock('../services/admin/organisationService', () => ({ getCachedOrganisation: () => null, fetchAndCacheOrganisation: async () => null }));
 
@@ -67,5 +67,33 @@ describe('normal values print as before', () => {
     expect(html).toContain('GSTIN: 33ABCDE1234F1Z5 | PAN: ABCDE1234F | CIN: U18101TZ2010PTC012345');
     expect(html).toContain('<div class="value">S, M</div>');
     expect(html).toContain('<div class="value">90.5</div>');
+  });
+});
+
+describe('the print says what the sheet was costed at (U096)', () => {
+  test('the USD rate is the one the stored total was converted at, not a fixed 83.80', () => {
+    expect(costedUsdRate({ currency: 'INR', totalPrice: 860, finalPriceUsd: 10 })).toBe(86);
+    expect(costedUsdRate({ currency: 'INR', totalPrice: 0, finalPriceUsd: 0, usdToInrRate: 84.1 })).toBe(84.1);
+    expect(costedUsdRate({ currency: 'USD', totalPrice: 0, finalPriceUsd: 0 })).toBe(1);
+    expect(costedUsdRate({ currency: 'INR' })).toBeNull();
+    const html = buildCostingHtml(sheet({ usdToInrRate: undefined, totalPrice: 860, finalPriceUsd: 10 }), org());
+    expect(html).toContain('<div class="label">USD to INR Rate</div>\n        <div class="value">86.00</div>');
+    expect(buildCostingHtml(sheet({ usdToInrRate: undefined }), org())).not.toContain('83.80');
+  });
+
+  test('totals are labelled with the sheet\'s own currency', () => {
+    const html = buildCostingHtml(sheet({ currency: 'USD', quoteCurrency: 'USD', totalPrice: 4.2, finalPrice: 4.2, finalPriceUsd: 4.2 }), org());
+    expect(html).toContain('<div class="pc-label">Total Price (USD)</div>');
+    expect(html).toContain('<div class="label">USD to USD Rate</div>\n        <div class="value">1.00</div>');
+    expect(html).not.toContain('Total Price (INR)');
+  });
+
+  test('costing type and pricing unit are printed; a CMT sheet says fabric is left out', () => {
+    const fob = buildCostingHtml(sheet(), org());
+    expect(fob).toContain('<div class="value">FOB (Free On Board)</div>');
+    expect(fob).toContain('<div class="value">Per Piece</div>');
+    const cmt = buildCostingHtml(sheet({ costingType: 'CMT', pricingUnit: 'DOZEN' }), org());
+    expect(cmt).toContain('<div class="value">CMT (Cut-Make-Trim) — fabric is not in the making price</div>');
+    expect(cmt).toContain('<div class="value">Per Dozen</div>');
   });
 });
