@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { App } from 'antd';
 import { deleteFile, downloadFileAsBlob, getFilesByEntity, uploadFile } from '../../../../services/core/fileService';
+import { toastUnlessHandled } from '../../../../utils/apiError';
 
 // module must be a storage Module enum value: COSTING. The old sheet sent COST_SHEET, which
 // the server rejects, so the garment image never uploaded.
@@ -23,25 +24,29 @@ export default function useGarmentImage() {
     }
   }, []);
 
+  // The old image is deleted only once the new one is stored: a refused upload keeps it.
   const upload = useCallback(async (file, sheetId, replaced) => {
-    if (replaced?.fileId) await deleteFile(replaced.fileId).catch(() => {});
     const res = await uploadFile(file, { ...TARGET, entityId: sheetId });
+    if (replaced?.fileId) await deleteFile(replaced.fileId).catch(() => {});
     return res?.data || res;
   }, []);
 
   const select = useCallback(async (file, sheetId) => {
     const url = URL.createObjectURL(file);
     if (!sheetId) { setImage((s) => ({ ...s, url, staged: file })); return; }
+    const kept = image.existing;
     setImage((s) => ({ ...s, url, busy: true }));
     try {
-      const saved = await upload(file, sheetId, image.existing);
+      const saved = await upload(file, sheetId, kept);
       setImage((s) => ({ ...s, existing: saved, staged: null, busy: false }));
       message.success('Garment image uploaded');
-    } catch {
-      message.error('Image upload failed. Please try again.');
-      setImage((s) => ({ ...s, busy: false }));
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Image upload failed. Please try again.');
+      // The card shows what is stored again: the old image, or none
+      setImage({ url: null, existing: null, staged: null, busy: false });
+      if (kept) load(sheetId);
     }
-  }, [upload, image.existing, message]);
+  }, [upload, load, image.existing, message]);
 
   const remove = useCallback(async () => {
     if (image.existing?.fileId) await deleteFile(image.existing.fileId).catch(() => message.error('Failed to remove image.'));
