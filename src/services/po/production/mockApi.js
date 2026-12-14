@@ -9,7 +9,7 @@
 import axiosInstance from '../../core/axiosInstance';
 import { PROD_PO_STATUS, PO_TYPE, PO_ACTION, FINISHING_PROCESSES } from '../../../utils/productionConstants';
 import {
-  cuttingPos, workOrders, finishingPos, CONFIRMED_ORDERS, PROCESSING_UNITS, VENDORS, SEWING_LINES,
+  cuttingPos, workOrders, finishingPos, CONFIRMED_ORDERS, PROCESSING_UNITS, VENDORS,
   genPoNumber, nextId, nowIso, deepClone, matchPoFilters, paginate, buildStockRows, buildConsumptionRows,
 } from './productionMockData';
 import { sendProductionPoCommand } from './productionPoCommand';
@@ -263,7 +263,6 @@ export const getVendors = async (service) => {
   return deepClone(service ? VENDORS.filter((v) => v.services.includes(service)) : VENDORS);
 };
 
-export const getSewingLines = async () => { await delay(40); return deepClone(SEWING_LINES); };
 
 export const getApprovedCuttingPos = async (orderId) => {
   await delay(100);

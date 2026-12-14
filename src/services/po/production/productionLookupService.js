@@ -80,5 +80,13 @@ export const getVendors = async (service) => {
   return data || [];
 };
 
-// No sewing-line master exists yet — static list (see gap report).
-export const getSewingLines = () => mockApi.getSewingLines();
+// The sewing lines of an in-house unit, from the production-line master, as select options (the Work Order stores
+// the line's id). Silent: a Work Order user may not be allowed to read the master; the select is then empty and
+// the field stays optional (U151).
+export const getSewingLines = async (unitId) => {
+  if (!unitId) return [];
+  const { data } = await axiosInstance.get('/production-lines', { params: { unitId }, silent: true });
+  return (data || [])
+    .filter((l) => !l.lineType || l.lineType === 'SEWING')
+    .map((l) => ({ value: String(l.id), label: l.name }));
+};

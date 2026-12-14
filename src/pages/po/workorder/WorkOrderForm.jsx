@@ -68,7 +68,19 @@ const WorkOrderForm = () => {
   // 'draft' | 'submit' | null — each header button spins only for its own action
   const { setBusy, busyProps } = useBusyAction();
 
-  useEffect(() => { getConfirmedOrders().then(setOrders); getSewingLines().then(setLines); }, []);
+  useEffect(() => { getConfirmedOrders().then(setOrders); }, []);
+
+  // The Sewing Line choices are the chosen in-house unit's sewing lines from the production-line master;
+  // a vendor's lines are not in the master (U151)
+  const unitId = Form.useWatch('processingUnitId', form);
+  const vendorUnit = unitType === PROCESSING_UNIT_TYPE.VENDOR;
+  useEffect(() => {
+    let alive = true;
+    getSewingLines(vendorUnit ? null : unitId)
+      .then((list) => { if (alive) setLines(list); })
+      .catch(() => { if (alive) setLines([]); });
+    return () => { alive = false; };
+  }, [vendorUnit, unitId]);
 
   // Each order pick and each stock fetch is numbered: an answer for an older one is dropped, so the work order is
   // never built from an order (or its cutting POs) the select no longer shows (U155)
@@ -148,7 +160,7 @@ const WorkOrderForm = () => {
     if (cp && order) applyCuttingPo(cp, order);
     // Made where the cutting was: the unit picker narrows to that branch's units, and the trim
     // stock is read again for that branch and the cutting PO's quantities (U148)
-    form.setFieldsValue({ branchId: cp?.branchId, processingUnitId: undefined, processingUnitName: '' });
+    form.setFieldsValue({ branchId: cp?.branchId, processingUnitId: undefined, processingUnitName: '', sewingLineId: undefined });
     if (cp && order) loadStock(order, { plannedQty: sum(cp.items || order.items || [], 'plannedQty'), branchId: cp.branchId });
   };
 
@@ -341,7 +353,14 @@ const WorkOrderForm = () => {
           tooltip={blockedByJobWork ? JOB_WORK_GAP_TIP : (!ppApproved ? 'PP Sample not yet approved for this order' : undefined)}
           onClick={() => save(true)} />
       </PageHeader>
-      <Card><Form form={form} layout="vertical"><Tabs items={tabs} /></Form></Card>
+      <Card>
+        {/* A line belongs to one unit: picking another unit (or a vendor) clears it */}
+        <Form form={form} layout="vertical" onValuesChange={(changed) => {
+          if ('processingUnitId' in changed || 'processingUnitType' in changed) form.setFieldValue('sewingLineId', undefined);
+        }}>
+          <Tabs items={tabs} />
+        </Form>
+      </Card>
     </div>
   );
 };

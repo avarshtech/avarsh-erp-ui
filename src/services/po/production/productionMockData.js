@@ -107,12 +107,6 @@ export const VENDORS = [
   { id: 104, name: 'IronMaster Services',   services: ['FINISHING'] },
 ];
 
-export const SEWING_LINES = [
-  { value: 'LINE-A', label: 'Line A' },
-  { value: 'LINE-B', label: 'Line B' },
-  { value: 'LINE-C', label: 'Line C' },
-];
-
 // ─── Seed PO builder ────────────────────────────────────────────────────────────
 const orderById = (id) => CONFIRMED_ORDERS.find((o) => o.id === id);
 
