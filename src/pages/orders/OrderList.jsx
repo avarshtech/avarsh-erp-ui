@@ -272,7 +272,7 @@ const OrderList = () => {
             <ActionButton
               action="edit"
               size="small"
-              onClick={() => navigate(`/orders/edit/${record.id}`, { state: { orderData: record } })}
+              onClick={() => navigate(`/orders/edit/${record.id}`)}
             />
           )}
           {DELETABLE_STATUSES.includes(record.status) && canDelete && (

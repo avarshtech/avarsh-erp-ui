@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/admin/organisationService';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
 import { escInline } from './printDoc';
+import { orderLineSizes } from './orderSizes';
 
 /**
  * Order PDF Generator — Garment Export Order Confirmation
@@ -54,10 +55,11 @@ const fieldRow = (label, value) =>
 
 // ─── Size Matrix ──────────────────────────────────────────────────────────────
 
-const buildSizeMatrix = (line, currency) => {
+const buildSizeMatrix = (line, currency, presets) => {
   const sizePrices = line.sizePrices || {};
   const colorRows  = line.colorRows  || [];
-  const sizes      = Object.keys(sizePrices);
+  // In the line's size-preset order: the saved size map's own key order is the database's.
+  const sizes      = orderLineSizes({ ...line, sizes: [] }, presets);
 
   if (sizes.length === 0)
     return '<p class="empty-note">No size data configured for this line.</p>';
@@ -149,7 +151,7 @@ const getColorHint = (name) => {
 
 // ─── Order Lines ──────────────────────────────────────────────────────────────
 
-const buildOrderLinesHtml = (orderLines, currency) => {
+const buildOrderLinesHtml = (orderLines, currency, presets) => {
   if (!orderLines?.length)
     return '<p class="empty-note">No order lines.</p>';
 
@@ -170,7 +172,7 @@ const buildOrderLinesHtml = (orderLines, currency) => {
         </div>
       </div>
       <div class="line-card-body">
-        ${buildSizeMatrix(line, currency)}
+        ${buildSizeMatrix(line, currency, presets)}
       </div>
     </div>`).join('');
 };
@@ -179,7 +181,7 @@ const buildOrderLinesHtml = (orderLines, currency) => {
 
 // Everything interpolated below is either built here or escaped with escInline(): buyer names, POs,
 // destinations and remarks are user-entered, and this HTML is written into a same-origin window.
-const buildOrderHtml = (order, org) => {
+const buildOrderHtml = (order, org, presets = []) => {
   const companyName  = escInline(org?.organisationName || 'Company Name');
   const currency     = order.currency || '';
   const sc           = statusColors(order.status);
@@ -631,7 +633,7 @@ const buildOrderHtml = (order, org) => {
 
     <!-- ── Order Lines ── -->
     <div class="sec-rule" style="margin-top:8px;"><span class="sec-label">Order Lines &amp; Size Breakdown</span><span class="sec-line"></span></div>
-    ${buildOrderLinesHtml(order.orderLines, currency)}
+    ${buildOrderLinesHtml(order.orderLines, currency, presets)}
 
     <!-- ── Totals + Remarks ── -->
     <div class="sec-rule" style="margin-top:4px;"><span class="sec-label">Summary</span><span class="sec-line"></span></div>
@@ -680,13 +682,14 @@ const buildOrderHtml = (order, org) => {
 
 // ─── Main Export ──────────────────────────────────────────────────────────────
 
-export const generateOrderPdf = async (orderData) => {
+/** `presets`: the size presets, so each line's sizes print in its preset's order. */
+export const generateOrderPdf = async (orderData, presets = []) => {
   if (!orderData) return;
   try {
     let org = getCachedOrganisation();
     if (!org) org = await fetchAndCacheOrganisation();
 
-    const html = buildOrderHtml(orderData, org || {});
+    const html = buildOrderHtml(orderData, org || {}, presets);
 
     const w = window.open('', '_blank');
     if (!w) { console.error('Pop-up blocked'); return; }

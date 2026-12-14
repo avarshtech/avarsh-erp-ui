@@ -46,8 +46,10 @@ import PageHeader from '../../components/PageHeader';
 import StatusTag from '../../components/StatusTag';
 import RecentSuggestionsButton from '../../components/RecentSuggestionsButton';
 import { ORDER_STATUS_CONFIG } from '../../utils/statusConfig';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
+import { orderLineSizes } from '../../utils/orderSizes';
+import { orderValidationErrors, COSTING_ID_PATTERN } from '../../utils/orderValidation';
 import dayjs from 'dayjs';
 import { hasPermission, canSubmitOrder } from '../../utils/permissions';
 import { useStore } from '../../context/StoreContext';
@@ -823,6 +825,9 @@ const tdStyle = {
   whiteSpace: 'nowrap',
 };
 
+// An order keeps the date it was first saved with; only a new order is dated today. Lead times count from it.
+const orderDateOf = (order) => (order?.orderDate ? dayjs(order.orderDate) : dayjs());
+
 // ==================== EMPTY LINE TEMPLATE ====================
 
 const createEmptyLine = () => ({
@@ -847,7 +852,6 @@ const createEmptyLine = () => ({
 const OrderForm = () => {
   const { message, modal, notification } = App.useApp();
   const navigate = useNavigate();
-  const location = useLocation();
   const { id } = useParams();
   const [form] = Form.useForm();
   const dataInitRef = useRef(false);
@@ -878,6 +882,8 @@ const OrderForm = () => {
 
   // Size presets data
   const [sizePresetsList, setSizePresetsList] = useState([]);
+  // Read by populateForm, which must not re-run when the presets arrive.
+  const sizePresetsRef = useRef([]);
 
   // Style reference (from costing lookup)
   const [resolvedStyleId, setResolvedStyleId] = useState(null);
@@ -970,7 +976,22 @@ const OrderForm = () => {
     getAllSizePresets()
       .then((response) => {
         const list = Array.isArray(response?.data) ? response.data : [];
-        setSizePresetsList(list.filter((p) => p.active !== false));
+        const active = list.filter((p) => p.active !== false);
+        sizePresetsRef.current = active;
+        setSizePresetsList(active);
+        // A saved order loaded before the presets shows its sizes in garment order; put each line
+        // in its own preset's order now.
+        setOrderLines((prev) => {
+          let changed = false;
+          const next = prev.map((l) => {
+            if (!l.sizes?.length) return l;
+            const ordered = orderLineSizes(l, active);
+            if (ordered.join('\u0000') === l.sizes.join('\u0000')) return l;
+            changed = true;
+            return { ...l, sizes: ordered };
+          });
+          return changed ? next : prev;
+        });
       })
       .catch(() => message.warning('Could not load size presets'));
   }, []);
@@ -1006,7 +1027,7 @@ const OrderForm = () => {
       dispatchDate: l.dispatchDate ? dayjs(l.dispatchDate) : null,
       sizePreset: l.sizePresetId,
       customSizes: [],
-      sizes: Object.keys(l.sizePrices || {}),
+      sizes: orderLineSizes(l, sizePresetsRef.current),
       sizePrices: l.sizePrices || {},
       colorRows: (l.colorRows || []).map((c) => ({
         key: c.id ? `c_${c.id}` : nextRowKey('c'),
@@ -1032,6 +1053,9 @@ const OrderForm = () => {
       setActiveKeys([]);
       setCostingAttachments([]);
       setFormComponents([]);
+      // The same form instance serves edit and new: an edited order's style must not carry over.
+      setResolvedStyleId(null);
+      setResolvedGarmentName('');
       setIsDirty(false);
       setPageLoading(false);
       setStyleImageUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return null; });
@@ -1039,18 +1063,13 @@ const OrderForm = () => {
     }
   }, [id, form]);
 
-  // Load existing order for edit — use passed location state first, fall back to API
+  // Load existing order for edit. Always from the API: the list's row in history state can be
+  // older than the record (and survives F5), so editing it would save a stale version.
   useEffect(() => {
     if (!id) return;
     const loadOrder = async () => {
       try {
-        const passed = location.state?.orderData;
-        let order;
-        if (passed && String(passed.id) === String(id)) {
-          order = passed;
-        } else {
-          order = await getOrderById(id);
-        }
+        const order = await getOrderById(id);
         if (!EDITABLE_STATUSES.includes(order.status)) {
           message.warning('This order cannot be edited in its current status');
           navigate(listPath('/orders/list'));
@@ -1066,7 +1085,7 @@ const OrderForm = () => {
       }
     };
     loadOrder();
-  }, [id, populateForm, navigate, location.state]);
+  }, [id, populateForm, navigate]);
 
   // Recalculate line totals
   const recalcLine = useCallback((line) => {
@@ -1401,7 +1420,6 @@ const OrderForm = () => {
 
   // ==================== COSTING ID LOOKUP ====================
 
-  const COSTING_ID_PATTERN = /^CST\/\d{2}-\d{2}\/\d{4,}$/;
 
   const handleCostingIdBlur = async (eOrVal) => {
     const val = (typeof eOrVal === 'string' ? eOrVal : eOrVal?.target?.value)?.trim();
@@ -1475,97 +1493,8 @@ const OrderForm = () => {
   // ==================== VALIDATION ====================
 
   const validateForm = (isSubmit) => {
-    const errors = [];
     const values = form.getFieldsValue();
-
-    // ── Order Details (in form layout order) ──
-    // Costing is optional for SAMPLE orders — bulk costing is raised only after
-    // the buyer confirms the sample.
-    const isSampleOrder = values.orderType === 'SAMPLE';
-    const costingBlank = !values.costingId?.trim() || values.costingId.trim() === 'CST/';
-    if (costingBlank) {
-      if (!isSampleOrder) errors.push('Costing ID is required');
-    } else if (!COSTING_ID_PATTERN.test(values.costingId.trim())) {
-      errors.push('Costing ID format is invalid (expected: CST/25-26/1001)');
-    } else if (!values.buyerId) {
-      errors.push('Costing ID has not been verified — click outside the field or press Enter to look it up');
-    }
-    if (isSampleOrder && !values.buyerId) errors.push('Buyer is required for a sample order');
-    if (!values.material) errors.push('Material is required');
-    if (!values.component) errors.push('Component is required');
-    if (values.component === 'Multiple' && formComponents.length < 2) {
-      errors.push('Please define at least 2 components for Multiple component type');
-    }
-    if (!values.paymentTerms) errors.push('Payment Terms is required');
-    if (!values.paymentDays || values.paymentDays <= 0) {
-      errors.push('Payment Days is required and must be greater than 0');
-    }
-    if (!values.fabricDescription?.trim()) errors.push('Fabric Description is required');
-
-    // Stop here if order details have errors — don't validate lines yet
-    if (errors.length > 0) return errors;
-
-    // ── Order Lines ──
-    if (orderLines.length === 0) errors.push('At least one Order Line is required');
-
-    // Check for duplicate Buyer PO + Destination
-    const seen = new Set();
-    orderLines.forEach((line, idx) => {
-      if (line.buyerPoNo && line.destination) {
-        const key = `${line.buyerPoNo}::${line.destination}`;
-        if (seen.has(key)) {
-          errors.push(
-            `Lines #${idx + 1}: Buyer PO '${line.buyerPoNo}' + Destination '${line.destination}' is duplicated — combine into a single line`
-          );
-        }
-        seen.add(key);
-      }
-    });
-
-    // Per-line validation
-    orderLines.forEach((line, idx) => {
-      const lineNum = idx + 1;
-
-      if (!line.buyerPoNo?.trim()) errors.push(`Line #${lineNum}: Buyer PO No is required`);
-      if (!line.destination) errors.push(`Line #${lineNum}: Destination is required`);
-      if (!line.dispatchDate) errors.push(`Line #${lineNum}: Dispatch Date is required`);
-
-      if (isSubmit) {
-        if (!line.sizePreset) {
-          errors.push(`Line #${lineNum}: Size preset is required`);
-        } else if (line.sizes.length === 0) {
-          errors.push(`Line #${lineNum}: Configure sizes for the selected preset`);
-        } else {
-          // Must have at least one qty entered
-          const hasAnyQty = (line.colorRows || []).some((row) =>
-            line.sizes.some((s) => (row.quantities?.[s] || 0) > 0)
-          );
-          if (!hasAnyQty) {
-            errors.push(`Line #${lineNum}: Enter at least one size quantity`);
-          } else {
-            // For every size with qty, price must be set; for every size with price, qty must be set
-            line.sizes.forEach((s) => {
-              const sizeHasQty = (line.colorRows || []).some((row) => (row.quantities?.[s] || 0) > 0);
-              const sizePrice = line.sizePrices[s] || 0;
-              if (sizeHasQty && sizePrice <= 0) {
-                errors.push(`Line #${lineNum}: Price is missing for size "${s}" which has quantity entered`);
-              }
-              if (!sizeHasQty && sizePrice > 0) {
-                errors.push(`Line #${lineNum}: Quantity is missing for size "${s}" which has a price entered`);
-              }
-            });
-          }
-
-          // Color names must be filled
-          const emptyColors = (line.colorRows || []).filter((r) => !r.colorName?.trim());
-          if (emptyColors.length > 0) {
-            errors.push(`Line #${lineNum}: Color/Print name is required for all color rows`);
-          }
-        }
-      }
-    });
-
-    return errors;
+    return orderValidationErrors({ ...values, components: formComponents }, orderLines, isSubmit);
   };
 
   // ==================== BUILD ORDER DATA ====================
@@ -1573,7 +1502,7 @@ const OrderForm = () => {
   const buildOrderData = () => {
     const values = form.getFieldsValue();
     const buyer = buyers.find((b) => b.id === values.buyerId);
-    const orderDate = dayjs();
+    const orderDate = orderDateOf(existingOrder);
 
     const costingBlank = !values.costingId?.trim() || values.costingId.trim() === 'CST/';
 
@@ -1605,11 +1534,7 @@ const OrderForm = () => {
         buyerPoNo: l.buyerPoNo,
         destination: l.destination,
         dispatchDate: l.dispatchDate ? dayjs(l.dispatchDate).format('YYYY-MM-DD') : null,
-        leadTime: l.dispatchDate && values.orderDate
-          ? dayjs(l.dispatchDate).diff(dayjs(values.orderDate), 'day')
-          : l.dispatchDate
-          ? dayjs(l.dispatchDate).diff(dayjs(), 'day')
-          : null,
+        leadTime: l.dispatchDate ? dayjs(l.dispatchDate).diff(orderDate, 'day') : null,
         sizePresetId: l.sizePreset,
         sizePrices: l.sizePrices,
         colorRows: (l.colorRows || []).map((c, ci) => ({
@@ -2036,7 +1961,7 @@ const OrderForm = () => {
             <Col xs={24} sm={12} md={8} lg={4}>
               <Form.Item label="Order Date">
                 <DatePicker
-                  value={dayjs()}
+                  value={orderDateOf(existingOrder)}
                   disabled
                   style={{ width: '100%', backgroundColor: 'var(--bg-tertiary)' }}
                 />
@@ -2297,8 +2222,7 @@ const OrderForm = () => {
                           prefix={<ClockCircleOutlined />}
                           value={(() => {
                             if (!line.dispatchDate) return '';
-                            const orderDate = form.getFieldValue('orderDate');
-                            const base = orderDate ? dayjs(orderDate) : dayjs();
+                            const base = orderDateOf(existingOrder);
                             return `${dayjs(line.dispatchDate).diff(base, 'day')} days`;
                           })()}
                           placeholder="—"

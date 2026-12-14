@@ -26,6 +26,10 @@ import OrderEanDrawer from './eans/OrderEanDrawer';
 import { eanCount } from './eans/orderEanModel';
 import OrderCancelImpact from './OrderCancelImpact';
 import { generateOrderPdf } from '../../utils/orderPdfGenerator';
+import { orderLineSizes } from '../../utils/orderSizes';
+import { savedOrderSubmitErrors } from '../../utils/orderValidation';
+import { getAllSizePresets } from '../../services/master/sizePresetService';
+import useStoreList from '../costing/sheet/hooks/useStoreList';
 import { useNavigate } from 'react-router-dom';
 import { changeOrderStatus } from '../../services/orders/orderService';
 import ApprovalActionBar from '../../components/approval/ApprovalActionBar';
@@ -75,8 +79,9 @@ const tdStyle = {
 };
 
 const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, onOrderChange }) => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const navigate = useNavigate();
+  const [sizePresets] = useStoreList('sizePresets', getAllSizePresets);
 
   // Refer-back request state
   const [showReferBackInput, setShowReferBackInput] = useState(false);
@@ -280,9 +285,38 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
     }
   };
 
-  const handleSubmit = () =>
-    doStatusChange(ORDER_STATUS.CONFIRMED, undefined,
-      `${orderNo} submitted and confirmed`, 'Failed to submit order');
+  // The same checks and confirmation as the order form's Submit: a draft saved without sizes,
+  // quantities or prices must not be confirmed from here.
+  const handleSubmit = () => {
+    const isResubmit = status === ORDER_STATUS.REFERRED_BACK;
+    const errors = savedOrderSubmitErrors(orderData, sizePresets);
+    if (errors.length > 0) {
+      modal.warning({
+        title: `${orderNo} cannot be ${isResubmit ? 'resubmitted' : 'submitted'} yet`,
+        content: (
+          <div>
+            <Text>Edit the order to complete it:</Text>
+            <ul style={{ margin: '8px 0 0', paddingInlineStart: 20 }}>
+              {errors.map((e) => <li key={e}>{e}</li>)}
+            </ul>
+          </div>
+        ),
+        okText: 'OK',
+      });
+      return;
+    }
+    modal.confirm({
+      title: isResubmit ? 'Resubmit Order' : 'Submit Order',
+      content: isResubmit
+        ? 'Are you sure you want to resubmit this order? It will be confirmed again.'
+        : 'Are you sure you want to submit this order? Once submitted, it will be confirmed and can only be edited after being referred back.',
+      okText: isResubmit ? 'Resubmit' : 'Submit',
+      okType: 'primary',
+      cancelText: 'Cancel',
+      onOk: () => doStatusChange(ORDER_STATUS.CONFIRMED, undefined,
+        `${orderNo} submitted and confirmed`, 'Failed to submit order'),
+    });
+  };
 
   const handleRequestReferBack = () =>
     doStatusChange(ORDER_STATUS.REFER_BACK_REQUESTED, referBackReason,
@@ -311,7 +345,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
   const handlePrint = async () => {
     setPrintLoading(true);
     try {
-      await generateOrderPdf(orderData);
+      await generateOrderPdf(orderData, sizePresets);
     } catch {
       message.error('Failed to generate PDF');
     } finally {
@@ -322,7 +356,8 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
   // ── Size breakdown table ─────────────────────────────────────────────────────
   const renderSizeBreakdown = (line) => {
     const { sizePrices = {}, colorRows = [] } = line;
-    const sizes = line.sizes?.length > 0 ? line.sizes : Object.keys(sizePrices);
+    // In the line's size-preset order: the saved size map's own key order is the database's.
+    const sizes = orderLineSizes(line, sizePresets);
     if (sizes.length === 0) return <Text type="secondary">No sizes configured</Text>;
 
     const colTotals = {};
@@ -512,7 +547,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
           <ActionButton
             action="edit"
             text="Edit Order"
-            onClick={() => { onClose(); navigate(`/orders/edit/${orderData.id}`, { state: { orderData } }); }}
+            onClick={() => { onClose(); navigate(`/orders/edit/${orderData.id}`); }}
           />
         )}
         {canSubmitOrder() && (status === ORDER_STATUS.DRAFT || status === ORDER_STATUS.REFERRED_BACK) && (
