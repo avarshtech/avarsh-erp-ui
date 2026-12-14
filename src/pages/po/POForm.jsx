@@ -49,7 +49,7 @@ import {
   createActivity,
 } from '../../services/po/purchaseOrderService';
 import { getAllTermsConditions } from '../../services/master/termsConditionsService';
-import { getSuppliers } from '../../services/master/supplierService';
+import { getSuppliers, getSupplierById } from '../../services/master/supplierService';
 import { getAllUOMs } from '../../services/master/masterDataService';
 import { autocompleteItems, getItemsByIds } from '../../services/master/itemService';
 import { useStore } from '../../context/StoreContext';
@@ -339,6 +339,7 @@ const POForm = () => {
 
   // Master data
   const [suppliersList, setSuppliersList] = useState([]);
+  const [suppliersLoaded, setSuppliersLoaded] = useState(false);
   const [termsConditionsList, setTermsConditionsList] = useState([]);
   const [selectedSupplier, setSelectedSupplier] = useState(null);
 
@@ -514,6 +515,7 @@ const POForm = () => {
       const termsData = termsRes?.content || termsRes?.data || termsRes || [];
 
       setSuppliersList(Array.isArray(suppData) ? suppData : []);
+      setSuppliersLoaded(true);
       setTermsConditionsList(Array.isArray(termsData) ? termsData : []);
 
       // If we're in edit mode and the original PO was already loaded,
@@ -674,6 +676,25 @@ const POForm = () => {
       requestAnimationFrame(() => setPageLoading(false));
     }
   };
+
+  // The list holds active suppliers only. A saved PO whose supplier has since been deactivated gets that
+  // supplier read on its own, so the IGST or CGST + SGST split (and the name in the picker) is the
+  // supplier's own; without it a re-save stored an inter-state PO's lines as CGST + SGST (U163).
+  const ownSupplierId = isEditMode ? (originalPO?.supplierId ?? null) : null;
+  const ownSupplierListed = ownSupplierId == null
+    || suppliersList.some((s) => Number(s.id) === Number(ownSupplierId));
+  useEffect(() => {
+    if (!suppliersLoaded || ownSupplierListed) return undefined;
+    let alive = true;
+    getSupplierById(ownSupplierId)
+      .then((res) => {
+        const sup = res?.data;
+        if (!alive || !sup?.id) return;
+        setSuppliersList((prev) => (prev.some((s) => Number(s.id) === Number(sup.id)) ? prev : [...prev, sup]));
+      })
+      .catch(() => { /* the API's toast says why; saving stays blocked until the supplier is known */ });
+    return () => { alive = false; };
+  }, [suppliersLoaded, ownSupplierListed, ownSupplierId]);
 
   // Reload supplier info when suppliers list loads (for edit mode)
   useEffect(() => {
@@ -1461,6 +1482,16 @@ const POForm = () => {
     };
   };
 
+  // The GST split (IGST, or CGST + SGST) is the chosen supplier's. Until that supplier's record is here
+  // (the master data is loading, failed, or the PO's own deactivated supplier is still being read), a
+  // save would split the tax as CGST + SGST whatever the supplier is, so it waits (U163).
+  const supplierKnown = () => {
+    const supplierId = form.getFieldValue('supplierId');
+    if (supplierId == null || suppliersList.some((s) => s.id === supplierId)) return true;
+    message.warning("The supplier's details have not loaded yet, so the tax split cannot be worked out. Wait a moment, or reload the page, then try again.");
+    return false;
+  };
+
   // A follow-up to a save that has already succeeded: true when it worked. Its failure (already shown by
   // the API's error toast) is never taken for the save's own (U164).
   const followUp = async (work) => {
@@ -1485,6 +1516,7 @@ const POForm = () => {
       focusFirstErrorField(errors[0]);
       return;
     }
+    if (!supplierKnown()) return;
 
     setSavingDraft(true);
     try {
@@ -1568,6 +1600,7 @@ const POForm = () => {
       focusFirstErrorField(errors[0]);
       return;
     }
+    if (!supplierKnown()) return;
 
     try {
       await form.validateFields();
