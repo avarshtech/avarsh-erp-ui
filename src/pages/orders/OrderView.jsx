@@ -32,6 +32,7 @@ import { getAllSizePresets } from '../../services/master/sizePresetService';
 import useStoreList from '../costing/sheet/hooks/useStoreList';
 import { useNavigate } from 'react-router-dom';
 import { changeOrderStatus } from '../../services/orders/orderService';
+import { toastUnlessHandled } from '../../utils/apiError';
 import ApprovalActionBar from '../../components/approval/ApprovalActionBar';
 import ApprovalHistoryPanel from '../../components/approval/ApprovalHistoryPanel';
 import { getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
@@ -272,14 +273,18 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
 
   // ── Action handlers ──────────────────────────────────────────────────────────
 
+  // Resolves true when the status changed, so a reason box is closed and cleared only then: a failed request
+  // (a version conflict, a network drop) keeps the typed reason for the retry.
   const doStatusChange = async (targetStatus, reason, successMsg, errorMsg) => {
     setActionLoading(true);
     try {
       await changeOrderStatus(orderData.id, targetStatus, reason || undefined, orderData.version);
       message.success(successMsg);
       onStatusChange?.();
-    } catch {
-      message.error(errorMsg);
+      return true;
+    } catch (e) {
+      toastUnlessHandled(message, e, errorMsg);
+      return false;
     } finally {
       setActionLoading(false);
     }
@@ -672,7 +677,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
                   loading={actionLoading}
                   disabled={referBackReason.trim().length < 50}
                   onClick={async () => {
-                    await handleRequestReferBack();
+                    if (!(await handleRequestReferBack())) return;
                     setShowReferBackInput(false);
                     setReferBackReason('');
                   }}
@@ -718,7 +723,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
                   loading={actionLoading}
                   disabled={cancelReason.trim().length < 50 || !cancellable}
                   onClick={async () => {
-                    await handleRequestCancel();
+                    if (!(await handleRequestCancel())) return;
                     setShowCancelInput(false);
                     setCancelReason('');
                   }}
