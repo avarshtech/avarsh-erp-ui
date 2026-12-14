@@ -28,6 +28,7 @@ import { getTablePagination } from '../../utils/paginationConfig';
 import useServerList from '../../hooks/useServerList';
 import OrderView from './OrderView';
 import { useBranch } from '../../context/BranchContext';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -78,29 +79,39 @@ const OrderList = () => {
   // so it can never act on another order the user opens afterwards.
   const [pendingAction, setPendingAction] = useState(null);
 
-  // Handle deep link from push notification (?viewId=X&action=approve)
+  // Deep link from a notification (?viewId=X&action=approve): the order opens, its action is armed for that order
+  // only, and the two parameters leave the address at once. It follows the address, so a bell entry clicked while
+  // the list is already open works too, and Back or F5 never brings a used action back. Opening another order
+  // before the link's order has loaded wins over it.
   const [searchParams, setSearchParams] = useSearchParams();
+  const deepViewId = searchParams.get('viewId');
+  const deepAction = searchParams.get('action');
+  const deepLinkSeq = useRef(0);
   useEffect(() => {
-    const viewId = searchParams.get('viewId');
-    const action = searchParams.get('action');
-    if (viewId) {
-      const orderId = parseInt(viewId);
-      if (action) setPendingAction({ action, orderId });
-      searchParams.delete('viewId');
-      searchParams.delete('action');
-      setSearchParams(searchParams, { replace: true });
-      // OrderView needs the full order object — fetch by ID
-      getOrderById(orderId)
-        .then((orderData) => {
-          setViewingOrder(orderData);
-          setViewModalVisible(true);
-        })
-        .catch(() => {
-          setPendingAction(null);
-          message.error('Failed to load order');
-        });
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!deepViewId) return;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('viewId');
+      next.delete('action');
+      return next;
+    }, { replace: true });
+    const orderId = parseInt(deepViewId, 10);
+    if (Number.isNaN(orderId)) return;
+    const mine = ++deepLinkSeq.current;
+    setPendingAction(deepAction ? { action: deepAction, orderId } : null);
+    // OrderView needs the full order object — fetch by ID
+    getOrderById(orderId)
+      .then((orderData) => {
+        if (mine !== deepLinkSeq.current) return;
+        setViewingOrder(orderData);
+        setViewModalVisible(true);
+      })
+      .catch((e) => {
+        if (mine !== deepLinkSeq.current) return;
+        setPendingAction(null);
+        toastUnlessHandled(message, e, 'Failed to load order');
+      });
+  }, [deepViewId, deepAction, setSearchParams, message]);
 
   // Permissions
   const canView = hasPermission('orders', 'view');
@@ -124,6 +135,7 @@ const OrderList = () => {
 
   // View
   const handleView = useCallback((record) => {
+    deepLinkSeq.current += 1;
     setPendingAction(null);
     setViewingOrder(record);
     setViewModalVisible(true);
