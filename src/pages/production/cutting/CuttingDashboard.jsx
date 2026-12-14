@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { App, Card, Row, Col, Table, Progress, Alert, Space, Tag, Spin } from 'antd';
 import { ScissorOutlined, PercentageOutlined, RedoOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
@@ -7,6 +7,7 @@ import EmptyState from '../../../components/EmptyState';
 import CuttingOutputCards from './CuttingOutputCards';
 import { statusLabel, CUTTING_STATUS_COLORS } from '../../../utils/cuttingConstants';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
+import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getDashboard, getReconciliation, getCutPos } from '../../../services/production/cuttingService';
 
 /** ENH-04 — cutting room overview: KPIs, 30-day and style-wise output, order progress, relaxation queue, alerts. */
@@ -15,17 +16,33 @@ const CuttingDashboard = ({ onNavigateTab }) => {
   const [data, setData] = useState(null);
   const { threshold } = useCuttingMasters();
   const reCutAlertPct = threshold('RECUT_ALERT_PCT', 2);
-  const [utilizationPct, setUtilizationPct] = useState(null);
+  const [cutPos, setCutPos] = useState([]);
+  const { defaultCutPoId } = useModuleSelection('cutting');
 
   useEffect(() => {
     Promise.all([getDashboard(), getCutPos()])
-      .then(async ([dash, pos]) => {
-        setData(dash);
-        const recon = pos[0] ? await getReconciliation(pos[0].id) : null;
-        setUtilizationPct(recon?.utilizationPct ?? null);
-      })
+      .then(([dash, pos]) => { setData(dash); setCutPos(pos); })
       .catch(() => message.error('Failed to load cutting dashboard'));
   }, [message]);
+
+  /*
+   * The API has no plant-wide utilization figure, only one per Cut PO (its reconciliation). The tile shows the
+   * Cut PO the cutting room is working on (the one the other tabs open on) and says which, rather than reading
+   * as the whole floor's figure.
+   */
+  const utilPo = useMemo(() => cutPos.find((p) => p.id === defaultCutPoId(cutPos)) || null, [cutPos, defaultCutPoId]);
+  const utilPoId = utilPo?.id ?? null;
+  const [utilization, setUtilization] = useState({ poId: null, pct: null });
+  useEffect(() => {
+    if (!utilPoId) return undefined;
+    let alive = true;
+    getReconciliation(utilPoId)
+      .then((recon) => { if (alive) setUtilization({ poId: utilPoId, pct: recon?.utilizationPct ?? null }); })
+      // The interceptor has told the user; the tile shows a dash
+      .catch(() => { if (alive) setUtilization({ poId: utilPoId, pct: null }); });
+    return () => { alive = false; };
+  }, [utilPoId]);
+  const utilizationPct = utilization.poId === utilPoId ? utilization.pct : null;
 
   if (!data) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
 
@@ -33,7 +50,7 @@ const CuttingDashboard = ({ onNavigateTab }) => {
     <div>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} md={6}><StatCard title="Today's Output (pcs)" value={data.todayOutput} color="var(--primary-color)" icon={<ScissorOutlined />} /></Col>
-        <Col xs={12} md={6}><StatCard title="Fabric Utilization" value={utilizationPct != null ? `${utilizationPct}%` : '—'} color="var(--success-color)" icon={<PercentageOutlined />} /></Col>
+        <Col xs={12} md={6}><StatCard title={utilPo ? `Fabric Utilization · ${utilPo.cutPoNo}` : 'Fabric Utilization'} value={utilizationPct != null ? `${utilizationPct}%` : '—'} color="var(--success-color)" icon={<PercentageOutlined />} /></Col>
         <Col xs={12} md={6}><StatCard title="Re-Cut Rate" value={`${data.reCutPct}%`} color={data.reCutPct > reCutAlertPct ? 'var(--error-color)' : 'var(--warning-color)'} icon={<RedoOutlined />} /></Col>
         <Col xs={12} md={6}><StatCard title="TMB First-Pass Rate" value={`${data.tmbPassPct}%`} color="var(--success-color)" icon={<SafetyCertificateOutlined />} /></Col>
       </Row>
