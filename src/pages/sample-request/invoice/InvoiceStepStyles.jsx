@@ -15,6 +15,18 @@ const { Text } = Typography;
  * + destination must match across every line of one invoice.
  */
 const InvoiceStepStyles = ({ eligible, selectedIds, onToggle, locked }) => {
+  // One invoice covers one customer. Once a request is ticked, other customers' rows are greyed
+  // with the reason the server gives ("Different consignee"), instead of being refused at Issue
+  // after the header and rates are filled in.
+  const pickedBuyers = useMemo(
+    () => new Set(eligible.filter((r) => selectedIds.includes(r.id)).map((r) => r.buyerId)),
+    [eligible, selectedIds],
+  );
+  const blockedReason = (r) => {
+    if (!r.eligible) return r.reason;
+    return pickedBuyers.size > 0 && !pickedBuyers.has(r.buyerId) ? 'Different consignee' : null;
+  };
+
   const resolved = useMemo(() => {
     const first = eligible.find((r) => selectedIds.includes(r.id));
     return first ? `${first.buyerName} · ${first.buyerCountry}` : null;
@@ -31,12 +43,12 @@ const InvoiceStepStyles = ({ eligible, selectedIds, onToggle, locked }) => {
       render: (_, r) => (
         <Checkbox
           checked={selectedIds.includes(r.id)}
-          disabled={locked || (!r.eligible && !selectedIds.includes(r.id))}
+          disabled={locked || (blockedReason(r) != null && !selectedIds.includes(r.id))}
           onChange={() => onToggle(r.id)}
         />
       ),
     },
-    { title: 'SR Number', dataIndex: 'srNo', key: 'srNo', width: 150, render: (v, r) => <Text strong type={r.eligible ? undefined : 'secondary'}>{v}</Text> },
+    { title: 'SR Number', dataIndex: 'srNo', key: 'srNo', width: 150, render: (v, r) => <Text strong type={blockedReason(r) == null ? undefined : 'secondary'}>{v}</Text> },
     { title: 'Style No', dataIndex: 'styleNo', key: 'styleNo', width: 130 },
     { title: 'Garment', dataIndex: 'garmentName', key: 'garmentName', ellipsis: true },
     {
@@ -54,9 +66,12 @@ const InvoiceStepStyles = ({ eligible, selectedIds, onToggle, locked }) => {
       title: 'Status', key: 'status', width: 235,
       // Ineligibility reasons ("Covered by EXSG/26-27/1001") stay on ONE line —
       // the column is wide enough and the table scrolls if space runs out.
-      render: (_, r) => (r.eligible
-        ? <StatusTag status={r.status} config={SR_STATUS_CONFIG} getLabel={getSrStatusLabel} />
-        : <Tag color="red" style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}>{r.reason}</Tag>),
+      render: (_, r) => {
+        const reason = blockedReason(r);
+        return reason == null
+          ? <StatusTag status={r.status} config={SR_STATUS_CONFIG} getLabel={getSrStatusLabel} />
+          : <Tag color="red" style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}>{reason}</Tag>;
+      },
     },
     { title: 'Dispatch Deadline', dataIndex: 'dispatchDeadline', key: 'dispatchDeadline', width: 130, render: (d) => formatDate(d) },
   ];
@@ -72,7 +87,7 @@ const InvoiceStepStyles = ({ eligible, selectedIds, onToggle, locked }) => {
         columns={columns}
         dataSource={eligible}
         pagination={false}
-        rowClassName={(r) => (!r.eligible && !selectedIds.includes(r.id) ? 'ant-table-row-disabled' : '')}
+        rowClassName={(r) => (blockedReason(r) != null && !selectedIds.includes(r.id) ? 'ant-table-row-disabled' : '')}
         scroll={{ x: 1250 }}
         footer={() => (
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
