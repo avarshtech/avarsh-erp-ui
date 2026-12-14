@@ -5,6 +5,7 @@ import {
   ALLOWANCE_POPUP_PROCESS_TYPES, BOM_STATUS, CONSUMPTION_MODE, EDITABLE_STATUSES, PROCESS_TYPES,
   buildOrderQtyGrid, calcLinePurchaseQty, calcMatrixTotal, calcPurchaseQty, calcPurchaseWidth,
   pickOrderColor, pruneProcessAllowances, allowanceDialogRows, savedProcessNames, resolveLineProcesses, toLineConsumptionUnit,
+  purchaseTotalsByUom, formatPurchaseTotals, savedLinePurchase,
   calcTrimsTotal, calcVariantBreakdown, getStatusLabel, variantWidthInches, variantPurchaseWidths,
 } from './bomConstants';
 
@@ -294,5 +295,25 @@ describe('toLineConsumptionUnit', () => {
 
   test('flags units of different kinds, returning the value as-is', () => {
     expect(toLineConsumptionUnit(0.245, 'kg', 'm')).toEqual({ value: 0.245, converted: false });
+  });
+});
+
+describe('purchase totals per unit', () => {
+  test('sums each unit separately instead of adding metres to pieces', () => {
+    const totals = purchaseTotalsByUom([
+      { qty: 1000, uom: 'm' }, { qty: 6180, uom: 'PCS' }, { qty: 250, uom: 'M' }, { qty: 0, uom: 'kg' }, { qty: null, uom: 'kg' },
+    ]);
+    expect(totals).toEqual([{ uom: 'M', qty: 1250 }, { uom: 'PCS', qty: 6180 }]);
+    expect(formatPurchaseTotals(totals)).toBe('1,250 M · 6,180 PCS');
+  });
+
+  test('formats decimals and a missing unit, and is blank for nothing', () => {
+    expect(formatPurchaseTotals([{ uom: 'KG', qty: 123456.789 }, { uom: '', qty: 2 }])).toBe('1,23,456.79 KG · 2');
+    expect(formatPurchaseTotals(purchaseTotalsByUom([]))).toBe('');
+  });
+
+  test('a saved line counts in its purchase unit, or its consumption unit before conversions', () => {
+    expect(savedLinePurchase({ purchaseQty: 1200, uom: 'GMS', purchaseQtyPrimary: 1.2, purchaseUom: 'KG' })).toEqual({ qty: 1.2, uom: 'KG' });
+    expect(savedLinePurchase({ purchaseQty: 500, uom: 'PCS', purchaseQtyPrimary: null })).toEqual({ qty: 500, uom: 'PCS' });
   });
 });

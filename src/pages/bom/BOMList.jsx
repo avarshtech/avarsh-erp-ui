@@ -9,7 +9,9 @@ import {
 } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { searchBoms, deleteBom } from '../../services/bom/bomService';
-import { BOM_STATUS, getStatusLabel, EDITABLE_STATUSES } from '../../utils/bomConstants';
+import {
+  BOM_STATUS, getStatusLabel, EDITABLE_STATUSES, purchaseTotalsByUom, formatPurchaseTotals, savedLinePurchase,
+} from '../../utils/bomConstants';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
 import BOMView from './BOMView';
@@ -138,8 +140,12 @@ const BOMList = () => {
       key: 'totalPurchaseQty',
       width: 130,
       align: 'right',
-      // Summed from the lines, so the server cannot sort by it (it answered a 500 before API 7120044)
-      render: (qty) => qty ? <Text strong>{Number(qty).toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text> : '-',
+      // Summed from the lines, so the server cannot sort by it (it answered a 500 before API 7120044).
+      // Totalled per unit (1,250 M · 6,180 PCS): the server's figure adds every line's unit together.
+      render: (_, record) => {
+        const text = formatPurchaseTotals(purchaseTotalsByUom((record.lines || []).map(savedLinePurchase)));
+        return text ? <Text strong>{text}</Text> : '-';
+      },
     },
     {
       title: 'Status',

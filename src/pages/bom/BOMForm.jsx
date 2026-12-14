@@ -61,6 +61,8 @@ import {
   savedProcessNames,
   resolveLineProcesses,
   toLineConsumptionUnit,
+  purchaseTotalsByUom,
+  formatPurchaseTotals,
 } from '../../utils/bomConstants';
 import { conversionApplies, convertToPrimary, formatConversionLabel } from '../../utils/uomConversions';
 import ProcessAllowanceModal from './ProcessAllowanceModal';
@@ -1216,10 +1218,18 @@ const BOMForm = () => {
       }
       return true;
     }).length;
-    const totalPurchaseQty = lines.reduce((sum, l) => {
-      const qty = calcLinePurchaseQty(l, computeTotalQty(l), buildOrderQtyGrid(orderLineSummary), allSizes);
-      return sum + (qty || 0);
-    }, 0);
+    // Totalled per unit, as the Purchase Qty column shows each line: in the purchase (primary)
+    // unit when a conversion applies, else in the consumption unit; lines it shows as "—" are left out.
+    const orderQtyGrid = buildOrderQtyGrid(orderLineSummary);
+    const totalPurchaseQty = formatPurchaseTotals(purchaseTotalsByUom(lines.map((l) => {
+      const totalQty = computeTotalQty(l);
+      if (!totalQty || !(l.processAllowances || []).length) return null;
+      const qty = calcLinePurchaseQty(l, totalQty, orderQtyGrid, allSizes);
+      if (qty == null) return null;
+      return conversionApplies(l.primaryUomId, l.secondaryUomId, l.uomConversionFactor)
+        ? { qty: convertToPrimary(qty, l.uomConversionFactor), uom: l.primaryUom }
+        : { qty, uom: l.secondaryUom || l.primaryUom || l.uom };
+    })));
     return { total, fabricLines, trimLines, completedLines, totalPurchaseQty };
   }, [lines, computeTotalQty, orderLineSummary, allSizes]);
 
@@ -2638,7 +2648,7 @@ const BOMForm = () => {
               icon: summary.completedLines === summary.total && summary.total > 0 ? 'check' : 'warn',
               span: { xs: 12, sm: 8, md: 5 },
             },
-            { title: 'Total Purchase Qty', value: summary.totalPurchaseQty, color: 'var(--primary-color)', precision: 2, span: { xs: 24, sm: 16, md: 7 } },
+            { title: 'Total Purchase Qty', value: summary.totalPurchaseQty || '—', color: 'var(--primary-color)', span: { xs: 24, sm: 16, md: 7 } },
           ].map((card) => (
             <Col key={card.title} {...card.span}>
               <Card size="small" style={{ borderRadius: 8, textAlign: 'center', borderLeft: `3px solid ${card.color}` }} styles={{ body: { padding: '12px 16px' } }}>
@@ -2646,7 +2656,7 @@ const BOMForm = () => {
                 <div style={{ fontSize: 22, fontWeight: 700, color: card.color }}>
                   {card.icon === 'check' && <CheckCircleOutlined style={{ fontSize: 18, marginRight: 6 }} />}
                   {card.icon === 'warn' && <WarningOutlined style={{ fontSize: 18, marginRight: 6 }} />}
-                  {card.precision != null ? Number(card.value).toLocaleString(undefined, { minimumFractionDigits: card.precision, maximumFractionDigits: card.precision }) : card.value}
+                  {card.value}
                   {card.extra && <span style={{ fontSize: 13, color: 'var(--text-muted, #8c8c8c)', fontWeight: 400, marginLeft: 2 }}>{card.extra}</span>}
                 </div>
               </Card>

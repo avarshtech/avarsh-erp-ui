@@ -3,6 +3,7 @@
  */
 
 import { convertQuantity, sameUom } from './uomConversions';
+import { formatAmount } from './formatters';
 
 // ==================== BOM STATUS ====================
 
@@ -199,6 +200,40 @@ export const toLineConsumptionUnit = (value, fromUom, lineUom) => {
   if (v == null) return { value, converted: false };
   return { value: Math.round(v * 10000) / 10000, converted: true };
 };
+
+/**
+ * Purchase quantities summed per unit, so a total never adds metres to pieces. Entries without a
+ * quantity are skipped; units are matched with sameUom and labelled upper-case, in the order they
+ * first appear.
+ *
+ * @param entries  [{ qty, uom }]
+ * @returns        [{ uom, qty }]
+ */
+export const purchaseTotalsByUom = (entries) => {
+  const totals = [];
+  (entries || []).forEach((e) => {
+    const qty = Number(e?.qty);
+    if (!Number.isFinite(qty) || qty === 0) return;
+    const uom = String(e.uom || '').trim();
+    const group = totals.find((t) => (uom === '' ? t.uom === '' : sameUom(t.uom, uom)));
+    if (group) group.qty += qty;
+    else totals.push({ uom: uom.toUpperCase(), qty });
+  });
+  return totals;
+};
+
+/** "1,250 M · 6,180 PCS": each unit's total in en-IN with up to 2 decimals; '' when there is none. */
+export const formatPurchaseTotals = (totals) => (totals || [])
+  .map((t) => `${formatAmount(t.qty, { maxDecimals: 2 })}${t.uom ? ` ${t.uom}` : ''}`)
+  .join(' · ');
+
+/**
+ * A saved BOM line's purchase quantity in the unit the PO is raised in: purchaseQtyPrimary in
+ * purchaseUom, or, on a line saved before conversions, purchaseQty in its consumption unit.
+ */
+export const savedLinePurchase = (line) => (line?.purchaseQtyPrimary != null
+  ? { qty: line.purchaseQtyPrimary, uom: line.purchaseUom || line.uom }
+  : { qty: line?.purchaseQty, uom: line?.uom });
 
 /**
  * Partial color match: variant color "18-1655 TCX / Mars Red" should match
