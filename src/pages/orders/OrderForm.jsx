@@ -48,6 +48,7 @@ import RecentSuggestionsButton from '../../components/RecentSuggestionsButton';
 import { ORDER_STATUS_CONFIG } from '../../utils/statusConfig';
 import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { orderLineSizes } from '../../utils/orderSizes';
 import { orderValidationErrors, COSTING_ID_PATTERN } from '../../utils/orderValidation';
 import dayjs from 'dayjs';
@@ -907,6 +908,11 @@ const OrderForm = () => {
   const [lineExtractionMsg, setLineExtractionMsg] = useState({}); // { [lineKey]: { type, text } }
   const lineExtractionTimers = useRef({});
 
+  // The order a Submit saved but could not confirm (the status call failed): { id, version, orderNo, payload }.
+  // A retry confirms that record, saving it again only if the form changed since, and Save as Draft updates it,
+  // so a failed confirm never leads to a second order.
+  const unconfirmedRef = useRef(null);
+
   const isEdit = !!id;
 
   // Fetch recently created costings (suggestions) — only relevant when creating a new order
@@ -1050,6 +1056,7 @@ const OrderForm = () => {
       form.resetFields();
       setExistingOrder(null);
       setEntityVersion(null);
+      unconfirmedRef.current = null;
       setOrderLines([createEmptyLine()]);
       setActiveKeys([]);
       setCostingAttachments([]);
@@ -1549,6 +1556,9 @@ const OrderForm = () => {
 
   // ==================== SAVE / SUBMIT ====================
 
+  // A save's payload without its version, to tell whether the form changed since an unconfirmed save.
+  const payloadKey = (data) => JSON.stringify({ ...data, version: undefined });
+
   // What the server says alongside a save (BOMs to review, EANs an edit dropped): shown, not dropped (owner,
   // 2026-12-02). A notification outlives the return to the list.
   const showSaveWarnings = (saved) => {
@@ -1570,22 +1580,26 @@ const OrderForm = () => {
     setSavingDraft(true);
     try {
       const data = buildOrderData(ORDER_STATUS.DRAFT);
+      // The record in hand decides create-vs-update: a Submit whose confirm failed has already created it.
+      const unconfirmed = unconfirmedRef.current;
+      const recordId = id ?? unconfirmed?.id;
       let saved;
-      if (isEdit) {
-        saved = await updateOrder(id, data);
-        message.success('Order updated as draft');
+      if (recordId) {
+        saved = await updateOrder(recordId, unconfirmed ? { ...data, version: unconfirmed.version } : data);
+        message.success(isEdit ? 'Order updated as draft' : 'Order saved as draft');
       } else {
         saved = await createOrder(data);
         message.success('Order saved as draft');
       }
+      unconfirmedRef.current = null;
       showSaveWarnings(saved);
       if (saved?.version != null) setEntityVersion(saved.version);
       invalidateCache('sampleOrderNos');
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/orders/list'));
-    } catch {
-      message.error('Failed to save order');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save order');
     } finally {
       setSavingDraft(false);
     }
@@ -1611,24 +1625,37 @@ const OrderForm = () => {
       cancelText: 'Cancel',
       onOk: async () => {
         setSubmitting(true);
+        let target = null;
         try {
           const data = buildOrderData(ORDER_STATUS.DRAFT);
-          let savedOrder;
-          if (isEdit) {
-            savedOrder = await updateOrder(id, data);
+          const unconfirmed = unconfirmedRef.current;
+          if (unconfirmed && unconfirmed.payload === payloadKey(data)) {
+            // Saved by the last attempt and unchanged since: only the confirm is retried.
+            target = unconfirmed;
           } else {
-            savedOrder = await createOrder(data);
+            const recordId = id ?? unconfirmed?.id;
+            const savedOrder = recordId
+              ? await updateOrder(recordId, unconfirmed ? { ...data, version: unconfirmed.version } : data)
+              : await createOrder(data);
+            showSaveWarnings(savedOrder);
+            if (savedOrder?.version != null) setEntityVersion(savedOrder.version);
+            invalidateCache('sampleOrderNos');
+            target = { id: savedOrder.id, version: savedOrder.version, orderNo: savedOrder.orderNo, payload: payloadKey(data) };
           }
-          showSaveWarnings(savedOrder);
-          if (savedOrder?.version != null) setEntityVersion(savedOrder.version);
-          invalidateCache('sampleOrderNos');
-          await changeOrderStatus(savedOrder.id, ORDER_STATUS.CONFIRMED, null, savedOrder.version);
+          await changeOrderStatus(target.id, ORDER_STATUS.CONFIRMED, null, target.version);
+          unconfirmedRef.current = null;
           message.success(isReferredBack ? 'Order resubmitted and confirmed' : 'Order submitted and confirmed');
           setIsDirty(false);
           clearDirty();
           navigate(listPath('/orders/list'));
-        } catch {
-          message.error('Failed to submit order');
+        } catch (e) {
+          if (target) {
+            // The order is saved; only the confirm failed. Keep it, so a retry confirms this order.
+            unconfirmedRef.current = target;
+            message.warning(`${target.orderNo || 'The order'} is saved but not confirmed. Submit again to confirm it.`);
+          } else {
+            toastUnlessHandled(message, e, 'Failed to submit order');
+          }
         } finally {
           setSubmitting(false);
         }
