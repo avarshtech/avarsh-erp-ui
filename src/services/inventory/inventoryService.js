@@ -150,8 +150,8 @@ export const getGRNList = async (params = {}) => {
   const apiParams = {
     page: params.page ?? 0,
     size: params.size ?? 100,
-    sort: 'id',
-    direction: 'desc',
+    sort: params.sort ?? 'id',
+    direction: params.direction ?? 'desc',
   };
   if (params.type) apiParams.type = params.type === 'Accessories' ? 'Trims' : params.type;
   if (params.status) apiParams.status = params.status;
@@ -578,8 +578,8 @@ const fetchQCList = async (type, params = {}) => {
   const apiParams = {
     page: params.page ?? 0,
     size: params.size ?? 100,
-    sort: 'id',
-    direction: 'desc',
+    sort: params.sort ?? 'id',
+    direction: params.direction ?? 'desc',
     type,
   };
   if (params.status) apiParams.status = params.status;

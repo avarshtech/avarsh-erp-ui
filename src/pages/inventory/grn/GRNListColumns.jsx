@@ -27,7 +27,8 @@ const CANCELLABLE_STATUSES = new Set([
 // canDelete defaults to false: deleting a draft GRN was rendered for anyone who
 // could open the list, so the safe default is to hide it unless the caller says
 // the role holds the right.
-const getGRNListColumns = ({ onView, onEdit, onDelete, onCancel, canCancel = false, canDelete = false }) => [
+// The list sorts on the server: `sortOrderFor(key)` gives a sortable column its arrow.
+const getGRNListColumns = ({ onView, onEdit, onDelete, onCancel, canCancel = false, canDelete = false, sortOrderFor = () => null }) => [
   {
     title: 'GRN Number',
     dataIndex: 'grnNumber',
@@ -45,7 +46,8 @@ const getGRNListColumns = ({ onView, onEdit, onDelete, onCancel, canCancel = fal
     width: 120,
     align: 'center',
     render: (d) => (d ? dayjs(d).format('DD-MMM-YYYY') : '-'),
-    sorter: (a, b) => dayjs(a.grnDate).unix() - dayjs(b.grnDate).unix(),
+    sorter: true,
+    sortOrder: sortOrderFor('grnDate'),
   },
   {
     title: 'Type',

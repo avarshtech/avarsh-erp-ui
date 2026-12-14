@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Table, Card, Space, Input, DatePicker, Select, Row, Col } from 'antd';
 import { SearchOutlined, InboxOutlined, DollarOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { ActionButton } from '../../../components/buttons';
 import StatCard from '../../../components/StatCard';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
+import useServerList from '../../../hooks/useServerList';
 import { GRN_STATUS } from '../../../utils/inventoryConstants';
 import { getGRNList, deleteDraftGRN, getFabricGRN } from '../../../services/inventory/inventoryService';
 import getGRNListColumns from './GRNListColumns';
@@ -27,41 +28,39 @@ const TYPE_OPTIONS = [
   { label: 'Accessories', value: 'Accessories' },
 ];
 
+const GRN_FILTERS = { type: undefined, status: undefined, dateRange: null };
+// With no column sorter the list is newest first (id descending), as it always was.
+const GRN_LIST_OPTIONS = {
+  defaultSort: { field: 'id', order: 'descend' },
+  urlState: true,
+  filterTypes: { dateRange: 'dateRange' },
+};
+
 const GRNList = () => {
   const { message } = App.useApp();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState([]);
   const [apiStats, setApiStats] = useState(null);
-  const [searchText, setSearchText] = useState('');
-  const [typeFilter, setTypeFilter] = useState(undefined);
-  const [statusFilter, setStatusFilter] = useState(undefined);
-  const [dateRange, setDateRange] = useState(null);
   const [viewDrawer, setViewDrawer] = useState({ open: false, grn: null });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getGRNList({
-        search: searchText || undefined,
-        type: typeFilter || undefined,
-        status: statusFilter || undefined,
-        dateStart: dateRange?.[0] ? dateRange[0].format('YYYY-MM-DD') : undefined,
-        dateEnd: dateRange?.[1] ? dateRange[1].format('YYYY-MM-DD') : undefined,
-      });
-      setData(res.content || []);
-      setApiStats(res.stats || null);
-    } catch {
-      message.error('Failed to load GRN list');
-    } finally {
-      setLoading(false);
-    }
-  }, [searchText, typeFilter, statusFilter, dateRange, message]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  // Paged, sorted, searched and filtered on the server: the list used to load the newest 100 GRNs of the
+  // year and page only those, and searched on every keystroke with no guard against a late answer
+  // (U230, U231). The stat cards come with each answer; only the latest request's are kept.
+  const latestStats = useRef(0);
+  const fetchPage = useCallback(async ({ page, size, search, sort, direction, type, status, dateRange }) => {
+    const mine = ++latestStats.current;
+    const res = await getGRNList({
+      page: page - 1, size, search, sort, direction,
+      type: type || undefined,
+      status: status || undefined,
+      dateStart: dateRange?.[0]?.format('YYYY-MM-DD'),
+      dateEnd: dateRange?.[1]?.format('YYYY-MM-DD'),
+    });
+    if (mine === latestStats.current) setApiStats(res.stats || null);
+    return res;
+  }, []);
+  const list = useServerList(fetchPage, GRN_FILTERS, 'Failed to load GRN list', GRN_LIST_OPTIONS);
+  const { load: loadData, sortOrderFor } = list;
 
   const handleView = useCallback((record) => {
     setViewDrawer({ open: true, grn: record });
@@ -113,15 +112,15 @@ const GRNList = () => {
       // used to run on the delete right while Delete itself was ungated.
       canCancel: hasPermission('inventory', 'cancel'),
       canDelete: hasPermission('inventory', 'delete'),
+      sortOrderFor,
     }),
-    [handleView, handleEdit, handleDelete, handleCancel],
+    [handleView, handleEdit, handleDelete, handleCancel, sortOrderFor],
   );
 
   // Stats come from the paginated API response (computed server-side across
   // the full financial year by default, or the filter range when applied).
   // If the API hasn't returned them yet (first load in flight, or older
-  // backend), we fall back to local counts over the currently-loaded page so
-  // the cards never go blank.
+  // backend), we fall back to the page's count and value so the cards never go blank.
   const stats = useMemo(() => {
     if (apiStats) {
       return {
@@ -129,9 +128,9 @@ const GRNList = () => {
         totalAmount: Number(apiStats.totalValue ?? apiStats.monthValue ?? 0),
       };
     }
-    const totalAmount = data.reduce((sum, g) => sum + (g.totalAmount || 0), 0);
-    return { total: data.length, totalAmount };
-  }, [data, apiStats]);
+    const totalAmount = list.rows.reduce((sum, g) => sum + (g.totalAmount || 0), 0);
+    return { total: list.total, totalAmount };
+  }, [list.rows, list.total, apiStats]);
 
   return (
     <div className="animate-fade-in-up inv-page">
@@ -153,18 +152,19 @@ const GRNList = () => {
 
       <Card>
         <Space wrap style={{ marginBottom: 16 }}>
-          <Input placeholder="Search GRN..." prefix={<SearchOutlined />} style={{ width: 250 }} value={searchText} onChange={(e) => setSearchText(e.target.value)} allowClear />
-          <Select placeholder="Type" style={{ width: 150 }} allowClear options={TYPE_OPTIONS} value={typeFilter} onChange={setTypeFilter} />
-          <Select placeholder="Status" style={{ width: 160 }} allowClear options={STATUS_OPTIONS} value={statusFilter} onChange={setStatusFilter} />
-          <RangePicker style={{ width: 280 }} value={dateRange} onChange={setDateRange} />
+          <Input placeholder="Search GRN..." prefix={<SearchOutlined />} style={{ width: 250 }} value={list.searchText} onChange={(e) => list.setSearchText(e.target.value)} allowClear />
+          <Select placeholder="Type" style={{ width: 150 }} allowClear options={TYPE_OPTIONS} value={list.filters.type} onChange={list.setFilter('type')} />
+          <Select placeholder="Status" style={{ width: 160 }} allowClear options={STATUS_OPTIONS} value={list.filters.status} onChange={list.setFilter('status')} />
+          <RangePicker style={{ width: 280 }} value={list.filters.dateRange} onChange={list.setFilter('dateRange')} />
         </Space>
         <Table
           rowKey="id"
           columns={columns}
-          dataSource={data}
-          loading={loading}
+          dataSource={list.rows}
+          loading={list.loading}
+          onChange={list.onTableChange}
           scroll={{ x: 1400 }}
-          pagination={getTablePagination({ pageSize: 10 }, 'GRNs')}
+          pagination={getTablePagination({ ...list.pagination, total: list.total }, 'GRNs')}
           locale={{ emptyText: <EmptyState title="No GRNs found" description="Create a new GRN to get started" /> }}
         />
       </Card>
