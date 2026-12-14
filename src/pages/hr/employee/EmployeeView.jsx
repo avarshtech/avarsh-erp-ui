@@ -14,6 +14,7 @@ import {
   PAYMENT_MODES, DOCUMENT_TYPES, EMPLOYEE_CATEGORY, gradeLabel,
 } from '../../../utils/hrConstants';
 import { isStoredFile, isOpenableLink, downloadStoredFile } from '../../../utils/documentFile';
+import { maskIdentifier } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import EmployeePhoto from '../../../components/EmployeePhoto';
 import SalaryStructureDrawer from './SalaryStructureDrawer';
@@ -217,7 +218,10 @@ const EmployeeView = () => {
       label: 'Bank',
       children: (
         <Descriptions bordered column={{ xs: 1, sm: 2, md: 3 }} size="small">
-          <Descriptions.Item label="Account Number">{bank.accountNumber || '-'}</Descriptions.Item>
+          {/* In full for HR editors only; everyone else sees the last four digits (U366) */}
+          <Descriptions.Item label="Account Number">
+            {(canUpdate ? bank.accountNumber : maskIdentifier(bank.accountNumber)) || '-'}
+          </Descriptions.Item>
           <Descriptions.Item label="IFSC Code">{bank.ifscCode || '-'}</Descriptions.Item>
           <Descriptions.Item label="Bank Name">{bank.bankName || '-'}</Descriptions.Item>
           <Descriptions.Item label="Branch Name">{bank.branchName || '-'}</Descriptions.Item>

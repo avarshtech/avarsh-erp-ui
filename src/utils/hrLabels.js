@@ -41,3 +41,16 @@ export const unitLabel = (f) => (f ? (f.unitName || '') : '');
 /** Options for a unit Select. */
 export const unitOptions = (list = []) =>
   list.map((f) => ({ value: f.id, label: unitLabel(f) }));
+
+/**
+ * An identity or bank number for someone who may not see it in full: the last four characters
+ * only, as "XXXX-XXXX-1234". Only HR editors see Aadhaar, PAN and account numbers in full (owner
+ * decision, U366). Four characters or fewer reveal nothing; blank stays blank, so the caller's
+ * own placeholder still shows. A value that arrives already masked comes out the same.
+ */
+export const maskIdentifier = (value) => {
+  if (value == null) return value;
+  const text = String(value).trim();
+  if (!text) return '';
+  return text.length > 4 ? `XXXX-XXXX-${text.slice(-4)}` : 'XXXX';
+};
