@@ -42,7 +42,7 @@ export default function GridCell({ sectionKey, spec, record }) {
       return <Select value={value} options={spec.options} size="small" style={{ width: '100%' }} onChange={update} aria-label={spec.title} />;
     default:
       return (
-        <Input name={spec.field} value={value} placeholder={spec.placeholder} size="small" maxLength={500}
+        <Input name={spec.field} value={value} placeholder={spec.placeholder} size="small" maxLength={spec.maxLength ?? 500}
           onChange={(e) => update(e.target.value)} />
       );
   }

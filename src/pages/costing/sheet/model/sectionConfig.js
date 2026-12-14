@@ -7,13 +7,15 @@ import { FABRIC_CLASSIFICATIONS } from '../../../../utils/costingConstants';
  * Column spec types: master (variant / process / overhead picker), consumption, rate, pct,
  * amount, money, text, select, vendor. `main` columns sit in the grid; `details` open under a
  * row when it is expanded, keeping the grid narrow enough to sit beside the live price panel.
+ * A text column's `maxLength` is its database column's size (500 when not given): a longer value
+ * made the whole save fail with a message that named no field.
  * Titles keep the old sheet's wording — the e2e helpers address cells by header prefix.
  */
 export const SECTION_KEYS = ['fabric', 'localTrim', 'importedTrim', 'manufacturing', 'overhead'];
 
 const trimDetails = [
-  { type: 'text', field: 'code', title: 'Code', placeholder: 'Item code' },
-  { type: 'text', field: 'size', title: 'Size', placeholder: 'Size' },
+  { type: 'text', field: 'code', title: 'Code', placeholder: 'Item code', maxLength: 100 },
+  { type: 'text', field: 'size', title: 'Size', placeholder: 'Size', maxLength: 50 },
 ];
 
 export const SECTION_CONFIG = {
@@ -36,8 +38,8 @@ export const SECTION_CONFIG = {
     details: [
       { type: 'select', field: 'classification', title: 'Classification', options: FABRIC_CLASSIFICATIONS },
       { type: 'text', field: 'description', title: 'Description', placeholder: 'Fabric desc' },
-      { type: 'text', field: 'fabricWidthStd', title: 'Width (Std)', placeholder: 'e.g. 58"' },
-      { type: 'text', field: 'fabricWidthVendor', title: 'Width (Vendor)', placeholder: 'e.g. 58"' },
+      { type: 'text', field: 'fabricWidthStd', title: 'Width (Std)', placeholder: 'e.g. 58"', maxLength: 20 },
+      { type: 'text', field: 'fabricWidthVendor', title: 'Width (Vendor)', placeholder: 'e.g. 58"', maxLength: 20 },
       // A fabric row names the mill that supplies it: the Supplier master
       { type: 'vendor', source: 'supplier', title: 'Supplier' },
     ],
