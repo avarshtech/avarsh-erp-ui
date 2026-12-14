@@ -132,7 +132,8 @@ const ProcessAllowanceModal = ({
       width: 160,
       render: (text) => <Text strong>{text}</Text>,
     },
-    // Shrinkage & Process Loss — fabric only
+    // Shrinkage — fabric only. Process loss applies to trims too (calcLinePurchaseQty adds it in
+    // every mode), so it is shown and editable for both.
     ...(isFabric ? [
       {
         title: 'Shrinkage',
@@ -153,27 +154,27 @@ const ProcessAllowanceModal = ({
           />
         ),
       },
-      {
-        title: 'Process Loss',
-        dataIndex: 'processLossPercent',
-        width: 140,
-        render: (value, record) => (
-          <InputNumber
-            min={0}
-            max={100}
-            step={0.5}
-            precision={2}
-            controls={false}
-            style={{ width: '100%' }}
-            value={value}
-            onChange={(v) => updateRow(record.processId, 'processLossPercent', v)}
-            onBlur={(e) => handleBlur(record.processId, 'processLossPercent', e)}
-            suffix="%"
-            {...numericInputProps}
-          />
-        ),
-      },
     ] : []),
+    {
+      title: 'Process Loss',
+      dataIndex: 'processLossPercent',
+      width: 140,
+      render: (value, record) => (
+        <InputNumber
+          min={0}
+          max={100}
+          step={0.5}
+          precision={2}
+          controls={false}
+          style={{ width: '100%' }}
+          value={value}
+          onChange={(v) => updateRow(record.processId, 'processLossPercent', v)}
+          onBlur={(e) => handleBlur(record.processId, 'processLossPercent', e)}
+          suffix="%"
+          {...numericInputProps}
+        />
+      ),
+    },
     {
       title: 'Rejection (%)',
       dataIndex: 'rejectionPercent',
@@ -391,9 +392,10 @@ const ProcessAllowanceModal = ({
             <Text strong style={{ fontSize: 14 }}>{r.processName}</Text>
           </div>
           {/* Shrinkage and process loss belong to the process, not the size: one value each,
-              as in simple mode, and the loss is added to every size's requirement. */}
-          {isFabric && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginBottom: 14 }}>
+              as in simple mode, and the loss is added to every size's requirement. Shrinkage is
+              fabric-only; process loss applies to trims too. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginBottom: 14 }}>
+            {isFabric && (
               <Space size={8}>
                 <Text style={{ fontSize: 12, fontWeight: 600 }}>Shrinkage</Text>
                 <InputNumber
@@ -408,23 +410,23 @@ const ProcessAllowanceModal = ({
                   {...numericInputProps}
                 />
               </Space>
-              <Space size={8}>
-                <Text style={{ fontSize: 12, fontWeight: 600 }}>Process Loss</Text>
-                <InputNumber
-                  size="small"
-                  min={0} max={100} step={0.5} precision={2} controls={false}
-                  style={{ width: 100 }}
-                  aria-label={`${r.processName} process loss`}
-                  value={r.processLossPercent}
-                  onChange={(v) => updateRow(r.processId, 'processLossPercent', v)}
-                  onBlur={(e) => handleBlur(r.processId, 'processLossPercent', e)}
-                  suffix="%"
-                  {...numericInputProps}
-                />
-              </Space>
-              <Text type="secondary" style={{ fontSize: 11 }}>Applies to every size</Text>
-            </div>
-          )}
+            )}
+            <Space size={8}>
+              <Text style={{ fontSize: 12, fontWeight: 600 }}>Process Loss</Text>
+              <InputNumber
+                size="small"
+                min={0} max={100} step={0.5} precision={2} controls={false}
+                style={{ width: 100 }}
+                aria-label={`${r.processName} process loss`}
+                value={r.processLossPercent}
+                onChange={(v) => updateRow(r.processId, 'processLossPercent', v)}
+                onBlur={(e) => handleBlur(r.processId, 'processLossPercent', e)}
+                suffix="%"
+                {...numericInputProps}
+              />
+            </Space>
+            <Text type="secondary" style={{ fontSize: 11 }}>Applies to every size</Text>
+          </div>
           <div style={{ overflowX: 'auto', marginBottom: 14 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
@@ -616,12 +618,10 @@ const ProcessAllowanceModal = ({
                   <Text>Total Consumption</Text>
                   <Text>{totalConsumption.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
                 </div>
-                {(isFabric || totalLoss > 0) && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Text type="secondary" style={{ fontSize: 12 }}>+ Process loss ({totalLossPercent.toLocaleString(undefined, { maximumFractionDigits: 2 })}%)</Text>
-                    <Text type="secondary" style={{ fontSize: 12 }}>{totalLoss.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
-                  </div>
-                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>+ Process loss ({totalLossPercent.toLocaleString(undefined, { maximumFractionDigits: 2 })}%)</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{totalLoss.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>+ Rejection</Text>
                   <Text type="secondary" style={{ fontSize: 12 }}>{totalRejection.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
@@ -641,7 +641,7 @@ const ProcessAllowanceModal = ({
           })() : (
             <Text>
               <Text strong>Purchase Qty</Text> = Base Qty ({baseQty.toLocaleString('en-IN')})
-              {isFabric && <> + Loss ({((baseQty * totalLossPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })})</>}
+              {' '}+ Loss ({((baseQty * totalLossPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })})
               {' '}+ Rejection ({((baseQty * totalRejPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })})
               {' '}+ Shipment ({((baseQty * totalShipmentPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}) ={' '}
               <Text strong style={{ color: 'var(--primary-color, #6366f1)' }}>
