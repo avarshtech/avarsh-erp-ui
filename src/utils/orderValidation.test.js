@@ -62,6 +62,15 @@ describe('orderValidationErrors (the order form)', () => {
     expect(orderValidationErrors(header, lines, true)).toEqual(['Line #1: Size preset is required']);
   });
 
+  it('refuses a costing ID the form has not verified, even with a buyer left from an earlier costing', () => {
+    const header = { orderType: 'BULK', costingId: 'CST/26-27/1002', buyerId: 1, material: 'Knits', component: 'Single', paymentTerms: 1, paymentDays: 10, fabricDescription: 'x' };
+    const unverified = 'Costing ID has not been verified — click outside the field or press Enter to look it up';
+    expect(orderValidationErrors({ ...header, costingVerified: false }, [], false)).toEqual([unverified]);
+    expect(orderValidationErrors({ ...header, costingVerified: true }, [], false)).toEqual(['At least one Order Line is required']);
+    expect(orderValidationErrors(header, [], false)).toEqual(['At least one Order Line is required']);
+    expect(orderValidationErrors({ ...header, buyerId: null, costingVerified: true }, [], false)).toEqual([unverified]);
+  });
+
   it('needs two components for a Multiple order', () => {
     const header = { orderType: 'SAMPLE', costingId: '', buyerId: 1, material: 'Knits', component: 'Multiple', components: [{}], paymentTerms: 1, paymentDays: 10, fabricDescription: 'x' };
     expect(orderValidationErrors(header, [], false)).toEqual(['Please define at least 2 components for Multiple component type']);

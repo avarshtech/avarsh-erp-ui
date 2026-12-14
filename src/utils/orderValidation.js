@@ -7,7 +7,9 @@ import { orderLineSizes } from './orderSizes';
 export const COSTING_ID_PATTERN = /^CST\/\d{2}-\d{2}\/\d{4,}$/;
 
 /**
- * @param header  { orderType, costingId, buyerId, material, component, components, paymentTerms, paymentDays, fabricDescription }
+ * @param header  { orderType, costingId, buyerId, material, component, components, paymentTerms, paymentDays, fabricDescription,
+ *                  costingVerified } — costingVerified false: the form's last lookup did not accept this costing ID
+ *                  (it was rejected, failed, or has not run since the ID was changed); left out, buyerId stands for it.
  * @param lines   form-shaped lines: { buyerPoNo, destination, dispatchDate, sizePreset, sizes, sizePrices, colorRows }
  * @param isSubmit true for Submit/Resubmit, false for Save Draft
  * @returns the error messages, in form order; empty when the order passes
@@ -25,7 +27,7 @@ export const orderValidationErrors = (header, lines, isSubmit) => {
     if (!isSampleOrder) errors.push('Costing ID is required');
   } else if (!COSTING_ID_PATTERN.test(values.costingId.trim())) {
     errors.push('Costing ID format is invalid (expected: CST/25-26/1001)');
-  } else if (!values.buyerId) {
+  } else if (!values.buyerId || values.costingVerified === false) {
     errors.push('Costing ID has not been verified — click outside the field or press Enter to look it up');
   }
   if (isSampleOrder && !values.buyerId) errors.push('Buyer is required for a sample order');

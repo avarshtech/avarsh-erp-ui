@@ -913,6 +913,11 @@ const OrderForm = () => {
   // so a failed confirm never leads to a second order.
   const unconfirmedRef = useRef(null);
 
+  // The costing ID whose lookup last succeeded (or the loaded order's own), and the fabric description the
+  // style master last wrote: a description that differs from it was typed by the user and is never overwritten.
+  const verifiedCostingRef = useRef(null);
+  const autoFabricRef = useRef('');
+
   const isEdit = !!id;
 
   // Fetch recently created costings (suggestions) — only relevant when creating a new order
@@ -1007,6 +1012,8 @@ const OrderForm = () => {
   const populateForm = useCallback((order) => {
     setExistingOrder(order);
     setEntityVersion(order.version);
+    verifiedCostingRef.current = order.costingId || null;
+    autoFabricRef.current = order.fabricDescription || '';
     setResolvedStyleId(order.styleId || null);
     setResolvedGarmentName(order.garmentName || '');
     if (order.styleId) loadStyleImage(order.styleId);
@@ -1057,6 +1064,8 @@ const OrderForm = () => {
       setExistingOrder(null);
       setEntityVersion(null);
       unconfirmedRef.current = null;
+      verifiedCostingRef.current = null;
+      autoFabricRef.current = '';
       setOrderLines([createEmptyLine()]);
       setActiveKeys([]);
       setCostingAttachments([]);
@@ -1429,16 +1438,40 @@ const OrderForm = () => {
   // ==================== COSTING ID LOOKUP ====================
 
 
+  // Buyer, style, season, currency and the style's fabric description come from the costing. When a costing ID is
+  // rejected or cannot be read they are cleared, so the form never saves one costing's ID with another's details.
+  // A fabric description the user typed is theirs and is kept.
+  const fabricIsAuto = () => {
+    const current = form.getFieldValue('fabricDescription') || '';
+    return !current.trim() || current === autoFabricRef.current;
+  };
+
+  const clearCostingFields = () => {
+    verifiedCostingRef.current = null;
+    const cleared = { buyerId: null, styleNo: '', garmentType: '', season: '', currency: '' };
+    if (fabricIsAuto()) {
+      cleared.fabricDescription = '';
+      autoFabricRef.current = '';
+    }
+    form.setFieldsValue(cleared);
+    setResolvedStyleId(null);
+    setResolvedGarmentName('');
+    setCostingAttachments([]);
+    loadStyleImage(null);
+  };
+
   const handleCostingIdBlur = async (eOrVal) => {
     const val = (typeof eOrVal === 'string' ? eOrVal : eOrVal?.target?.value)?.trim();
     if (!val) return;
     if (!COSTING_ID_PATTERN.test(val)) return; // incomplete pattern — don't call API
+    // Already looked up (or the loaded order's own costing): leaving the field again changes nothing.
+    if (val === verifiedCostingRef.current) return;
     setCostingLoading(true);
     try {
       const costing = await getCostSheetByCostingId(val);
       if (costing.status?.toUpperCase() !== 'APPROVED') {
         message.error('Costing is not approved. Only approved costings can be used for order creation.');
-        setCostingLoading(false);
+        clearCostingFields();
         return;
       }
       const formValues = {
@@ -1453,16 +1486,18 @@ const OrderForm = () => {
       setResolvedGarmentName(costing.garmentName || '');
       // Load style image
       loadStyleImage(costing.styleId || null);
-      // Fetch fabric description from style master
-      if (costing.styleId) {
+      // Fetch fabric description from style master, unless the user wrote their own
+      if (costing.styleId && fabricIsAuto()) {
         try {
           const style = await getStyleById(costing.styleId);
           formValues.fabricDescription = style.description || '';
+          autoFabricRef.current = formValues.fabricDescription;
         } catch {
           // Style not found — leave fabric description empty for manual entry
         }
       }
       form.setFieldsValue(formValues);
+      verifiedCostingRef.current = val;
       setCostingAttachments(Array.isArray(costing.attachments) ? costing.attachments : []);
       // Fetch buyer by ID to ensure shippingLocations are loaded for destination dropdown
       if (costing.buyerId) {
@@ -1483,16 +1518,7 @@ const OrderForm = () => {
       }
     } catch {
       // Error toast is shown by the global interceptor with backend message
-      form.setFieldsValue({
-        buyerId: null,
-        styleNo: '',
-        garmentType: '',
-        season: '',
-        currency: '',
-        fabricDescription: '',
-      });
-      setCostingAttachments([]);
-      loadStyleImage(null);
+      clearCostingFields();
     } finally {
       setCostingLoading(false);
     }
@@ -1502,7 +1528,8 @@ const OrderForm = () => {
 
   const validateForm = (isSubmit) => {
     const values = form.getFieldsValue();
-    return orderValidationErrors({ ...values, components: formComponents }, orderLines, isSubmit);
+    const costingVerified = (values.costingId || '').trim() === verifiedCostingRef.current;
+    return orderValidationErrors({ ...values, components: formComponents, costingVerified }, orderLines, isSubmit);
   };
 
   // ==================== BUILD ORDER DATA ====================
