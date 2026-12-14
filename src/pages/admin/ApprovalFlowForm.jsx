@@ -78,8 +78,9 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
         .finally(() => setLoading(false));
     } else {
       form.resetFields();
+      // A new flow keeps maker and checker apart unless the owner turns the switch off.
       form.setFieldsValue({
-        active: true, priority: 0, preventSelfApproval: false, conditions: [], levels: [DEFAULT_LEVEL],
+        active: true, priority: 0, preventSelfApproval: true, conditions: [], levels: [DEFAULT_LEVEL],
       });
     }
   }, [open, editingFlow, form, message]);
