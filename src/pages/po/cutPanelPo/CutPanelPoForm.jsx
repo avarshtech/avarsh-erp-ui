@@ -52,7 +52,9 @@ const CutPanelPoForm = () => {
   const po = useCutPanelPo(id);
   const { clearDirty } = useUnsavedChanges(po.dirty);
   const { allowedBranches, activeBranch, defaultBranch } = useBranch();
-  const [editing, setEditing] = useEditParam();
+  const [editParam, setEditing] = useEditParam();
+  // A new PO is edited until its own URL is in place: the first save has an id before the move to it commits
+  const editing = editParam || !id;
   const baseView = useCppView(po, null, editing);
   const working = baseView?.working ?? null;
   const masters = useJobWorkMasters('Cut Panel', { enabled: Boolean(baseView?.edit.draft || baseView?.edit.delivery || baseView?.edit.terms) });

@@ -51,7 +51,9 @@ const GarmentProcessPoForm = () => {
   const po = useGarmentProcessPo(id);
   const { clearDirty } = useUnsavedChanges(po.dirty);
   const { activeBranch, defaultBranch } = useBranch();
-  const [editing, setEditing] = useEditParam();
+  const [editParam, setEditing] = useEditParam();
+  // A new PO is edited until its own URL is in place: the first save has an id before the move to it commits
+  const editing = editParam || !id;
   // Drafts pick from the masters; approvers see the live vendor (eligibility re-checked at approval, §13).
   const masters = useJobWorkMasters('Garment', { enabled: ['DRAFT', 'SUBMITTED'].includes(po.doc?.status) });
   const ctx = useGpoContext(po.doc, masters.jobWorkers);
