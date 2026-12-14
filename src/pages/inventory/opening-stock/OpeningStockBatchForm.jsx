@@ -6,6 +6,7 @@ import {
 import { SaveOutlined, CheckCircleOutlined, CloseCircleOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import PageHeader from '../../../components/PageHeader';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import {
   getBatch, createDraftBatch, updateDraftBatch, postBatch, cancelBatch,
 } from '../../../services/inventory/openingStockService';
@@ -44,6 +45,10 @@ const OpeningStockBatchForm = ({ batchType }) => {
   const [posting, setPosting] = useState(false);
   const [batch, setBatch] = useState(null);
   const [rows, setRows] = useState([]);
+  // A long manual or CSV entry is not lost to a stray click: leaving asks first (U237)
+  const [isDirty, setIsDirty] = useState(false);
+  const { clearDirty } = useUnsavedChanges(isDirty);
+  const markSaved = () => { setIsDirty(false); clearDirty(); };
 
   const isEdit = Boolean(id);
   const status = batch?.status;
@@ -86,6 +91,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
   // ─── Row mutators ───────────────────────────────────────────────────────
   const patchRow = useCallback((idx, changes) => {
     setRows((prev) => prev.map((r, i) => i === idx ? { ...r, ...changes } : r));
+    setIsDirty(true);
   }, []);
 
   const addRow = useCallback(() => {
@@ -93,14 +99,17 @@ const OpeningStockBatchForm = ({ batchType }) => {
       ? { rollNumber: '', quantity: null, unitCost: 0 }
       : { size: '', color: '', quantity: null, unitCost: 0 };
     setRows((prev) => [...prev, blank]);
+    setIsDirty(true);
   }, [batchType]);
 
   const removeRow = useCallback((idx) => {
     setRows((prev) => prev.filter((_, i) => i !== idx));
+    setIsDirty(true);
   }, []);
 
   const handleCsvLoad = useCallback((lines) => {
     setRows((prev) => [...prev, ...(lines || [])]);
+    if (lines?.length) setIsDirty(true);
   }, []);
 
   // ─── Validation ─────────────────────────────────────────────────────────
@@ -157,6 +166,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
         : await createDraftBatch(payload);
       setBatch(saved);
       setRows(batchType === 'FABRIC' ? (saved.fabricLines || []) : (saved.accessoriesLines || []));
+      markSaved();
       message.success(`Batch ${saved.batchNumber} saved as draft`);
       if (!batch?.id) {
         navigate(`/inventory/opening-stock/${batchType.toLowerCase()}/${saved.id}`, { replace: true });
@@ -194,6 +204,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
           // second batch with the same rows, which a later post would add to stock twice (U235)
           setBatch(saved);
           setRows(batchType === 'FABRIC' ? (saved.fabricLines || []) : (saved.accessoriesLines || []));
+          markSaved();
           const posted = await postBatch(saved.id);
           setBatch(posted);
           setRows(batchType === 'FABRIC' ? (posted.fabricLines || []) : (posted.accessoriesLines || []));
@@ -212,6 +223,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
     try {
       const cancelled = await cancelBatch(batch.id);
       setBatch(cancelled);
+      markSaved();
       message.success(`Batch ${cancelled.batchNumber} cancelled`);
     } catch (err) {
       message.error(err?.response?.data?.message || 'Failed to cancel batch');
@@ -255,7 +267,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
       )}
 
       <Card title="Batch Details" size="small" style={{ marginBottom: 16 }}>
-        <Form form={form} layout="vertical" disabled={readOnly}>
+        <Form form={form} layout="vertical" disabled={readOnly} onValuesChange={() => setIsDirty(true)}>
           <Row gutter={16}>
             <Col xs={24} md={8}>
               {isMultiBranch ? (
