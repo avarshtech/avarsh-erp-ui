@@ -20,8 +20,10 @@ export const unsubscribePush = (endpoint, config = {}) =>
 export const getNotifications = (page = 0, size = 20, filters = {}) =>
   axiosInstance.get(BASE, { params: { page, size, ...filters } }).then((res) => res.data);
 
-export const getUnreadCount = () =>
-  axiosInstance.get(`${BASE}/unread-count`).then((res) => res.data);
+// The bell re-reads this in the background, so it passes { silent: true }: a failed read
+// keeps the last count rather than toasting every few minutes while offline
+export const getUnreadCount = (config = {}) =>
+  axiosInstance.get(`${BASE}/unread-count`, config).then((res) => res.data);
 
 export const markAsRead = (id) =>
   axiosInstance.patch(`${BASE}/${id}/read`);

@@ -20,6 +20,9 @@ import { getAccessToken } from '../services/auth/sessionStore';
 
 const { Text } = Typography;
 
+/** How often the unread count is re-read while the window is in view. */
+const COUNT_REFRESH_MS = 2 * 60 * 1000;
+
 const NotificationCenter = () => {
   const navigate = useNavigate();
   const { isMobileOrTablet, isMobile } = useResponsive();
@@ -55,21 +58,38 @@ const NotificationCenter = () => {
     );
   }, []);
 
+  // Resolves to the count, or null when it could not be read (logged out, offline, API
+  // down), in which case the badge keeps what it showed.
   const fetchCount = useCallback(async () => {
-    if (!getAccessToken()) return 0; // Skip if logged out
+    if (!getAccessToken()) return null; // Skip if logged out
     try {
-      const data = await getUnreadCount();
+      const data = await getUnreadCount({ silent: true });
       return typeof data === 'number' ? data : data.count || 0;
     } catch {
-      // Silently fail — API might not be ready yet
-      return 0;
+      return null;
     }
   }, []);
 
+  // The unread count is read on load, whenever the window comes back into view, every
+  // couple of minutes while it is in view, and each time the panel opens. Push only adds to
+  // it, so without push (no permission, or a browser without it) a count read once per
+  // session never showed anything new.
   useEffect(() => {
     let alive = true;
-    fetchCount().then((n) => { if (alive) setUnreadCount(n); });
-    return () => { alive = false; };
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      fetchCount().then((n) => { if (alive && n != null) setUnreadCount(n); });
+    };
+    refresh();
+    const timer = setInterval(refresh, COUNT_REFRESH_MS);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [fetchCount]);
 
   // Listen for push notifications received while app is in foreground
@@ -95,8 +115,9 @@ const NotificationCenter = () => {
     fetchRows(category)
       .then((rows) => { if (alive) { setNotifications(rows); setLoading(false); } })
       .catch(() => { if (alive) setLoading(false); });
+    fetchCount().then((n) => { if (alive && n != null) setUnreadCount(n); });
     return () => { alive = false; };
-  }, [open, category, fetchRows]);
+  }, [open, category, fetchRows, fetchCount]);
 
   /** Opening the panel starts a load; closing it does not. */
   const toggleOpen = useCallback((next) => {
@@ -111,6 +132,9 @@ const NotificationCenter = () => {
   }, [category]);
 
   const filteredNotifications = useMemo(() => filterRows(notifications, filter), [notifications, filter]);
+  // 'Mark all read' follows the rows on screen as well as the count, so an unread row is
+  // never shown beside a disabled button.
+  const hasUnread = unreadCount > 0 || notifications.some((n) => !n.isRead);
 
   const handleMarkAsRead = useCallback(async (id) => {
     try {
@@ -191,7 +215,7 @@ const NotificationCenter = () => {
           Notifications {unreadCount > 0 && <Badge count={unreadCount} size="small" style={{ marginLeft: 6 }} />}
         </span>
         <Space size={4}>
-          <Button type="text" size="small" icon={<CheckOutlined />} onClick={handleMarkAllAsRead} disabled={unreadCount === 0}>
+          <Button type="text" size="small" icon={<CheckOutlined />} onClick={handleMarkAllAsRead} disabled={!hasUnread}>
             Mark all read
           </Button>
         </Space>
