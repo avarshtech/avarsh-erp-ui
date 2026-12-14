@@ -78,7 +78,7 @@ registerRoute(
   ({ url, request }) =>
     !isStreamingRequest({ url, request })
     && url.pathname.match(
-      /\/api\/v1\/(categories|sub-categories|item-types|attributes|uoms|variants|suppliers|vendors|buyers|styles|terms-conditions|payment-terms|size-presets|users|roles)/
+      /\/api\/v1\/(categories|sub-categories|item-types|attributes|uoms|variants|suppliers|vendors|buyers|styles|terms-conditions|payment-terms|size-presets)/
     ),
   new NetworkFirst({
     cacheName: 'erp-master-data',
@@ -113,6 +113,11 @@ registerRoute(
 );
 
 // ─── Runtime Caching: Other API GET requests ───
+// Stock balances, statuses and amounts: the live answer always wins, however slowly it
+// arrives. There is no network timeout, so the cached copy is used only when the network
+// actually fails (offline, where the offline banner says the data may not be current), never
+// because a slow connection took longer than a few seconds. Users and roles are here, not in
+// the master-data route, because an admin's change to them must show at once.
 registerRoute(
   ({ url, request }) =>
     !isStreamingRequest({ url, request }) && url.pathname.startsWith('/api/v1/'),
@@ -122,7 +127,6 @@ registerRoute(
       new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 60 * 30 }),
       new CacheableResponsePlugin({ statuses: [0, 200] }),
     ],
-    networkTimeoutSeconds: 10,
   }),
   'GET'
 );
