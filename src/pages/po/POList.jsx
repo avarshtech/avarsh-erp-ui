@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Table,
   Card,
@@ -61,11 +61,23 @@ const POList = () => {
   const navigate = useNavigate();
   const { message } = App.useApp();
   // Deliver-to branch: a column on multi-branch, and the list follows the header switcher (X-Branch-Id)
-  const { isMultiBranch } = useBranch();
+  const { isMultiBranch, activeBranchId } = useBranch();
   // Page, sort, search and filters live in the URL, so a refresh or the way back from a form keeps them;
   // with no column sorter the list is newest first (id descending), as it always was.
   const list = useServerList(fetchPoPage, PO_FILTERS, 'Failed to load purchase orders', PO_LIST_OPTIONS);
-  const { load: reload, sortOrderFor } = list;
+  const { load: reload, sortOrderFor, goToFirstPage } = list;
+  const onFirstPage = list.pagination.current === 1;
+
+  // The header's branch switch (and a fresh browser's home branch, written after the first load)
+  // starts the list again from page 1, so the previous branch's rows do not stay (U126). The branch
+  // travels as a header, not a query value, so on page 1 the list is reloaded outright.
+  const lastBranch = useRef(activeBranchId);
+  useEffect(() => {
+    if (lastBranch.current === activeBranchId) return;
+    lastBranch.current = activeBranchId;
+    if (onFirstPage) reload();
+    else goToFirstPage();
+  }, [activeBranchId, onFirstPage, reload, goToFirstPage]);
 
   // Delete loading state
   const [deletingId, setDeletingId] = useState(null);

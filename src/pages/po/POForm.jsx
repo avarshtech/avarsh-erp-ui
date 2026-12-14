@@ -61,6 +61,7 @@ import { getBomByOrderNo, updateBomLinePoStatus } from '../../services/bom/bomSe
 import { CONSUMPTION_MODE } from '../../utils/bomConstants';
 import { formatNumber } from '../../utils/formatters';
 import { poLineAmount, poLineTax, poTotals } from '../../utils/poAmounts';
+import { mergeBomPoLines } from './poBomLines';
 import { getVariantStockAvailability } from '../../services/inventory/inventoryService';
 import BomLineSelectionDrawer from './BomLineSelectionDrawer';
 import GeneralPoOrderPicker from './components/GeneralPoOrderPicker';
@@ -597,6 +598,9 @@ const POForm = () => {
       // Map line items
       const mappedItems = (data.lineItems || []).map((item) => ({
         key: String(item.id || Date.now()) + Math.random(),
+        // Sent back on save so the server updates the line in place: without it every save
+        // deleted and re-inserted all lines, which order mappings refuse (U122).
+        id: item.id ?? null,
         itemId: item.itemId || '',
         itemCode: item.itemCode || '',
         itemName: item.itemName || '',
@@ -1074,9 +1078,14 @@ const POForm = () => {
       newLines = expanded.map(({ bomLine, bomId }) => createPoLineFromBom(bomLine, bomId));
     }
 
+    // Lines already on the PO keep what was typed on them (id, price, GST %, quantity, stages);
+    // only ticked lines new to the PO are built from the BOM, and unticked ones drop (U123).
     // Every selected line can be unsplittable, which would otherwise leave the table with
     // no rows at all and no way to type one.
-    setLineItems(newLines.length > 0 ? newLines : [createEmptyLineItem()]);
+    setLineItems((prev) => {
+      const merged = mergeBomPoLines(prev, newLines, poType === PO_TYPE.COMBINED);
+      return merged.length > 0 ? merged : [createEmptyLineItem()];
+    });
     setIsDirty(true);
   }, [poType, uoms, message]);
 
@@ -1358,6 +1367,7 @@ const POForm = () => {
         const { cgst, sgst, igst, cgstValue, sgstValue, igstValue, taxValue } = poLineTax(qty * unitPrice, gstPercent, isIgst);
 
         return {
+          id: item.id ?? null,
           itemId: item.itemId,
           itemCode: item.itemCode,
           itemName: item.itemName,
