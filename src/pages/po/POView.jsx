@@ -100,7 +100,7 @@ const { TextArea } = Input;
  * Using a Modal-inside-Modal is the Ant Design recommended pattern when
  * the overlay needs interactive form inputs.
  */
-const StageCompleteModal = ({ open, onCancel, poDate, deliveryDate, isUpdating, onComplete, message }) => {
+const StageCompleteModal = ({ open, onCancel, poDate, isUpdating, onComplete, message }) => {
   const [date, setDate] = useState(null);
   const [notes, setNotes] = useState('');
 
@@ -146,13 +146,13 @@ const StageCompleteModal = ({ open, onCancel, poDate, deliveryDate, isUpdating, 
           style={{ width: '100%' }}
           value={date}
           getPopupContainer={(trigger) => trigger.parentElement}
+          // A stage is recorded as it happened: any day from the PO date up to today. A late finish
+          // (after the delivery date) is a real date to record; a future one is not (U171).
           disabledDate={(current) => {
             if (!current) return false;
             const poStart = poDate ? dayjs(poDate).startOf('day') : null;
-            const poEnd = deliveryDate ? dayjs(deliveryDate).endOf('day') : null;
             if (poStart && current.isBefore(poStart, 'day')) return true;
-            if (poEnd && current.isAfter(poEnd, 'day')) return true;
-            return false;
+            return current.isAfter(dayjs(), 'day');
           }}
           onChange={setDate}
         />
@@ -1866,7 +1866,6 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
         open={completeStageModal.open}
         onCancel={() => setCompleteStageModal({ open: false, lineItemId: null, stageIndex: null })}
         poDate={po?.poDate}
-        deliveryDate={effectiveDeliveryDate}
         isUpdating={!!stageUpdating}
         message={message}
         onComplete={(dateVal, notesVal) => {
