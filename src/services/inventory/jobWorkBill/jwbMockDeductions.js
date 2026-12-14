@@ -2,7 +2,7 @@
  * Demo stand-in for the Stage 2 deduction endpoints — the lines of the Vendor Debit Note. Editable only while
  * the bill is with the clerk or the verifier (the same window as its lines).
  */
-import { decorateBill, proposeDeductions } from '../../../utils/jobWorkBillCalc';
+import { decorateBill, proposeDeductions, staleDeductions } from '../../../utils/jobWorkBillCalc';
 import { JW_DEDUCTION_TYPES } from '../../../utils/jobWorkBillConstants';
 import { areDebitsEditable } from '../../../utils/billPassingConstants';
 import { mutateJwbDb, nextId, refuse } from './jwbDemoStore';
@@ -27,9 +27,12 @@ const invalid = (message) => refuse(message, { status: 400, error: 'VALIDATION_F
 export const mockProposeDeductions = (id) => mutateJwbDb((db) => {
   const bill = editableBill(db, id);
   Object.assign(bill, snapshotFromPo(db, db.pos.find((p) => p.id === bill.poId), bill));
-  bill.deductions = proposeDeductions(bill, decorateBill(bill).lines, bill.deductions || [], () => nextId(db, 'deduction'));
+  const { lines } = decorateBill(bill);
+  const superseded = staleDeductions(bill, lines, bill.deductions || []).length;
+  bill.deductions = proposeDeductions(bill, lines, bill.deductions || [], () => nextId(db, 'deduction'));
   const open = bill.deductions.filter((d) => d.status === 'PROPOSED').length;
-  return done(bill, 'Deductions proposed', `${open} open proposal(s)`);
+  return done(bill, 'Deductions proposed', `${open} open proposal(s)`
+    + (superseded ? `; ${superseded} confirmed deduction(s) re-proposed because their line figures changed` : ''));
 });
 
 /** Add (no id) or edit a deduction. Quantity types are priced as quantity × rate; the rest carry an amount. */
