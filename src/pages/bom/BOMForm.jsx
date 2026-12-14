@@ -1338,6 +1338,9 @@ const BOMForm = () => {
     const orderQtyGrid = buildOrderQtyGrid(orderLineSummary);
 
     lines.forEach((l, idx) => {
+      // A PO-locked line is neither sent nor editable, so it cannot block a save (an
+      // order change after the PO, e.g. a new size, would otherwise freeze the BOM).
+      if (l.isPoGenerated) return;
       const n = idx + 1;
       const cMode = l.consumptionMode || 'SIMPLE';
       const isMatrixMode = cMode === CONSUMPTION_MODE.SIZE_WISE || cMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
