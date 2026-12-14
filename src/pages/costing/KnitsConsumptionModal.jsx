@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { numericInputProps, integerInputProps } from '../../utils/inputHelpers';
 import {
   Modal,
@@ -34,18 +34,17 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
   const { isDarkMode } = useTheme();
   const [parts, setParts] = useState([]);
 
-  // Initialize parts when modal opens
-  useEffect(() => {
+  // The parts are seeded when the dialog opens, and only then: the sheet re-renders while it is
+  // open (autosave, a price lookup) and hands in a new empty list each time, which used to put
+  // back the blank default parts over what was being typed.
+  const [seededOpen, setSeededOpen] = useState(false);
+  if (open !== seededOpen) {
+    setSeededOpen(open);
     if (open) {
-      if (initialParts && initialParts.length > 0) {
-        setParts(initialParts.map((p, i) => ({ ...p, key: `kp_${i}` })));
-      } else {
-        setParts(
-          DEFAULT_KNITS_PARTS.map((p, i) => ({ ...p, key: `kp_${i}` }))
-        );
-      }
+      const from = initialParts?.length ? initialParts : DEFAULT_KNITS_PARTS;
+      setParts(from.map((p, i) => ({ ...p, key: `kp_${i}` })));
     }
-  }, [open, initialParts]);
+  }
 
   const handleFieldChange = (key, field, value) => {
     setParts((prev) =>
