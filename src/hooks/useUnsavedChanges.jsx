@@ -14,8 +14,11 @@ import { ExclamationCircleOutlined } from '@ant-design/icons';
  *    the browser's native "Leave site?" dialog.
  *
  * @param {boolean} isDirty — whether the current form has unsaved changes
+ * @param {*} [armKey] — optional: when it changes (e.g. the record id in the URL after a first
+ *   save), the guard re-arms from `isDirty`, so changes typed while that save ran stay protected
+ *   even though `isDirty` itself never changed. Leave it out for the plain behaviour.
  */
-const useUnsavedChanges = (isDirty) => {
+const useUnsavedChanges = (isDirty, armKey) => {
   const { modal } = App.useApp();
   const isDirtyRef = useRef(false);
   const clearDirtyRef = useRef(() => {});
@@ -23,7 +26,7 @@ const useUnsavedChanges = (isDirty) => {
   // Keep ref in sync — ref is read synchronously by event handlers
   useEffect(() => {
     isDirtyRef.current = isDirty;
-  }, [isDirty]);
+  }, [isDirty, armKey]);
 
   // Imperative clear — call before navigate to avoid race with useEffect sync
   clearDirtyRef.current = () => { isDirtyRef.current = false; };
