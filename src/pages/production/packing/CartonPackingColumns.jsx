@@ -3,7 +3,7 @@ import { ActionButton, DeleteConfirm } from '../../../components/buttons';
 import RecordLink from '../../../components/RecordLink';
 import StatusTag from '../../../components/StatusTag';
 import { PACKING_ENTRY_STATUS_CONFIG } from '../../../utils/statusConfig';
-import { PACKING_ENTRY_STATUS_LABELS } from '../../../utils/expDocConstants';
+import { PACKING_ENTRY_STATUS, PACKING_ENTRY_STATUS_LABELS } from '../../../utils/expDocConstants';
 import { formatDate } from '../../../utils/formatters';
 import { DATE_TIME_FORMAT } from '../../../utils/uiConstants';
 
@@ -142,7 +142,8 @@ export const buildCartonPackingColumns = ({
       <Space size="small">
         <ActionButton action="view" size="small" onClick={() => onView(record)} />
         {canUpdate && <ActionButton action="edit" size="small" onClick={() => onEdit(record)} />}
-        {canDelete && (
+        {/* Only an open entry is deleted: a completed one is what packing lists are built from, and it cannot be edited either */}
+        {canDelete && record.status === PACKING_ENTRY_STATUS.OPEN && (
           <DeleteConfirm
             title={listsOf(record).length ? `Delete packing entry? It is on ${listText(listsOf(record))}` : 'Delete packing entry'}
             recordLabel={record.packingNo}
