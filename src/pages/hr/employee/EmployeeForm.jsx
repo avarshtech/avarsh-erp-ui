@@ -184,6 +184,10 @@ const EmployeeForm = () => {
   const setLoadedValues = useFormValuesWhenReady(form, !loading);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  // The version the employee was loaded with, sent back on update. validateFields() returns only
+  // the form's own fields, so the version never reached the server, which then skipped its
+  // optimistic-lock check: a concurrent edit (nominees included) was silently overwritten.
+  const loadedVersion = useRef(null);
   const [activeTab, setActiveTab] = useState('personal');
   const { clearDirty } = useUnsavedChanges(isDirty);
   const isEdit = Boolean(id);
@@ -251,6 +255,7 @@ const EmployeeForm = () => {
     setLoading(true);
     getEmployeeById(id)
       .then((emp) => {
+        loadedVersion.current = emp.version ?? null;
         setLoadedValues({
           ...emp,
           dateOfBirth: emp.dateOfBirth ? dayjs(emp.dateOfBirth) : null,
@@ -382,7 +387,7 @@ const EmployeeForm = () => {
       ].forEach((k) => delete payload[k]);
 
       if (isEdit) {
-        await updateEmployee(id, payload);
+        await updateEmployee(id, { ...payload, version: loadedVersion.current });
         message.success('Employee updated successfully');
       } else {
         const created = await createEmployee(payload);
