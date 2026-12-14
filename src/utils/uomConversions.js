@@ -136,3 +136,33 @@ export const convertGramsTo = (grams, symbol) => {
  * kilogram-scale units need 4 to hold the same precision (0.0593 KG).
  */
 export const massDecimalPlaces = (symbol) => ((gramsPerUnitOf(symbol) ?? 1) >= 1000 ? 4 : 2);
+
+// ─── Converting between units of one kind ────────────────────────────────────
+
+/** Metres in one unit of length, keyed by canonical or normalised symbol. */
+const METRES_PER_LENGTH_UNIT = {
+  m: 1, cm: 0.01, mm: 0.001, yd: 0.9144,
+  in: 0.0254, inch: 0.0254, inches: 0.0254, ft: 0.3048, feet: 0.3048, foot: 0.3048,
+};
+
+/**
+ * Restate `value` given in `fromUom` in `toUom`: masses through grams, lengths through metres,
+ * the same unit unchanged. Null when the two units cannot be converted (different kinds, or one
+ * unknown), so the caller can warn instead of writing a figure in the wrong unit.
+ */
+export const convertQuantity = (value, fromUom, toUom) => {
+  const v = Number(value);
+  if (!Number.isFinite(v)) return null;
+  if (sameUom(fromUom, toUom)) return v;
+  const gFrom = gramsPerUnitOf(fromUom);
+  const gTo = gramsPerUnitOf(toUom);
+  if (gFrom != null && gTo != null) return (v * gFrom) / gTo;
+  const lengthOf = (u) => {
+    const n = normaliseUomSymbol(u);
+    return METRES_PER_LENGTH_UNIT[CANONICAL_UOM[n] ?? n] ?? null;
+  };
+  const mFrom = lengthOf(fromUom);
+  const mTo = lengthOf(toUom);
+  if (mFrom != null && mTo != null) return (v * mFrom) / mTo;
+  return null;
+};

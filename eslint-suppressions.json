@@ -193,11 +193,6 @@
       "count": 1
     }
   },
-  "src/pages/costing/CostingPdfPreviewModal.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/pages/costing/CostingView.jsx": {
     "max-lines": {
       "count": 1

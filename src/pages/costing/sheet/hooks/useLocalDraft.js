@@ -1,21 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SECTION_KEYS } from '../model/sectionConfig';
 import { hydrateRows } from '../model/rowFactory';
 import { isDirty } from '../model/sheetReducer';
+import { getCurrentUser } from '../../../../utils/permissions';
 
-const KEY = 'costing-sheet:unsaved-new';
+// One key per user: a shared key offered one user's unsaved figures to the next person signing in
+// on the same browser. The draft is the user's own, so logout keeps it (as the Preview data is).
+const LEGACY_SHARED_KEY = 'costing-sheet:unsaved-new';
+const keyFor = (userId) => (userId == null ? null : `${LEGACY_SHARED_KEY}:u${userId}`);
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-const read = () => {
+const read = (key) => {
+  if (!key) return null;
   try {
-    const saved = JSON.parse(window.localStorage.getItem(KEY) || 'null');
+    const saved = JSON.parse(window.localStorage.getItem(key) || 'null');
     return saved && Date.now() - saved.at < MAX_AGE_MS ? saved : null;
   } catch {
     return null;
   }
 };
-const write = (value) => { try { window.localStorage.setItem(KEY, JSON.stringify(value)); } catch { /* storage full or blocked */ } };
-const remove = () => { try { window.localStorage.removeItem(KEY); } catch { /* blocked */ } };
+const write = (key, value) => {
+  if (!key) return;
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or blocked */ }
+};
+const remove = (key) => {
+  if (!key) return;
+  try { window.localStorage.removeItem(key); } catch { /* blocked */ }
+};
+// The old shared draft cannot be told apart by user, so nobody is offered it.
+const dropLegacySharedDraft = () => { try { window.localStorage.removeItem(LEGACY_SHARED_KEY); } catch { /* blocked */ } };
 
 /**
  * A new, never-saved sheet is kept in this browser as you type, and offered back if the page is
@@ -23,17 +36,19 @@ const remove = () => { try { window.localStorage.removeItem(KEY); } catch { /* b
  * draft there would claim the style (one costing per style).
  */
 export default function useLocalDraft({ isNew, form, sheet, dispatch }) {
-  const [offer, setOffer] = useState(() => (isNew ? read() : null));
+  const key = useMemo(() => keyFor(getCurrentUser()?.id ?? getCurrentUser()?.username ?? null), []);
+  const [offer, setOffer] = useState(() => (isNew ? read(key) : null));
+  useEffect(() => { dropLegacySharedDraft(); }, []);
 
   useEffect(() => {
     if (!isNew || !isDirty(sheet)) return undefined;
-    const timer = setTimeout(() => write({
+    const timer = setTimeout(() => write(key, {
       at: Date.now(),
       values: form.getFieldsValue(true),
       sheet: { sections: sheet.sections, notes: sheet.notes, commercial: sheet.commercial },
     }), 1500);
     return () => clearTimeout(timer);
-  }, [isNew, sheet, form]);
+  }, [isNew, sheet, form, key]);
 
   const restore = useCallback(() => {
     if (!offer) return;
@@ -43,7 +58,8 @@ export default function useLocalDraft({ isNew, form, sheet, dispatch }) {
     setOffer(null);
   }, [offer, form, dispatch]);
 
-  const discard = useCallback(() => { remove(); setOffer(null); }, []);
+  const discard = useCallback(() => { remove(key); setOffer(null); }, [key]);
+  const clear = useCallback(() => remove(key), [key]);
 
-  return { offer, restore, discard, clear: remove };
+  return { offer, restore, discard, clear };
 }

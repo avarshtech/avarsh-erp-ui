@@ -73,6 +73,17 @@ export const bomLineUomFields = (line) => {
   };
 };
 
+/**
+ * The UOM fields of a row imported from a BOM line, with the unit ids the save needs: the
+ * line's variant supplies them when its units are the line's (a BOM line names units, not ids,
+ * and a row without ids is saved with no UOM). Otherwise the BOM line's own units, without ids.
+ */
+export const importedRowUomFields = (line, variant) => {
+  const fromVariant = variant ? variantUomFields(variant) : null;
+  if (fromVariant && fromVariant.uomId != null && (!line?.uom || sameUom(fromVariant.uom, line.uom))) return fromVariant;
+  return bomLineUomFields(line);
+};
+
 /** Fields a picked variant writes onto a fabric or trim row. */
 export const variantPatch = (sectionKey, variant, row = {}) => {
   const name = variant?.variantName || variant?.variantCode || '';

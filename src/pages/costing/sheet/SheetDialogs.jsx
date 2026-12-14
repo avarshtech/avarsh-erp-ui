@@ -1,5 +1,5 @@
 import { App, Form } from 'antd';
-import { convertGramsTo, normaliseUomSymbol } from '../../../utils/uomConversions';
+import { convertGramsTo, convertQuantity, sameUom } from '../../../utils/uomConversions';
 import KnitsConsumptionModal from '../KnitsConsumptionModal';
 import WovenConsumptionModal from '../WovenConsumptionModal';
 import ConsumptionCalcModal from '../ConsumptionCalcModal';
@@ -14,7 +14,7 @@ import useStartFrom from './start/useStartFrom';
 import AiCaptureModal from './ai/AiCaptureModal';
 import AiDraftReviewDrawer from './ai/AiDraftReviewDrawer';
 
-const METRES = ['m', 'mtr', 'mtrs', 'meter', 'meters', 'metre', 'metres'];
+const round4 = (n) => Math.round(n * 10000) / 10000;
 
 /** Every modal and drawer the sheet opens. At most one is open; `dialog` says which. */
 export default function SheetDialogs() {
@@ -32,24 +32,33 @@ export default function SheetDialogs() {
     updateRow({ consumption: Math.round(grams * 10000) / 10000, knitsParts: parts });
     closeDialog();
   };
-  const onWoven = (consumption) => {
-    if (row?.uom && !METRES.includes(normaliseUomSymbol(row.uom))) {
-      message.warning(`Calculated in METRES but this fabric is consumed in ${row.uom.toUpperCase()}. Check the value — it was applied as-is.`);
+  /**
+   * A calculator's figure in the row's own unit (the woven calculator works in metres, the AI in
+   * kgs or meters, while a row may keep GMS or yards). Returns the converter, or null with a
+   * warning when the units cannot be converted and the figure goes in as-is.
+   */
+  const toRowUnit = (fromUom, label) => {
+    if (!row?.uom || !fromUom || sameUom(row.uom, fromUom)) return (v) => v;
+    if (convertQuantity(1, fromUom, row.uom) == null) {
+      message.warning(`${label} calculated in ${String(fromUom).toUpperCase()} but this fabric is consumed in ${row.uom.toUpperCase()}. Check the value — it was applied as-is.`);
+      return (v) => v;
     }
-    updateRow({ consumption });
+    return (v) => round4(convertQuantity(v, fromUom, row.uom));
+  };
+  const onWoven = (consumption) => {
+    const convert = toRowUnit('m', 'Woven calculator');
+    updateRow({ consumption: convert(consumption) });
     closeDialog();
   };
   const onAiConsumption = (result) => {
-    if (row?.uom && result.uom && normaliseUomSymbol(row.uom) !== normaliseUomSymbol(result.uom)) {
-      message.warning(`AI calculated in ${String(result.uom).toUpperCase()} but this fabric is consumed in ${row.uom.toUpperCase()}. Check the value — it was applied as-is.`);
-    }
+    const convert = toRowUnit(result.uom, 'AI');
     if (result.splitBySizes && row) {
       const rows = (result.sizes || []).map((size) => recalcRow('fabric', {
-        ...row, key: nextKey('f'), sizes: size, consumption: result.consumptionPerSize?.[size] || 0, uom: row.uom || result.uom,
+        ...row, key: nextKey('f'), sizes: size, consumption: convert(result.consumptionPerSize?.[size] || 0), uom: row.uom || result.uom,
       }));
       dispatch({ type: 'REPLACE_ROW', section: 'fabric', key: rowKey, rows });
     } else {
-      updateRow({ consumption: result.consumption, uom: row?.uom || result.uom });
+      updateRow({ consumption: convert(result.consumption), uom: row?.uom || result.uom });
     }
     closeDialog();
     message.success('Consumption updated from the AI calculation.');

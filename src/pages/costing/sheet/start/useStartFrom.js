@@ -20,9 +20,10 @@ export default function useStartFrom() {
   const { form, dispatch } = useSheet();
   const { message } = App.useApp();
 
-  const refreshed = useCallback(async (sections) => {
+  // `currency`: the currency the rows will be costed in; the form's own when not given.
+  const refreshed = useCallback(async (sections, currency) => {
     try {
-      return applyLastPrices(sections, await getLastPrices(variantIdsOf(sections)), form.getFieldValue('currency'));
+      return applyLastPrices(sections, await getLastPrices(variantIdsOf(sections)), currency ?? form.getFieldValue('currency'));
     } catch {
       return { sections, updated: 0 };
     }
@@ -42,7 +43,9 @@ export default function useStartFrom() {
 
   const copyCosting = useCallback(async (costSheetId) => {
     const source = fromResponse(await getCostSheetById(costSheetId));
-    const { sections, updated } = await refreshed(source.sheet.sections);
+    // Re-price in the currency the copy will have (the source's), not the sheet's current one, or
+    // INR rates land in a USD sheet.
+    const { sections, updated } = await refreshed(source.sheet.sections, source.values?.currency);
     // One costing per style: the copy keeps the buyer and currencies but never the style.
     form.setFieldsValue({ ...pick(source.values, ['buyerId', ...HEADER_DEFAULTS, 'sizes']), styleNo: undefined, garmentName: '' });
     dispatch({ type: 'APPLY_SHEET', sheet: { ...source.sheet, sections } });

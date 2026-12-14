@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import { App, Modal, Table, Tag, Typography, Space, Empty, Spin, Alert } from 'antd';
 import { ImportOutlined } from '@ant-design/icons';
 import { getBomsByStyleId } from '../../services/costing/costingService';
-import { bomLineUomFields } from './sheet/model/rowFactory';
+import { getVariantsByIds } from '../../services/master/variantService';
+import { importedRowUomFields } from './sheet/model/rowFactory';
+import { unwrapList } from './sheet/model/masterOptions';
 
 const { Text } = Typography;
 
@@ -23,8 +25,25 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
     }
   }, [open, styleId]);
 
-  const handleApply = () => {
+  const [applying, setApplying] = useState(false);
+
+  // The lines' variants, for the unit ids a saved row needs; without them it is priced as the
+  // BOM says but imported with its units only.
+  const variantsOf = async (lines) => {
+    const ids = [...new Set((lines || []).map((l) => l.variantId).filter((v) => v != null))];
+    if (!ids.length) return {};
+    try {
+      return Object.fromEntries(unwrapList(await getVariantsByIds(ids)).map((v) => [v.id, v]));
+    } catch {
+      return {};
+    }
+  };
+
+  const handleApply = async () => {
     if (!selectedBom) return;
+    setApplying(true);
+    const variants = await variantsOf(selectedBom.lines);
+    setApplying(false);
     const fabricRows = [];
     const localTrims = [];
     const importedTrims = [];
@@ -41,8 +60,9 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
         variantName: line.variantName || '',
         description: line.variantName || line.itemName || '',
         consumption: line.consumptionPerGarment || 0,
-        // Consumption in the BOM's unit, priced per its purchase unit: the factor travels with it
-        ...bomLineUomFields(line),
+        // Consumption in the BOM's unit, priced per its purchase unit: the factor travels with it,
+        // and the unit ids come from the line's variant
+        ...importedRowUomFields(line, variants[line.variantId]),
         sizes: '',
         comments: line.remarks || '',
       };
@@ -82,7 +102,7 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
       onCancel={onClose}
       onOk={handleApply}
       okText="Import Selected BOM"
-      okButtonProps={{ disabled: !selectedBom }}
+      okButtonProps={{ disabled: !selectedBom, loading: applying }}
       width={720}
       centered
       destroyOnHidden
