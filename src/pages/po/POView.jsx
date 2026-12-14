@@ -81,6 +81,7 @@ import {
 } from '../../utils/permissions';
 import { PO_STATUS, LINE_ITEM_STATUS, getStatusLabel, getLineItemStatusLabel, BOM_UNLOCK_STATUSES, EWAY_BILL_CANCEL_REASONS, getEffectiveDeliveryDate } from '../../utils/poStatusConstants';
 import { generatePOPdf } from '../../utils/poPdfGenerator';
+import { openPendingPrintWindow } from '../../utils/printDoc';
 import { uploadFile, deleteFile, getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
 import { ActionButton } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
@@ -889,6 +890,13 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   // Print handler
   // ========================
   const handlePrint = async () => {
+    // Opened inside the click, before anything is awaited: a browser lets a click open a window, not
+    // what follows it, so a print after the images and the supplier load used to do nothing (U175)
+    const printWindow = openPendingPrintWindow({ waiting: 'Preparing the purchase order…' });
+    if (!printWindow) {
+      message.warning('Your browser blocked the print window. Allow pop-ups for this site, then print again.');
+      return;
+    }
     setPrintLoading(true);
     try {
       const variantImages = {};
@@ -903,8 +911,11 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
             } catch { /* skip */ }
           })
       );
-      await generatePOPdf(po, { variantImages });
-    } catch { message.error('Failed to generate PO PDF'); }
+      await generatePOPdf(po, { variantImages, printWindow });
+    } catch {
+      printWindow.close();
+      message.error('Failed to generate PO PDF');
+    }
     finally { setPrintLoading(false); }
   };
 

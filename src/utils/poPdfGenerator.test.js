@@ -38,3 +38,30 @@ describe('Supplier PO print tax', () => {
     expect(html).not.toContain('IGST%');
   });
 });
+
+describe('Supplier PO print window', () => {
+  const po = { poNumber: 'PO/1', poDate: '2026-10-14', grandTotal: 1050, lineItems: [line({ sgst: 2.5, cgst: 2.5, igst: 0 })] };
+  const known = { organisation: { name: 'Org' }, supplier: { name: 'Supplier' }, termsContent: '' };
+
+  // U175: the window is opened in the click and handed in, so the awaits before the document is built
+  // cannot lose the click's permission to open it.
+  test('a window opened by the caller receives the document; none is opened here', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('window', { open });
+    const pending = { print: vi.fn(() => true) };
+    await expect(generatePOPdf(po, { ...known, printWindow: pending })).resolves.toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    expect(pending.print).toHaveBeenCalledTimes(1);
+    expect(pending.print.mock.calls[0][0]).toContain('PO/1');
+  });
+
+  test('a window closed meanwhile is reported as not printed', async () => {
+    const pending = { print: vi.fn(() => false) };
+    await expect(generatePOPdf(po, { ...known, printWindow: pending })).resolves.toBe(false);
+  });
+
+  test('a blocked window, when none was handed in, is reported as not printed', async () => {
+    vi.stubGlobal('window', { open: () => null });
+    await expect(generatePOPdf(po, known)).resolves.toBe(false);
+  });
+});
