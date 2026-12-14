@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Card, Table, Space, Alert, Modal, InputNumber, Input, DatePicker } from 'antd';
 import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
@@ -12,6 +12,7 @@ import { formatNumber } from '../../../utils/formatters';
 import { getActiveParts } from '../../../services/master/partsService';
 import { listReCutEntries, addReCutEntry, getCutPos, getRolls } from '../../../services/production/cuttingService';
 import { thenById } from '../../../utils/tableSort';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const EMPTY_DRAFT = { entryDate: null, cuttingPoId: null, lineName: null, part: null, stNo: '', rollNo: null, qty: null, monitor: '', reason: null, qcSign: '' };
 
@@ -26,6 +27,9 @@ const ReCutRegisterTab = () => {
   const [lineFilter, setLineFilter] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
+  // One entry per click: a second click while the first is saving is ignored (the ref answers before the re-render does)
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const { options, threshold, labelOf } = useCuttingMasters();
   const reasonOptions = options('RECUT_REASON');
   const reCutAlertPct = threshold('RECUT_ALERT_PCT', 2);
@@ -81,10 +85,21 @@ const ReCutRegisterTab = () => {
       return message.warning('Cut PO, line, part, roll and quantity are required');
     }
     if (!draft.reason) return message.warning('Every re-cut needs a reason for root-cause analysis');
-    await addReCutEntry({ ...draft, entryDate: (draft.entryDate || dayjs()).format('YYYY-MM-DD') });
-    message.success('Re-cut entry recorded — fabric consumption updated');
-    setModalOpen(false); setDraft(EMPTY_DRAFT);
-    load();
+    if (savingRef.current) return undefined;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await addReCutEntry({ ...draft, entryDate: (draft.entryDate || dayjs()).format('YYYY-MM-DD') });
+      message.success('Re-cut entry recorded — fabric consumption updated');
+      setModalOpen(false); setDraft(EMPTY_DRAFT);
+      load();
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Could not record the re-cut entry');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+    return undefined;
   };
 
   return (
@@ -106,7 +121,8 @@ const ReCutRegisterTab = () => {
       <Table rowKey="id" size="small" columns={columns} dataSource={filtered} loading={loading}
         scroll={{ x: 1100 }} pagination={getTablePagination({ pageSize: 15 }, 'entries')}
         locale={{ emptyText: <EmptyState title="No re-cut entries" description="Log defective pieces reported from TMB, bundling or sewing lines" /> }} />
-      <Modal title="Add Re-Cut Entry" open={modalOpen} onCancel={() => setModalOpen(false)} onOk={handleAdd} okText="Add Entry" destroyOnHidden>
+      <Modal title="Add Re-Cut Entry" open={modalOpen} onCancel={() => setModalOpen(false)} onOk={handleAdd} okText="Add Entry"
+        confirmLoading={saving} destroyOnHidden>
         <Space orientation="vertical" size="middle" style={{ width: '100%', marginTop: 8 }}>
           <Space size="middle" wrap>
             <DatePicker size="small" format="DD-MMM-YYYY" value={draft.entryDate} allowClear={false} onChange={(d) => setDraft((x) => ({ ...x, entryDate: d }))} />
