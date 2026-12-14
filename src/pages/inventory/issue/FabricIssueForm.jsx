@@ -20,6 +20,11 @@ import FabricIssueSummaryPanel from './FabricIssueSummaryPanel';
 const { Title, Text } = Typography;
 const { TextArea } = Input;
 
+// A Cutting PO line is one BOM fabric line. The API gives a line its fabric item's id, which two colours
+// of one fabric share, so picking the second resolved to the first (U224); its place in the PO keys it.
+const lineKey = (index) => String(index);
+const lineIndexOf = (key) => Number(key);
+
 const ReadOnlyField = ({ label, value }) => (
   <div>
     <Text type="secondary" style={{ fontSize: 13, display: 'block', marginBottom: 4 }}>{label}</Text>
@@ -64,12 +69,13 @@ const FabricIssueForm = () => {
         setLoadingEdit(false);
         const po = cuttingPOs.find((p) => p.cuttingPONumber === record.cuttingPO);
         if (!po) return;
-        const line = po.lines.find((l) => l.orderNumber === record.cuttingPOLine) || null;
+        const lineIndex = po.lines.findIndex((l) => l.orderNumber === record.cuttingPOLine);
+        const line = lineIndex >= 0 ? po.lines[lineIndex] : null;
         setSelectedPO(po);
         setSelectedLine(line);
         form.setFieldsValue({
           cuttingPO: po.id,
-          cuttingPOLine: line?.id,
+          cuttingPOLine: line ? lineKey(lineIndex) : undefined,
           receivedBy: record.receivedBy,
           issueDate: record.issueDate ? dayjs(record.issueDate) : dayjs(),
           issuedBy: record.issuedBy,
@@ -99,9 +105,9 @@ const FabricIssueForm = () => {
 
   const lineOptions = useMemo(() => {
     if (!selectedPO) return [];
-    return selectedPO.lines.map((line) => ({
+    return selectedPO.lines.map((line, index) => ({
       label: `${line.orderNumber} — ${line.fabric} (${line.bomRequired} ${line.uom})`,
-      value: line.id,
+      value: lineKey(index),
     }));
   }, [selectedPO]);
 
@@ -131,9 +137,9 @@ const FabricIssueForm = () => {
     setIsDirty(true);
   }, [cuttingPOs, form, resetRollState]);
 
-  const handleLineChange = useCallback((lineId) => {
+  const handleLineChange = useCallback((key) => {
     if (!selectedPO) return;
-    const line = selectedPO.lines.find((l) => l.id === lineId) || null;
+    const line = selectedPO.lines[lineIndexOf(key)] || null;
     setSelectedLine(line);
     resetRollState();
     if (line) loadRollsForLine(line);
