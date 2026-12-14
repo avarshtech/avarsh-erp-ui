@@ -120,6 +120,12 @@ const createEmptyLine = () => ({
  */
 const SAVED_BASE_QTY = '__saved_base_qty__';
 
+// A Size-wise line keeps its consumption matrix when its variant is cleared or changed: the
+// matrix holds consumption per colour × size of the garment, not per variant.
+const matrixAfterVariantChange = (line) => (line?.consumptionMode === CONSUMPTION_MODE.SIZE_WISE
+  ? {}
+  : { consumptionMatrix: null, variantMapping: null });
+
 /** Check if a BOM line's category is Fabric */
 const isFabricCategory = (line) => (line?.categoryName || '').toLowerCase().includes('fabric');
 
@@ -876,15 +882,21 @@ const BOMForm = () => {
   // ── Variant selection (when item has multiple variants) ─────────
   const handleVariantSelect = useCallback(
     (lineKey, variantId) => {
+      const clearVariant = () => {
+        setLines((prev) => prev.map((l) => (l.key === lineKey
+          ? { ...l, variantId: null, variantCode: '', variantName: '', variants: {}, colorInvalid: false, overrideBaseQty: null, overrideBaseQtyColor: null, ...matrixAfterVariantChange(l) }
+          : l)));
+        setIsDirty(true);
+      };
       if (variantId === null) {
-        updateLineMulti(lineKey, { variantId: null, variantCode: '', variantName: '', variants: {}, colorInvalid: false, overrideBaseQty: null, overrideBaseQtyColor: null, consumptionMatrix: null, variantMapping: null });
+        clearVariant();
         return;
       }
       // Check duplicate
       if (isVariantDuplicate(variantId, lineKey)) {
         message.error({ content: 'This variant is already added to another BOM line. Please select a different variant.', key: 'variant-duplicate' });
         // Clear selection and keep dropdown open
-        updateLineMulti(lineKey, { variantId: null, variantCode: '', variantName: '', variants: {}, colorInvalid: false, overrideBaseQty: null, overrideBaseQtyColor: null, consumptionMatrix: null, variantMapping: null });
+        clearVariant();
         setVariantEditLineKey(lineKey);
         return;
       }
@@ -896,12 +908,12 @@ const BOMForm = () => {
         const { valid, errorMsg } = validateVariantInOrder(sorted, fabric);
         if (!valid) message.warning({ content: errorMsg, key: 'variant-validation' });
         return prev.map((l) =>
-          l.key === lineKey ? { ...l, variantId, variantCode: variant?.variantCode || '', variantName: variant?.variantName || '', variants: sorted, colorInvalid: !valid, overrideBaseQty: !valid ? l.overrideBaseQty : null, overrideBaseQtyColor: !valid ? l.overrideBaseQtyColor : null, consumptionMatrix: null, variantMapping: null } : l,
+          l.key === lineKey ? { ...l, variantId, variantCode: variant?.variantCode || '', variantName: variant?.variantName || '', variants: sorted, colorInvalid: !valid, overrideBaseQty: !valid ? l.overrideBaseQty : null, overrideBaseQtyColor: !valid ? l.overrideBaseQtyColor : null, ...matrixAfterVariantChange(l) } : l,
         );
       });
       setIsDirty(true);
     },
-    [validateVariantInOrder, updateLineMulti, isVariantDuplicate],
+    [validateVariantInOrder, isVariantDuplicate],
   );
 
   // ── Color-based quantity resolution ──────────────────────────────
