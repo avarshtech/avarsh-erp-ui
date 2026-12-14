@@ -121,10 +121,11 @@ const getFileIcon = (fileType) => {
 /**
  * Row keys for newly added lines. Date.now() repeats when two rows are added
  * inside the same millisecond — a fast double-click on "Add Color" was enough —
- * which gives React duplicate keys and lets the rows swap state.
+ * which gives React duplicate keys and lets the rows swap state. A saved row's key is built from its
+ * database id (c_21, line_7), so a new row's key carries its own "new_" prefix and can never take one.
  */
 let rowKeySeq = 0;
-const nextRowKey = (prefix) => `${prefix}_${++rowKeySeq}`;
+const nextRowKey = (prefix) => `new_${prefix}_${++rowKeySeq}`;
 
 const CostingAttachmentCard = ({ attachment }) => {
   const { message } = App.useApp();
@@ -859,7 +860,7 @@ const OrderForm = () => {
   const { clearDirty } = useUnsavedChanges(isDirty);
 
   // Core state
-  const [orderLines, setOrderLines] = useState([createEmptyLine()]);
+  const [orderLines, setOrderLines] = useState(() => [createEmptyLine()]);
   const [pageLoading, setPageLoading] = useState(!!id);
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
