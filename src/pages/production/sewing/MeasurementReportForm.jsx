@@ -159,10 +159,12 @@ const MeasurementReportForm = () => {
         module: 'PRODUCTION', entity: 'SEW_MEASUREMENT_REPORT',
         entityId: report?.id, fileCategory: 'PHOTO',
       });
-      patch({ photos: [...(report.photos || []), { fileId: stored.id, fileName: stored.originalFilename || file.name }] });
+      // Appended to the report as it is when the upload lands: two uploads at once both keep their photo
+      const photo = { fileId: stored.id, fileName: stored.originalFilename || file.name };
+      setReport((prev) => ({ ...prev, photos: [...(prev.photos || []), photo] }));
     } catch { message.error(`Failed to upload ${file.name}`); }
     return false;
-  }, [report, patch, message]);
+  }, [report?.id, message]);
 
   const handleSave = async () => {
     if (!report.inspectorId) return message.warning('Select the inspector');
