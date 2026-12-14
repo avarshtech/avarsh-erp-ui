@@ -50,7 +50,6 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SWIFT_REGEX = /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/;
 
 // Input normalizers — strip special chars on type
-const alphanumericOnly = (val) => val?.replace(/[^a-zA-Z0-9\s]/g, '') || '';
 const lettersOnly = (val) => val?.replace(/[^a-zA-Z\s.'-]/g, '') || '';
 const postalCodeOnly = (val) => val?.replace(/[^a-zA-Z0-9\s-]/g, '') || '';
 const phoneOnly = (val) => val?.replace(/[^0-9+\-\s()]/g, '') || '';
@@ -450,7 +449,10 @@ const BuyerMaster = () => {
   ];
 
   // Shipping locations table columns (inside buyer modal)
-  const patchUnit = (key, changes) => setApprovedUnits((prev) => prev.map((u) => (u.key === key ? { ...u, ...changes } : u)));
+  const patchUnit = (key, changes) => {
+    setApprovedUnits((prev) => prev.map((u) => (u.key === key ? { ...u, ...changes } : u)));
+    setUnsavedChanges(true);
+  };
   const approvedUnitColumns = [
     {
       title: 'Unit', dataIndex: 'unitId', width: 220,
@@ -470,7 +472,7 @@ const BuyerMaster = () => {
     },
     {
       title: '', width: 60, align: 'center',
-      render: (_, r) => <ActionButton action="delete" size="small" onClick={() => setApprovedUnits((prev) => prev.filter((u) => u.key !== r.key))} />,
+      render: (_, r) => <ActionButton action="delete" size="small" onClick={() => { setApprovedUnits((prev) => prev.filter((u) => u.key !== r.key)); setUnsavedChanges(true); }} />,
     },
   ];
 
@@ -855,7 +857,10 @@ const BuyerMaster = () => {
             <Button
               type="dashed"
               icon={<PlusOutlined />}
-              onClick={() => setApprovedUnits((prev) => [...prev, { key: `new_${++approvedKey.current}`, unitId: null, validTill: null, auditRef: '', remarks: '' }])}
+              onClick={() => {
+                setApprovedUnits((prev) => [...prev, { key: `new_${++approvedKey.current}`, unitId: null, validTill: null, auditRef: '', remarks: '' }]);
+                setUnsavedChanges(true);
+              }}
               block
             >
               Add Approved Unit
@@ -907,7 +912,6 @@ const BuyerMaster = () => {
                   name="address"
                   label="Address"
                   rules={[{ required: true, message: 'Address is required' }]}
-                  normalize={alphanumericOnly}
                 >
                   <Input placeholder="Enter Address" maxLength={200} />
                 </Form.Item>
