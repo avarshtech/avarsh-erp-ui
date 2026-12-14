@@ -675,6 +675,8 @@ const POForm = () => {
       prev.map((item) => {
         if (item.key === key) {
           const updated = { ...item, [field]: value };
+          // A quantity typed by hand arms "Reduce by stock" again
+          if (field === 'qty') updated._stockReduced = false;
           // Recalculate amount
           const qty = parseFloat(updated.qty) || 0;
           const unitPrice = parseFloat(updated.unitPrice) || 0;
@@ -683,6 +685,24 @@ const POForm = () => {
           return updated;
         }
         return item;
+      })
+    );
+    setIsDirty(true);
+  }, []);
+
+  // "Reduce by stock" takes the stock off the line's quantity once: a second click (or a double-click)
+  // used to take it off again, leaving 40 of a 100 line with 30 in stock (U160)
+  const reduceLineByStock = useCallback((key, stockQty) => {
+    setLineItems((prev) =>
+      prev.map((item) => {
+        if (item.key !== key || item._stockReduced) return item;
+        const qty = Math.max(0, (parseFloat(item.qty) || 0) - stockQty);
+        return {
+          ...item,
+          qty: String(qty),
+          _stockReduced: true,
+          amount: poLineAmount(qty, parseFloat(item.unitPrice) || 0, parseFloat(item.gstPercent) || 0),
+        };
       })
     );
     setIsDirty(true);
@@ -782,6 +802,8 @@ const POForm = () => {
               hsnCode: item.hsnCode || '',
               categoryName: item.categoryName || '',
               amount,
+              // Another item or variant has its own stock: "Reduce by stock" is armed again
+              _stockReduced: false,
             };
           }
           return li;
@@ -1239,6 +1261,11 @@ const POForm = () => {
         }
 
         if (isBomPo) {
+          // A BOM line can be bought in part (0.5 KG), but never at zero: "Reduce by stock" can bring
+          // it there, and a zero line would go to the supplier and lock the BOM line (U159)
+          if (item.qty === '' || isNaN(qty) || qty <= 0) {
+            errors.push(`Line item ${lineNum}: Quantity must be greater than 0 (remove the line if stock covers it)`);
+          }
           if (item.unitPrice === '' || isNaN(unitPrice) || unitPrice <= 0) {
             errors.push(`Line item ${lineNum}: Unit Price must be greater than 0`);
           }
@@ -1910,8 +1937,7 @@ const POForm = () => {
         if (!(row.availableQty > 0)) return null;
 
         const currentQty = parseFloat(record.qty || 0) || 0;
-        const reduced = Math.max(0, currentQty - row.availableQty);
-        const canReduce = Boolean(match) && currentQty > 0
+        const canReduce = Boolean(match) && currentQty > 0 && !record._stockReduced
           && !submitting && !savingDraft && record.itemId;
 
         return (
@@ -1925,7 +1951,7 @@ const POForm = () => {
                 type="link"
                 disabled={!canReduce}
                 style={{ padding: 0, height: 'auto', fontSize: 12 }}
-                onClick={() => handleLineItemChange(record.key, 'qty', String(reduced))}
+                onClick={() => reduceLineByStock(record.key, row.availableQty)}
               >
                 Reduce by stock
               </Button>
@@ -2036,7 +2062,9 @@ const POForm = () => {
       title: '',
       width: 50,
       render: (_, record) => {
-        if (record._fromBom) return null;
+        // A BOM line is added and dropped through "Select BOM Lines"; one brought to zero (stock covers
+        // it) can also be removed here, as it cannot be submitted (U159)
+        if (record._fromBom && (parseFloat(record.qty) || 0) > 0) return null;
         return (
           <Popconfirm
             title="Remove this line item?"
