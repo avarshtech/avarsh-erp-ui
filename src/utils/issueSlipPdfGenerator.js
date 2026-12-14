@@ -66,14 +66,15 @@ const buildFabricRows = (issue) => {
 
 // ─── Accessory rows builder ──────────────────────────────────────────────────
 
+// A bulk issue's lines carry no BOM quantity (the API does not store one), so it prints as '—', not 0.
 const buildAccessoryRows = (issue) =>
   (issue.items || []).map((it, i) => ({
     sl: i + 1,
     primary: it.variantName || it.description || it.variantCode || 'Item',
-    itemCode: it.variantCode || '—',
+    itemCode: it.variantCode || it.itemCode || '—',
     color: it.color || '',
     size: it.size || '',
-    bomQty: Number(it.bomQty) || 0,
+    bomQty: it.bomQty == null ? null : Number(it.bomQty) || 0,
     qty: Number(it.issuedQty) || 0,
     uom: it.uom || '',
     lot: it.lot || it.lotNumber || '—',
@@ -135,7 +136,7 @@ const renderAccessoryItemsTable = (rows) => {
           ${r.hsn && r.hsn !== '—' ? `<span class="pill pill-muted">HSN ${escapeHtml(r.hsn)}</span>` : ''}
         </div>
       </td>
-      <td class="num">${formatNumber(r.bomQty, 0)}</td>
+      <td class="num">${r.bomQty == null ? '—' : formatNumber(r.bomQty, 0)}</td>
       <td class="num qty-cell">
         <span class="qty">${formatNumber(r.qty, r.uom === 'cones' || r.uom === 'pcs' ? 0 : 2)}</span>
         <span class="uom">${escapeHtml(r.uom)}</span>

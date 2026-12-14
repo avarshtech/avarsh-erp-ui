@@ -35,11 +35,14 @@ const fabricRollColumns = [
 const buildAccessoryItemColumns = () => [
   { title: 'Item Code', dataIndex: 'itemCode', key: 'itemCode', ellipsis: true, align: 'center', render: (v, r) => r.variantCode || v || '—' },
   { title: 'Description', dataIndex: 'description', key: 'description', ellipsis: true, align: 'center' },
-  { title: 'BOM Qty', dataIndex: 'bomQty', key: 'bomQty', align: 'center', render: (v) => formatNumber(v) },
+  // A bulk issue's lines carry no BOM quantity (the API does not store one): '—', not 0 and the whole
+  // issue as excess (U225)
+  { title: 'BOM Qty', dataIndex: 'bomQty', key: 'bomQty', align: 'center', render: (v) => (v == null ? '—' : formatNumber(v)) },
   { title: 'Issue Qty', dataIndex: 'issuedQty', key: 'issuedQty', align: 'center', render: (v) => formatNumber(v) },
   {
     title: 'Excess / Shortage', key: 'delta', align: 'center',
     render: (_, record) => {
+      if (record.bomQty == null) return <Text type="secondary">—</Text>;
       const delta = (record.issuedQty || 0) - (record.bomQty || 0);
       if (delta === 0) return <Text type="secondary">—</Text>;
       const positive = delta > 0;
