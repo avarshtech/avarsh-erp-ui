@@ -41,7 +41,7 @@ function SheetLayout() {
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Revising a submitted cost sheet"
           description="It is pending approval. Saving your changes reverts it to Draft and cancels the approval request — submit it again afterwards." />
       )}
-      {localDraft.offer && (
+      {isNew && localDraft.offer && (
         <Alert type="info" showIcon style={{ marginBottom: 16 }}
           title={`You have an unsaved costing from ${dayjs(localDraft.offer.at).format('DD MMM, HH:mm')}.`}
           action={<Space><Button size="small" type="primary" onClick={localDraft.restore}>Restore</Button><Button size="small" onClick={localDraft.discard}>Discard</Button></Space>} />

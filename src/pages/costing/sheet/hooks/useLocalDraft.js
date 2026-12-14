@@ -60,7 +60,9 @@ export default function useLocalDraft({ isNew, form, sheet, dispatch }) {
   }, [offer, form, dispatch]);
 
   const discard = useCallback(() => { remove(key); setOffer(null); }, [key]);
-  const clear = useCallback(() => remove(key), [key]);
+  // After a save: the stored draft is gone, and so is the offer of it (Restore would overwrite the
+  // saved costing with the old figures).
+  const clear = useCallback(() => { remove(key); setOffer(null); }, [key]);
 
   return { offer, restore, discard, clear };
 }
