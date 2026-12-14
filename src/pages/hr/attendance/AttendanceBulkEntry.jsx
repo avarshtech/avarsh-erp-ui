@@ -130,13 +130,16 @@ const AttendanceBulkEntry = () => {
    */
   const outBeforeIn = (row) => !!row?.inTime && !!row?.outTime && row.outTime <= row.inTime;
 
+  // A row the user touched is marked, and only those rows are saved
   const handleFieldChange = useCallback((index, field, value) => {
     setData((prev) => {
       const next = [...prev];
-      next[index] = { ...next[index], [field]: value };
+      next[index] = { ...next[index], [field]: value, _edited: true };
       return next;
     });
   }, []);
+
+  const editedRows = useMemo(() => data.filter((r) => r._edited), [data]);
 
   const handleSaveAll = useCallback(async () => {
     if (!selectedDate || !unitId) {
@@ -145,7 +148,7 @@ const AttendanceBulkEntry = () => {
     }
     // Catch the bad rows before the request: the server refuses the whole save,
     // and naming the employees is more use than one rejected row's message.
-    const reversed = data.filter(outBeforeIn);
+    const reversed = editedRows.filter(outBeforeIn);
     if (reversed.length) {
       message.error(`Out time is before in time for ${reversed.map((r) => r.employeeNo || r.employeeName).join(', ')}.`);
       return;
@@ -155,14 +158,22 @@ const AttendanceBulkEntry = () => {
       const payload = {
         date: selectedDate.format('YYYY-MM-DD'),
         unitId,
-        // A listed employee nobody marked is not sent: an empty row is not an attendance record
-        records: data.filter((r) => r.status).map((r) => ({
+        // Only the rows changed here. Sending every row as it was loaded wrote back stale times over
+        // a miss punch approved after the grid opened (U355). A listed employee nobody marked is
+        // not sent either: an empty row is not an attendance record.
+        records: editedRows.filter((r) => r.status).map((r) => ({
           employeeId: r.employeeId,
+          // The day as loaded, so a server that checks it can refuse a stale overwrite
+          version: r.version ?? null,
           status: r.status,
           inTime: r.inTime || null,
           outTime: r.outTime || null,
           otHours: r.otHours ?? null,
           remarks: r.remarks || null,
+          // Carried through as loaded: the grid has no inputs for them, and leaving them out
+          // cleared a leave day's type and a half day's session on save (U356)
+          leaveTypeId: r.leaveTypeId ?? null,
+          halfDaySession: r.halfDaySession ?? null,
         })),
       };
       await bulkMarkAttendance(payload);
@@ -173,7 +184,7 @@ const AttendanceBulkEntry = () => {
     } finally {
       setSaving(false);
     }
-  }, [selectedDate, unitId, data, message, fetchData]);
+  }, [selectedDate, unitId, editedRows, message, fetchData]);
 
   const columns = useMemo(() => [
     {
