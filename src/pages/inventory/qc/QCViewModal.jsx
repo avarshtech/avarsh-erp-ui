@@ -55,8 +55,9 @@ const fabricRollColumns = [
   { title: 'Roll #', dataIndex: 'rollNumber', align: 'center', width: 90 },
   { title: 'Item Code', dataIndex: 'itemCode', align: 'center', width: 140, render: (v, r) => <Text code style={{ fontSize: 12 }}>{r.variantCode || v || '—'}</Text> },
   { title: 'Description', dataIndex: 'description', align: 'center', ellipsis: true },
-  { title: 'Width', dataIndex: 'stdWidth', align: 'center', width: 100 },
-  { title: 'GSM', dataIndex: 'stdGsm', align: 'center', width: 100 },
+  // The saved specification is width / gsm; stdWidth / stdGsm are the form's names for it (U216)
+  { title: 'Width', dataIndex: 'width', align: 'center', width: 100, render: (v, r) => v ?? r.stdWidth },
+  { title: 'GSM', dataIndex: 'gsm', align: 'center', width: 100, render: (v, r) => v ?? r.stdGsm },
   { title: 'Actual Width', dataIndex: 'actualWidth', align: 'center', width: 110 },
   { title: 'Actual GSM', dataIndex: 'actualGsm', align: 'center', width: 110 },
   {

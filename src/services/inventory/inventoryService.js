@@ -631,6 +631,9 @@ export const getTrimsQCById = (id) => fetchQCById(id);
  * Load GRNs in QC_Pending status — the only state in which a QC inspection can
  * be created against a GRN.
  */
+// Far enough back to cover every GRN still waiting for QC, whatever financial year it was received in.
+const QC_PENDING_SINCE = '2000-01-01';
+
 export const getSubmittedGRNsForQC = async (type) => {
   if (USE_MOCK_INVENTORY_DATA) {
     await delay();
@@ -638,8 +641,10 @@ export const getSubmittedGRNsForQC = async (type) => {
     return pool.filter((g) => g.status === 'QC_Pending').map(adaptGRN);
   }
   const apiType = type === 'Accessories' ? 'Trims' : type;
+  // An explicit start date: with none the server keeps to the current financial year, so goods
+  // received in March and still awaiting QC left the picker on 1 April and never reached stock (U219).
   const response = await axiosInstance.get(GRN_ENDPOINT, {
-    params: { type: apiType, status: 'QC_Pending', size: 200 },
+    params: { type: apiType, status: 'QC_Pending', size: 200, dateStart: QC_PENDING_SINCE },
   });
   const data = response.data ?? response;
   return (data.content || []).map(adaptGRN);
@@ -887,6 +892,7 @@ export const getFabricStock = async (params = {}) => {
   };
   if (params.search) apiParams.search = params.search;
   if (params.subCategory) apiParams.subCategory = params.subCategory;
+  if (params.branchId != null) apiParams.branchId = params.branchId;
 
   const response = await axiosInstance.get(STOCK_FABRIC_ENDPOINT, { params: apiParams });
   const data = response.data ?? response;
@@ -935,6 +941,7 @@ export const getAccessoriesStock = async (params = {}) => {
   };
   if (params.search) apiParams.search = params.search;
   if (params.category) apiParams.category = params.category;
+  if (params.branchId != null) apiParams.branchId = params.branchId;
 
   const response = await axiosInstance.get(STOCK_ACCESSORIES_ENDPOINT, { params: apiParams });
   const data = response.data ?? response;

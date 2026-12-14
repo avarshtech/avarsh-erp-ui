@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Table, Input, InputNumber, Button, Space, Typography } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import ItemPicker from './ItemPicker';
+import VariantPicker from './VariantPicker';
+import { rememberVariants, soleVariantId } from './variantLookup';
 
 const { Text } = Typography;
 
@@ -28,7 +30,7 @@ const OpeningStockFabricRollTable = ({ rows = [], onChange, onAdd, onRemove, rea
     return { qty, value, count: rows.length };
   }, [rows]);
 
-  const patch = (idx, changes) => onChange?.(idx, changes);
+  const patch = useCallback((idx, changes) => onChange?.(idx, changes), [onChange]);
 
   const columns = useMemo(() => [
     { title: '#', key: 'idx', width: 40, render: (_, __, i) => i + 1 },
@@ -39,14 +41,22 @@ const OpeningStockFabricRollTable = ({ rows = [], onChange, onAdd, onRemove, rea
       ) : (
         <ItemPicker
           value={row.itemId}
-          onChange={(id, item) => patch(i, {
+          onChange={(id, item) => { rememberVariants(item); patch(i, {
             itemId: id,
+            variantId: soleVariantId(item),
             itemCode: item?.itemCode,
             fabricDescription: item?.itemName,
             uomId: item?.uom?.id,
             uomSymbol: item?.uom?.symbol,
-          })}
+          }); }}
         />
+      ),
+    },
+    {
+      title: 'Variant', dataIndex: 'variantId', width: 200,
+      render: (_, row, i) => (
+        <VariantPicker itemId={row.itemId ?? null} value={row.variantId} disabled={readOnly}
+                       onChange={(variantId) => patch(i, { variantId })} />
       ),
     },
     {
@@ -109,7 +119,7 @@ const OpeningStockFabricRollTable = ({ rows = [], onChange, onAdd, onRemove, rea
                 onClick={() => onRemove?.(i)} />
       ),
     },
-  ].filter(Boolean), [readOnly, onRemove]);
+  ].filter(Boolean), [readOnly, onRemove, patch]);
 
   return (
     <div>
@@ -119,7 +129,7 @@ const OpeningStockFabricRollTable = ({ rows = [], onChange, onAdd, onRemove, rea
         dataSource={rows}
         columns={columns}
         pagination={false}
-        scroll={{ x: 1100 }}
+        scroll={{ x: 1300 }}
         locale={{ emptyText: 'No rolls added yet. Click "Add Roll" or upload a CSV.' }}
       />
       <Space style={{ marginTop: 12, justifyContent: 'space-between', width: '100%' }}>

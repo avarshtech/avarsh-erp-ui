@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Form, Card, Row, Col, Select, DatePicker, Space, Input, Tag, Skeleton, Alert } from 'antd';
 import { SaveOutlined, SendOutlined, BranchesOutlined, InfoCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -26,6 +26,11 @@ import FabricQCRollInspectionTable from './FabricQCRollInspectionTable';
 import FabricQCDefectAnalysis from './FabricQCDefectAnalysis';
 import FabricQCResultPanel from './FabricQCResultPanel';
 import useInspectedLines, { lineOption } from './useInspectedLines';
+
+// The roll's specification (the PO variant's width and GSM) is `width` / `gsm` to the API and
+// `stdWidth` / `stdGsm` on this screen; sending the screen's names saved nothing (U216).
+const rollFromSaved = (r) => ({ ...r, stdWidth: r.stdWidth ?? r.width ?? null, stdGsm: r.stdGsm ?? r.gsm ?? null });
+const rollToSave = (r) => ({ ...r, width: r.stdWidth ?? r.width ?? null, gsm: r.stdGsm ?? r.gsm ?? null });
 
 /**
  * Fabric QC Inspection — card-grouped single-scroll layout.
@@ -70,6 +75,11 @@ const FabricQCInspection = () => {
   const [parameters, setParameters] = useState([]);
   const [poReceipts, setPoReceipts] = useState({});
 
+  // True while the rolls on screen are the loaded QC's own: the GRN line they came from is set by
+  // the load too, and rebuilding them from the GRN blanked every recorded result (U215). A GRN or
+  // line the user picks clears it.
+  const keepLoadedRolls = useRef(false);
+
   const readOnly =
     !isNew && qcData?.status && qcData.status !== QC_STATUS.DRAFT && qcData.status !== QC_STATUS.REFERRED_BACK;
 
@@ -92,7 +102,8 @@ const FabricQCInspection = () => {
         const fullGrn = await getFabricGRN(data.grnId).catch(() => null);
         setSelectedGRN(fullGrn || { id: data.grnId, grnNumber: data.grnNumber });
         setPoLineItemId(data.poLineItemId);
-        setRolls(data.rolls || []);
+        keepLoadedRolls.current = true;
+        setRolls((data.rolls || []).map(rollFromSaved));
         setDefects(data.defects || []);
         setParameters(Array.isArray(data.parameters) ? data.parameters : []);
         form.setFieldsValue({
@@ -120,6 +131,7 @@ const FabricQCInspection = () => {
 
   // ─── Materialise rolls when line item changes ─────────────────────────────
   useEffect(() => {
+    if (keepLoadedRolls.current) return;
     if (!selectedGRN || !poLineItemId) { setRolls([]); return; }
     const grn = grns.find((g) => g.id === selectedGRN.id) || selectedGRN;
     const lineItems = grn?.lineItems || [];
@@ -150,6 +162,7 @@ const FabricQCInspection = () => {
   // ─── Handlers ──────────────────────────────────────────────────────────────
   const handleGRNChange = useCallback((grnId) => {
     const grn = grns.find((g) => g.id === grnId);
+    keepLoadedRolls.current = false;
     setSelectedGRN(grn || null);
     setPoLineItemId(null);
     setRolls([]);
@@ -167,6 +180,11 @@ const FabricQCInspection = () => {
       return next;
     });
     setIsDirty(true);
+  }, []);
+
+  const handleLineChange = useCallback((lineId) => {
+    keepLoadedRolls.current = false;
+    setPoLineItemId(lineId);
   }, []);
 
   const handleRollChange = useCallback((idx, field, value) => {
@@ -262,7 +280,7 @@ const FabricQCInspection = () => {
       inspector: values.inspector || '',
       remarks: values.remarks || '',
       parameters,
-      rolls,
+      rolls: rolls.map(rollToSave),
       defects,
       overallResult,
       rollCount: rolls.length,
@@ -417,7 +435,7 @@ const FabricQCInspection = () => {
                           placeholder={selectedGRN ? 'Select line item' : 'Pick a GRN first'}
                           disabled={!selectedGRN || readOnly}
                           options={lineItemOptions}
-                          onChange={setPoLineItemId}
+                          onChange={handleLineChange}
                         />
                       </Form.Item>
                     </Col>

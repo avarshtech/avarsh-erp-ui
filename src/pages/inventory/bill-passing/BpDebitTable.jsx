@@ -89,8 +89,9 @@ const BpDebitEditor = ({ editing, debitTypes, lines, onSave, onClose }) => {
         gstTreatment: v.gstTreatment,
       };
       if (editing?.id) payload.id = editing.id;
-      setOpen(false);
-      onSave?.(payload);
+      // onSave answers nothing when it held the call back (the bill has unsaved edits to save
+      // first): the editor then stays open, so the debit typed is not lost.
+      if (onSave?.(payload) !== undefined) setOpen(false);
     } catch {
       // validateFields already marks the offending fields inline
     }

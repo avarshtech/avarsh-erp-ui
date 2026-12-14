@@ -361,16 +361,6 @@
       "count": 12
     }
   },
-  "src/pages/inventory/opening-stock/OpeningStockAccessoriesItemTable.jsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 6
-    }
-  },
-  "src/pages/inventory/opening-stock/OpeningStockFabricRollTable.jsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 8
-    }
-  },
   "src/pages/inventory/qc/FabricQCInspection.jsx": {
     "max-lines": {
       "count": 1

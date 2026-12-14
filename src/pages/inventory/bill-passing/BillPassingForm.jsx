@@ -83,6 +83,18 @@ const BillPassingForm = () => {
   }, [clearDirty]);
   const { busyProps, run, openReason, reasonModal } = useBillWorkflow(adoptBill);
 
+  // Every call but Save and Submit acts on the saved bill and adopts the one it returns, so unsaved
+  // edits vanished under an attachment, debit or issue, and Approve passed the saved figures while its
+  // confirmation showed the edited Net Payable (U217). With unsaved edits those wait for a save.
+  const whenSaved = useCallback((fn) => (...args) => {
+    if (isDirty) {
+      message.warning('Save your changes first: this works on the saved bill.');
+      return undefined;
+    }
+    return fn(...args);
+  }, [isDirty, message]);
+  const runSaved = useMemo(() => whenSaved(run), [whenSaved, run]);
+
   // Permissions come from the session token and do not change while the page is mounted.
   const { canUpdate, canVerify, canApprove } = useMemo(() => ({
     canUpdate: hasPermission(BP_MODULE_ID, 'update'),
@@ -291,12 +303,13 @@ const BillPassingForm = () => {
         docNo: bill?.bpNumber,
         can: { update: canUpdate, verify: canVerify, approve: canApprove },
         verbs: SUPPLIER_VERBS,
-        ui: { run, openReason, confirm: (cfg) => modal.confirm(cfg), onSave: handleSave, onSubmit: handleSubmit },
+        // Save and Submit save the edits themselves; every other verb waits for a save
+        ui: { run: runSaved, openReason: whenSaved(openReason), confirm: whenSaved((cfg) => modal.confirm(cfg)), onSave: handleSave, onSubmit: handleSubmit },
         submitBlockReason,
         print: { text: 'Print Voucher', onClick: handlePrint },
       })}
     />
-  ), [bill, submitBlockReason, canUpdate, canVerify, canApprove, busyProps, handleSave, handleSubmit, handlePrint, modal, run, openReason]);
+  ), [bill, submitBlockReason, canUpdate, canVerify, canApprove, busyProps, handleSave, handleSubmit, handlePrint, modal, runSaved, whenSaved, openReason]);
 
   // ==================== SECTION STYLES ====================
 
@@ -371,10 +384,10 @@ const BillPassingForm = () => {
             bill={bill}
             debitTypes={debitTypes}
             readOnly={!bill.debitsEditable}
-            onSave={(debit) => run('debit', () => saveDebit(bill.id, { ...debit, version: bill.version }), 'Debit saved')}
-            onSetStatus={(debitId, status, reason) => run('debit', () => setDebitStatus(bill.id, debitId, status, reason, bill.version), 'Debit updated')}
-            onDelete={(debitId) => run('debit', () => deleteDebit(bill.id, debitId, bill.version), 'Debit removed')}
-            onRefreshProposals={() => run('debit', () => refreshProposedDebits(bill.id, bill.version), 'Proposed debits refreshed')}
+            onSave={(debit) => runSaved('debit', () => saveDebit(bill.id, { ...debit, version: bill.version }), 'Debit saved')}
+            onSetStatus={(debitId, status, reason) => runSaved('debit', () => setDebitStatus(bill.id, debitId, status, reason, bill.version), 'Debit updated')}
+            onDelete={(debitId) => runSaved('debit', () => deleteDebit(bill.id, debitId, bill.version), 'Debit removed')}
+            onRefreshProposals={() => runSaved('debit', () => refreshProposedDebits(bill.id, bill.version), 'Proposed debits refreshed')}
           />
         ),
       },
@@ -399,9 +412,9 @@ const BillPassingForm = () => {
           <BpIssueLog
             bill={bill}
             issueTypes={issueTypes}
-            onAdd={(issue) => run('issue', () => addIssue(bill.id, { ...issue, version: bill.version }), 'Issue logged')}
-            onSetStatus={(issueId, status, remarks) => run('issue', () => setIssueStatus(bill.id, issueId, status, remarks, bill.version), 'Issue updated')}
-            onWithdraw={(issueId, reason) => run('issue', () => withdrawIssue(bill.id, issueId, reason, bill.version), 'Issue withdrawn')}
+            onAdd={(issue) => runSaved('issue', () => addIssue(bill.id, { ...issue, version: bill.version }), 'Issue logged')}
+            onSetStatus={(issueId, status, remarks) => runSaved('issue', () => setIssueStatus(bill.id, issueId, status, remarks, bill.version), 'Issue updated')}
+            onWithdraw={(issueId, reason) => runSaved('issue', () => withdrawIssue(bill.id, issueId, reason, bill.version), 'Issue withdrawn')}
           />
         ),
       },
@@ -413,15 +426,15 @@ const BillPassingForm = () => {
           <BpAttachments
             bill={bill}
             readOnly={readOnly}
-            onAdd={(att) => run('attachment', () => addAttachment(bill.id, att), 'Attachment added')}
-            onRemove={(attId) => run('attachment', () => removeAttachment(bill.id, attId), 'Attachment removed')}
+            onAdd={(att) => runSaved('attachment', () => addAttachment(bill.id, att), 'Attachment added')}
+            onRemove={(attId) => runSaved('attachment', () => removeAttachment(bill.id, attId), 'Attachment removed')}
           />
         ),
       },
     ];
     // sectionHeaderStyle/label are cheap pure closures over isDarkMode
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bill, source, readOnly, isDarkMode, debitTypes, chargeTypes, issueTypes, openIssues, patchBill, run]);
+  }, [bill, source, readOnly, isDarkMode, debitTypes, chargeTypes, issueTypes, openIssues, patchBill, runSaved]);
 
   // ==================== RENDER ====================
 

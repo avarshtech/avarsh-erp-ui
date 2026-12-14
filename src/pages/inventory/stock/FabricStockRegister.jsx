@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { App, Table, Card, Space, Input, Select, Row, Col } from 'antd';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Table, Card, Space, Input, Select, Row, Col } from 'antd';
 import {
   SearchOutlined,
   AppstoreOutlined,
@@ -10,6 +10,10 @@ import PageHeader from '../../../components/PageHeader';
 import StatCard from '../../../components/StatCard';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
+import useServerList from '../../../hooks/useServerList';
+import useStoreList from '../../costing/sheet/hooks/useStoreList';
+import { getAllCategories, getAllSubCategories } from '../../../services/master/masterDataService';
+import { isFabricCategory } from '../../../utils/inventoryConstants';
 import { getFabricStock } from '../../../services/inventory/inventoryService';
 import { formatNumber } from '../../../utils/formatters';
 import getFabricStockColumns from './FabricStockColumns';
@@ -17,45 +21,45 @@ import FabricStockViewDrawer from './FabricStockViewDrawer';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
 
+const STOCK_FILTERS = { subCategory: undefined };
+
 const FabricStockRegister = ({ embedded = false }) => {
-  const { message } = App.useApp();
   // Stock is per branch: the register follows the header switcher (X-Branch-Id)
   const { activeBranchId } = useBranch();
   const branchColumn = useBranchColumn();
 
-  const [loading, setLoading] = useState(false);
-  const [items, setItems] = useState([]);
   const [apiStats, setApiStats] = useState(null);
-  const [searchText, setSearchText] = useState('');
-  const [subCategoryFilter, setSubCategoryFilter] = useState(undefined);
   const [drawer, setDrawer] = useState({ open: false, record: null });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getFabricStock({
-        search: searchText || undefined,
-        subCategory: subCategoryFilter || undefined,
-      });
-      setItems(res.content || []);
-      setApiStats(res.stats || null);
-    } catch {
-      message.error('Failed to load fabric stock');
-    } finally {
-      setLoading(false);
-    }
-  }, [searchText, subCategoryFilter, message, activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps -- refetch when the working branch (X-Branch-Id) changes
-
+  // Paged and searched on the server: the register used to show the first 25 items only, paged in the
+  // browser (U221). Stats come with each answer; only the latest request's are kept. The working branch
+  // is sent as well as the X-Branch-Id header, so a branch switch reloads the list.
+  const latestStats = useRef(0);
+  const fetchPage = useCallback(async ({ page, size, search, subCategory }) => {
+    const mine = ++latestStats.current;
+    const res = await getFabricStock({ page: page - 1, size, search, subCategory: subCategory || undefined, branchId: activeBranchId ?? undefined });
+    if (mine === latestStats.current) setApiStats(res.stats || null);
+    return res;
+  }, [activeBranchId]);
+  const list = useServerList(fetchPage, STOCK_FILTERS, 'Failed to load fabric stock', { pageSize: 25 });
+  const { goToFirstPage } = list;
+  const lastBranch = useRef(activeBranchId);
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (lastBranch.current === activeBranchId) return;
+    lastBranch.current = activeBranchId;
+    goToFirstPage();
+  }, [activeBranchId, goToFirstPage]);
 
   const columns = useMemo(() => [...branchColumn, ...getFabricStockColumns()], [branchColumn]);
 
+  // Every fabric sub-category in the master, not only those among the rows on screen
+  const [categories] = useStoreList('categories', getAllCategories);
+  const [subCategories] = useStoreList('subCategories', getAllSubCategories);
   const subCategoryOptions = useMemo(() => {
-    const set = new Set(items.map((r) => r.subCategory).filter(Boolean));
-    return Array.from(set).map((s) => ({ label: s, value: s }));
-  }, [items]);
+    const fabricIds = new Set(categories.filter((c) => isFabricCategory(c.name)).map((c) => c.id));
+    const names = new Set(subCategories.filter((s) => fabricIds.has(s.categoryId)).map((s) => s.name).filter(Boolean));
+    return Array.from(names).sort().map((name) => ({ label: name, value: name }));
+  }, [categories, subCategories]);
 
   // Stats come from the server-side paginated response (apiStats). Fallback to
   // zeros when the stats block is missing — UI still renders the cards cleanly.
@@ -81,8 +85,8 @@ const FabricStockRegister = ({ embedded = false }) => {
             placeholder="Search item code / description / GRN..."
             prefix={<SearchOutlined />}
             style={{ width: 320 }}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            value={list.searchText}
+            onChange={(e) => list.setSearchText(e.target.value)}
             allowClear
           />
           <Select
@@ -90,17 +94,18 @@ const FabricStockRegister = ({ embedded = false }) => {
             style={{ width: 180 }}
             allowClear
             options={subCategoryOptions}
-            value={subCategoryFilter}
-            onChange={setSubCategoryFilter}
+            value={list.filters.subCategory}
+            onChange={list.setFilter('subCategory')}
           />
         </Space>
         <Table
           rowKey="id"
           columns={columns}
-          dataSource={items}
-          loading={loading}
+          dataSource={list.rows}
+          loading={list.loading}
+          onChange={list.onTableChange}
           scroll={{ x: 1620 }}
-          pagination={getTablePagination({ pageSize: 25 }, 'items')}
+          pagination={getTablePagination({ ...list.pagination, total: list.total }, 'items')}
           onRow={(record) => ({
             onClick: () => setDrawer({ open: true, record }),
             style: { cursor: 'pointer' },

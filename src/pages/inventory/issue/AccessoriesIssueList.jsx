@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { App, Table, Card, Space, Input, DatePicker, Row, Col, Tag } from 'antd';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Table, Card, Space, Input, DatePicker, Row, Col, Tag } from 'antd';
 import { SearchOutlined, AppstoreOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -10,6 +10,7 @@ import StatCard from '../../../components/StatCard';
 import RecordLink from '../../../components/RecordLink';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
+import useServerList from '../../../hooks/useServerList';
 import { listIssues, getIssueWorkOrders } from '../../../services/inventory/materialIssueService';
 import { formatNumber } from '../../../utils/formatters';
 import { generateAccessoriesIssueSlipPdf } from '../../../utils/issueSlipPdfGenerator';
@@ -19,37 +20,36 @@ import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
 
 const { RangePicker } = DatePicker;
+const ISSUE_FILTERS = { dateRange: null };
 
 const AccessoriesIssueList = ({ embedded = false }) => {
-  const { message } = App.useApp();
   const navigate = useNavigate();
   // The header switcher filters the register server-side (X-Branch-Id); reload when it changes
   const { activeBranchId } = useBranch();
   const branchColumn = useBranchColumn();
 
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState([]);
-  const [totalElements, setTotalElements] = useState(0);
   const [pendingWOCount, setPendingWOCount] = useState(0);
-  const [searchText, setSearchText] = useState('');
-  const [dateRange, setDateRange] = useState(null);
   const [viewDrawer, setViewDrawer] = useState({ open: false, record: null });
   const [cancelModal, setCancelModal] = useState({ open: false, record: null });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await listIssues('ACCESSORY', { search: searchText });
-      setData(res.content || []);
-      setTotalElements(res.totalElements ?? (res.content || []).length);
-    } catch {
-      message.error('Failed to load accessories issues');
-    } finally {
-      setLoading(false);
-    }
-  }, [searchText, message, activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps -- refetch when the working branch (X-Branch-Id) changes
+  // Paged, searched and date-filtered on the server: the register used to load the newest 25 issues
+  // and page, search and date-filter only those (U220). The working branch is sent as well as the
+  // X-Branch-Id header, so a branch switch reloads the list.
+  const fetchPage = useCallback(({ page, size, search, dateRange }) => listIssues('ACCESSORY', {
+    page: page - 1, size, search,
+    dateFrom: dateRange?.[0]?.format('YYYY-MM-DD'),
+    dateTo: dateRange?.[1]?.format('YYYY-MM-DD'),
+    branchId: activeBranchId ?? undefined,
+  }).then((res) => ({ content: res?.content || [], totalElements: res?.totalElements ?? 0 })), [activeBranchId]);
+  const list = useServerList(fetchPage, ISSUE_FILTERS, 'Failed to load accessories issues');
+  const { load: loadData, goToFirstPage, searchText, setSearchText, setFilter } = list;
 
-  useEffect(() => { loadData(); }, [loadData]);
+  const lastBranch = useRef(activeBranchId);
+  useEffect(() => {
+    if (lastBranch.current === activeBranchId) return;
+    lastBranch.current = activeBranchId;
+    goToFirstPage();
+  }, [activeBranchId, goToFirstPage]);
 
   useEffect(() => {
     getIssueWorkOrders()
@@ -57,24 +57,6 @@ const AccessoriesIssueList = ({ embedded = false }) => {
       .catch(() => { /* non-blocking */ });
   }, []);
 
-  const filtered = useMemo(() => {
-    const q = (searchText || '').toLowerCase();
-    let out = data;
-    if (q) {
-      out = out.filter((d) =>
-        (d.issueNumber || '').toLowerCase().includes(q)
-        || (d.workOrder || '').toLowerCase().includes(q)
-        || (d.style || '').toLowerCase().includes(q),
-      );
-    }
-    if (dateRange?.[0] && dateRange?.[1]) {
-      out = out.filter((d) => {
-        const dt = dayjs(d.issueDate);
-        return dt.isAfter(dateRange[0].startOf('day')) && dt.isBefore(dateRange[1].endOf('day'));
-      });
-    }
-    return out;
-  }, [data, searchText, dateRange]);
 
   const columns = useMemo(() => [
     { title: 'Issue #', dataIndex: 'issueNumber', key: 'issueNumber', width: 160, align: 'center', render: (val, record) => <RecordLink text={val} onClick={() => setViewDrawer({ open: true, record })} /> },
@@ -141,7 +123,7 @@ const AccessoriesIssueList = ({ embedded = false }) => {
     <>
       <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
         <Col xs={12} sm={12} md={12}>
-          <StatCard title="Total Issues" value={totalElements} color="var(--primary-color)" icon={<AppstoreOutlined />} />
+          <StatCard title="Total Issues" value={list.total} color="var(--primary-color)" icon={<AppstoreOutlined />} />
         </Col>
         <Col xs={12} sm={12} md={12}>
           <StatCard title="Pending Issues" value={pendingWOCount} color="var(--warning-color)" icon={<ClockCircleOutlined />} />
@@ -158,15 +140,16 @@ const AccessoriesIssueList = ({ embedded = false }) => {
             onChange={(e) => setSearchText(e.target.value)}
             allowClear
           />
-          <RangePicker style={{ width: 280 }} value={dateRange} onChange={setDateRange} />
+          <RangePicker style={{ width: 280 }} value={list.filters.dateRange} onChange={setFilter('dateRange')} />
         </Space>
         <Table
           rowKey="id"
           columns={columns}
-          dataSource={filtered}
-          loading={loading}
+          dataSource={list.rows}
+          loading={list.loading}
+          onChange={list.onTableChange}
           scroll={{ x: 990 }}
-          pagination={getTablePagination({ pageSize: 10 }, 'accessories issues')}
+          pagination={getTablePagination({ ...list.pagination, total: list.total }, 'accessories issues')}
           locale={{ emptyText: <EmptyState title="No accessories issues found" description="Create a new accessories issue to get started" /> }}
         />
       </Card>
