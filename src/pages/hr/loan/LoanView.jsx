@@ -171,6 +171,8 @@ const LoanView = () => {
         confirmLoading={saving}
         okText="Record"
         destroyOnHidden
+        // the form store outlives the unmounted fields, so a cancelled entry would come back (U363)
+        afterClose={() => payForm.resetFields()}
       >
         <p style={{ color: 'rgba(0,0,0,0.55)', marginTop: 0 }}>
           For repayments made outside payroll. Payroll records its own EMI deductions automatically.

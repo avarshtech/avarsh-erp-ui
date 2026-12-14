@@ -399,6 +399,8 @@ const PayrollRunView = () => {
         confirmLoading={paying}
         okText="Confirm Payment"
         destroyOnHidden
+        // the form store outlives the unmounted fields, so a cancelled entry would come back (U363)
+        afterClose={() => payForm.resetFields()}
       >
         <p style={{ color: 'rgba(0,0,0,0.55)', marginTop: 0 }}>
           Records that the money has actually been transferred. A paid run cannot be changed afterwards.

@@ -234,6 +234,9 @@ const AdvanceList = () => {
         onClose={() => setDrawerOpen(false)}
         size={420}
         destroyOnHidden
+        // destroyOnHidden unmounts the fields but the form store keeps their values, so a cancelled
+        // entry came back on the next New Advance (U363)
+        afterOpenChange={(isOpen) => { if (!isOpen) form.resetFields(); }}
         extra={
           <Space>
             <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>
