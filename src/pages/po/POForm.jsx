@@ -615,6 +615,10 @@ const POForm = () => {
               styleName: ref.styleName,
               season: ref.season,
               orderQty: bom?.orderQty || null,
+              // The buyer, as a fetched order carries it, so the Combined PO's one-buyer rule also
+              // holds for an order added while editing a saved PO (U162)
+              buyerId: bom?.buyerId,
+              buyerName: bom?.buyerName,
               bomLines: bom?.lines || [],
             };
           } catch {
@@ -953,8 +957,10 @@ const POForm = () => {
 
       // Combined PO: validate same buyer across all orders
       if (poType === PO_TYPE.COMBINED && bomOrders.length > 0 && bom.buyerId) {
-        const existingBuyerId = bomOrders[0].buyerId;
-        const existingBuyerName = bomOrders[0].buyerName;
+        // The first order whose buyer is known (a saved order whose BOM could not be read has none)
+        const withBuyer = bomOrders.find((o) => o.buyerId) || bomOrders[0];
+        const existingBuyerId = withBuyer.buyerId;
+        const existingBuyerName = withBuyer.buyerName;
         if (existingBuyerId && bom.buyerId !== existingBuyerId) {
           message.error(
             `Cannot combine orders from different buyers. Existing orders belong to "${existingBuyerName || 'Buyer #' + existingBuyerId}",` +
