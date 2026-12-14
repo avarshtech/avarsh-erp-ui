@@ -23,6 +23,8 @@ const FIELDS = {
 };
 const FORM_FIELDS = { buyer: 'buyerId', style: 'styleNo', sizes: 'sizes', currency: 'currency', 'actual-rate': 'actualRate' };
 const CHANGES_SHEET = ['add_rows', 'update_row', 'remove_row', 'set_header', 'set_commercials'];
+/** The header fields set_header can set, kept as they were for Undo. */
+const GENIE_HEADER = ['buyerId', 'styleNo', 'garmentName', 'seasonCode', 'seasonYear', 'sizes', 'currency', 'quoteCurrency', 'costingType', 'actualRate'];
 
 const sectionKey = (api) => {
   const key = GENIE_SECTIONS[String(api || '').toUpperCase()];
@@ -45,7 +47,7 @@ const pulse = (el) => {
  * when the user clicks, through the same create endpoints and permissions as the pickers.
  */
 export default function useCostingGenieActions() {
-  const { form, sheet, dispatch, variants, masters, styles, openDialog } = useSheet();
+  const { form, sheet, dispatch, variants, masters, styles, openDialog, undo } = useSheet();
   const { open } = useQuickCreate();
   const { applyTemplate } = useStartFrom();
   const sheetRef = useRef(sheet);
@@ -172,7 +174,10 @@ export default function useCostingGenieActions() {
   };
 
   const applyActions = async (actions) => {
-    if (actions.some((a) => CHANGES_SHEET.includes(a.tool))) dispatch({ type: 'CHECKPOINT' });
+    if (actions.some((a) => CHANGES_SHEET.includes(a.tool))) {
+      const header = actions.some((a) => a.tool === 'set_header') ? form.getFieldsValue(GENIE_HEADER) : undefined;
+      dispatch({ type: 'CHECKPOINT', header });
+    }
     const results = [];
     for (const action of actions) {
       const run = tools[action.tool];
@@ -269,7 +274,7 @@ export default function useCostingGenieActions() {
 
   return {
     applyActions,
-    undo: () => dispatch({ type: 'UNDO' }),
+    undo,
     confirmProposal,
     editProposal,
     openCapture: (mode) => openDialog('capture', { mode }),

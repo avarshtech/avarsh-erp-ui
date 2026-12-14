@@ -52,9 +52,10 @@ export default function useLocalDraft({ isNew, form, sheet, dispatch }) {
 
   const restore = useCallback(() => {
     if (!offer) return;
+    const headerBefore = form.getFieldsValue(Object.keys(offer.values || {}));
     form.setFieldsValue(offer.values);
     const sections = Object.fromEntries(SECTION_KEYS.map((k) => [k, hydrateRows(k, offer.sheet.sections?.[k])]));
-    dispatch({ type: 'APPLY_SHEET', sheet: { ...offer.sheet, sections } });
+    dispatch({ type: 'APPLY_SHEET', sheet: { ...offer.sheet, sections }, header: headerBefore });
     setOffer(null);
   }, [offer, form, dispatch]);
 

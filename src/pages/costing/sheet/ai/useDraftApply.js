@@ -8,13 +8,16 @@ import { useSheet } from '../CostingSheetContext';
 import { SECTION_OF, canInclude, quickItemRequest, sectionRate, toSheetRow } from './draftModel';
 
 const serverMessage = (err, fallback) => err?.response?.data?.message || fallback;
+/** The header fields a reading can set (applyHeader), kept as they were for Undo. */
+const AI_HEADER = ['buyerId', 'styleNo', 'garmentName', 'seasonCode', 'seasonYear', 'sizes'];
 
 /**
  * Applies a reviewed AI draft. The ticked new materials — with any new sub-category or item type
  * — are created in one all-or-nothing batch first; if the server refuses any, nothing reaches the
  * sheet and the refusals are shown on their rows. New processes and overheads are created at the
- * rate that was heard. Then the ticked rows are appended (highlighted, one Undo away) and the
- * ticked header values set. Resolves true when the drawer can close.
+ * rate that was heard. Then the ticked header values are set and the ticked rows appended
+ * (highlighted) — rows, commercials and header together one Undo away. Resolves true when the
+ * drawer can close.
  */
 export default function useDraftApply() {
   const { form, dispatch, variants, masters, addAiSources } = useSheet();
@@ -108,9 +111,13 @@ export default function useDraftApply() {
         notes.push(...out.notes);
       }
 
-      const headerChanged = await applyHeader(draft.header, picks);
       const added = Object.values(bySection).flat().length;
-      if (added) dispatch({ type: 'APPLY_ROWS', rows: bySection, mode: 'append' });
+      // One undo step for the whole reading, taken before its header and commercials change too
+      if (added || Object.values(picks || {}).some(Boolean)) {
+        dispatch({ type: 'CHECKPOINT', header: form.getFieldsValue(AI_HEADER) });
+      }
+      const headerChanged = await applyHeader(draft.header, picks);
+      if (added) dispatch({ type: 'APPLY_ROWS', rows: bySection, mode: 'append', skipUndo: true });
       if (draft.sourceFileIds?.length) addAiSources(draft.sourceFileIds);
 
       const newCount = Object.keys(created).length + newMasters;

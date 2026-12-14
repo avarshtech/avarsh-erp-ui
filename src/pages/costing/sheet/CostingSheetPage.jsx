@@ -21,8 +21,8 @@ import './costingSheet.css';
 const FORM_DEFAULTS = { currency: 'INR', quoteCurrency: 'USD', costingType: 'FOB', pricingUnit: 'PIECE', sizes: [] };
 
 function SheetLayout() {
-  const { form, sheet, dispatch, meta, isNew, loading, localDraft, save } = useSheet();
-  useSheetShortcuts({ saveDraft: save.saveDraft, undo: () => dispatch({ type: 'UNDO' }), canUndo: sheet.undo.length > 0 });
+  const { form, sheet, dispatch, meta, isNew, loading, localDraft, save, undo } = useSheet();
+  useSheetShortcuts({ saveDraft: save.saveDraft, undo, canUndo: sheet.undo.length > 0 });
   const empty = Object.values(sheet.sections).every((rows) => rows.length === 0);
 
   return (

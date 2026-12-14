@@ -23,7 +23,7 @@ function AutosaveStatus() {
  * e2e flows click the first Save button — so Save as template lives in the "…" menu.
  */
 export default function SheetActions() {
-  const { form, sheet, dispatch, save, openDialog } = useSheet();
+  const { form, sheet, undo, save, openDialog } = useSheet();
   const styleId = Form.useWatch('styleNo', form);
 
   const startItems = [
@@ -44,7 +44,7 @@ export default function SheetActions() {
       <AutosaveStatus />
       {sheet.undo.length > 0 && (
         <Tooltip title="Undo the last import, template or delete (Ctrl+Z)">
-          <Button icon={<UndoOutlined />} onClick={() => dispatch({ type: 'UNDO' })}>Undo</Button>
+          <Button icon={<UndoOutlined />} onClick={undo}>Undo</Button>
         </Tooltip>
       )}
       <Dropdown menu={{ items: startItems, onClick: start }}>

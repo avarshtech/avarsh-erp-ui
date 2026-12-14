@@ -9,6 +9,8 @@ import { fromResponse } from '../model/payloadMapper';
 import { applyLastPrices, variantIdsOf } from '../model/priceRefresh';
 
 const HEADER_DEFAULTS = ['costingType', 'pricingUnit', 'currency', 'quoteCurrency'];
+// What a copy sets in the header (it clears the style and garment: one costing per style)
+const COPY_HEADER = ['buyerId', ...HEADER_DEFAULTS, 'sizes', 'styleNo', 'garmentName'];
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] != null).map((k) => [k, obj[k]]));
 
 /**
@@ -31,10 +33,13 @@ export default function useStartFrom() {
 
   const applyTemplate = useCallback(async (templateData) => {
     const headerDefaults = pick(templateData.header, HEADER_DEFAULTS);
-    if (Object.keys(headerDefaults).length) form.setFieldsValue(headerDefaults);
+    const setsHeader = Object.keys(headerDefaults).length > 0;
+    // As they were, so Undo can set them back with the rows
+    const headerBefore = setsHeader ? form.getFieldsValue(Object.keys(headerDefaults)) : undefined;
+    if (setsHeader) form.setFieldsValue(headerDefaults);
     const rows = Object.fromEntries(SECTION_KEYS.map((k) => [k, hydrateRows(k, templateData[SECTION_CONFIG[k].payloadKey])]));
     const { sections, updated } = await refreshed(rows);
-    dispatch({ type: 'APPLY_ROWS', rows: sections, mode: 'replace' });
+    dispatch({ type: 'APPLY_ROWS', rows: sections, mode: 'replace', header: headerBefore });
     if (templateData.header?.agentCommissionPct != null || templateData.header?.profitPct != null) {
       dispatch({ type: 'SET_COMMERCIAL', patch: pick(templateData.header, ['agentCommissionPct', 'profitPct']) });
     }
@@ -47,8 +52,9 @@ export default function useStartFrom() {
     // INR rates land in a USD sheet.
     const { sections, updated } = await refreshed(source.sheet.sections, source.values?.currency);
     // One costing per style: the copy keeps the buyer and currencies but never the style.
+    const headerBefore = form.getFieldsValue(COPY_HEADER);
     form.setFieldsValue({ ...pick(source.values, ['buyerId', ...HEADER_DEFAULTS, 'sizes']), styleNo: undefined, garmentName: '' });
-    dispatch({ type: 'APPLY_SHEET', sheet: { ...source.sheet, sections } });
+    dispatch({ type: 'APPLY_SHEET', sheet: { ...source.sheet, sections }, header: headerBefore });
     message.success(`Copied ${source.meta.costingId}${updated ? ` — ${updated} rate(s) updated` : ''}. Now pick the new style.`);
     form.scrollToField('styleNo');
   }, [form, dispatch, refreshed, message]);

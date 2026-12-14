@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useReducer, useState } from 'react';
 import { Form } from 'antd';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
-import { initialSheet, isDirty, sheetReducer } from './model/sheetReducer';
+import { initialSheet, isDirty, sheetReducer, undoHeader } from './model/sheetReducer';
 import { computeTotals } from './model/costCalculator';
 import useSheetMasters from './hooks/useSheetMasters';
 import useVariantOptions from './hooks/useVariantOptions';
@@ -93,13 +93,21 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
     ...m, aiSourceFileIds: [...new Set([...(m.aiSourceFileIds || []), ...fileIds])],
   })), []);
 
+  // Undo takes the last batch back: its rows, notes and commercials, and the header fields it set
+  // (which live in the form, so they are set back here).
+  const undo = useCallback(() => {
+    const header = undoHeader(sheet);
+    if (header) form.setFieldsValue(header);
+    dispatch({ type: 'UNDO' });
+  }, [sheet, form]);
+
   const openDialog = useCallback((type, payload) => setDialog({ type, payload }), []);
   const closeDialog = useCallback(() => setDialog(null), []);
 
   const value = {
     form, sheet, dispatch, meta, header, totals, rates, masters, variants, styles, pastPrices,
     attachments, garmentImage, loading, dirty, save, autosave, localDraft, isNew: !id,
-    dialog, openDialog, closeDialog, addAiSources, instanceKey,
+    dialog, openDialog, closeDialog, addAiSources, instanceKey, undo,
   };
   return <SheetContext.Provider value={value}>{children}</SheetContext.Provider>;
 }

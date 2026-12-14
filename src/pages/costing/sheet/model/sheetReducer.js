@@ -12,6 +12,11 @@ import { blankRow, nextKey, recalcRow } from './rowFactory';
  * Bulk changes (templates, imports, AI, the Genie, a delete) push an undo snapshot first, so any
  * of them can be taken back with one click. Keystrokes do not — undo is for batches. A batch of
  * several changes dispatches CHECKPOINT once and then its changes with skipUndo.
+ *
+ * A batch that also sets header fields (a template's currencies, a copy's buyer, the AI's or the
+ * Genie's picks) passes them, as they were before it, in `header` on the action that pushes the
+ * snapshot. The header lives in the form, not here, so Undo sets those fields back there from
+ * `undoHeader(sheet)` before dispatching UNDO.
  */
 const UNDO_LIMIT = 20;
 
@@ -29,8 +34,11 @@ export const initialSheet = () => ({
 
 export const isDirty = (sheet) => sheet.rev !== sheet.savedRev;
 
-const snapshot = (s) => ({ sections: s.sections, notes: s.notes, commercial: s.commercial });
-const pushUndo = (s) => [...s.undo, snapshot(s)].slice(-UNDO_LIMIT);
+const snapshot = (s, header) => ({ sections: s.sections, notes: s.notes, commercial: s.commercial, ...(header ? { header } : {}) });
+const pushUndo = (s, header) => [...s.undo, snapshot(s, header)].slice(-UNDO_LIMIT);
+
+/** The header fields the next Undo sets back in the form, or null when that batch left the header alone. */
+export const undoHeader = (sheet) => sheet.undo[sheet.undo.length - 1]?.header ?? null;
 const mapSection = (s, key, fn) => ({ ...s.sections, [key]: fn(s.sections[key]) });
 
 function reduce(state, action) {
@@ -61,13 +69,13 @@ function reduce(state, action) {
         if (rows?.length) sections[key] = action.mode === 'replace' ? rows : [...sections[key], ...rows];
       });
       return {
-        ...state, undo: action.skipUndo ? state.undo : pushUndo(state), sections,
+        ...state, undo: action.skipUndo ? state.undo : pushUndo(state, action.header), sections,
         highlight: Object.values(action.rows || {}).flat().map((r) => r.key),
       };
     }
     case 'APPLY_SHEET':
       // A whole sheet's body at once (copy of a previous costing), still undoable.
-      return { ...state, undo: pushUndo(state), ...action.sheet, highlight: Object.values(action.sheet.sections || {}).flat().map((r) => r.key) };
+      return { ...state, undo: pushUndo(state, action.header), ...action.sheet, highlight: Object.values(action.sheet.sections || {}).flat().map((r) => r.key) };
     case 'SET_NOTE':
       return { ...state, notes: { ...state.notes, [action.note]: action.value } };
     case 'SET_COMMERCIAL':
@@ -81,7 +89,9 @@ function reduce(state, action) {
     }
     case 'UNDO': {
       if (!state.undo.length) return state;
-      return { ...state, ...state.undo[state.undo.length - 1], undo: state.undo.slice(0, -1), highlight: [] };
+      // The header part is the form's; the caller has set it back already
+      const { header: _header, ...body } = state.undo[state.undo.length - 1];
+      return { ...state, ...body, undo: state.undo.slice(0, -1), highlight: [] };
     }
     case 'MARK_DIRTY':
       return { ...state };
@@ -99,7 +109,7 @@ export function sheetReducer(state, action) {
     case 'CHECKPOINT':
       // One undo step for a batch of changes that follows (the Help Genie's), which then pass
       // skipUndo. Not an edit in itself, so the sheet does not turn dirty.
-      return { ...state, undo: pushUndo(state) };
+      return { ...state, undo: pushUndo(state, action.header) };
     case 'CLEAR_HIGHLIGHT':
       return state.highlight.length ? { ...state, highlight: [] } : state;
     default: {
