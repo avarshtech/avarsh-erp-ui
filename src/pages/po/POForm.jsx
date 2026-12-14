@@ -235,9 +235,18 @@ const VariantSelectionModal = ({ open, item, onSelect, currentVariantId }) => {
           const isCurrent = currentVariantId && variant.id === currentVariantId;
           const attrs = variant.attributes || {};
           return (
+            // A button to the keyboard too: Tab reaches each variant and Enter or Space picks it (U168)
             <div
               key={variant.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isCurrent ? true : undefined}
               onClick={() => handleCardClick(variant)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                handleCardClick(variant);
+              }}
               style={{
                 padding: '12px 16px',
                 borderRadius: 8,
