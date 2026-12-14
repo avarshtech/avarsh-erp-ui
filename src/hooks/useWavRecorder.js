@@ -18,14 +18,22 @@ const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
  * Shared by the costing capture and the Help Genie.
  *
  *   const rec = useWavRecorder({ maxSeconds: 300, onRecorded: (file, seconds) => … });
- *   rec.start(); rec.stop(); rec.cancel();   // rec.status: idle | recording | processing
+ *   rec.start(); rec.stop(); rec.cancel();   // rec.status: idle | starting | recording | processing
  *
  * It stops by itself at maxSeconds and delivers the file exactly as a manual stop does.
  * `level` (0–1) drives a meter, so the speaker can see the microphone is hearing them.
+ *
+ * Recording happens only while the component is mounted. A start waiting for the microphone
+ * ('starting') ignores a second start; if it is cancelled or the component unmounts meanwhile,
+ * the microphone is released the moment it arrives and nothing is recorded. A recording still
+ * being prepared when the component unmounts is dropped, never delivered.
  */
 export default function useWavRecorder({ maxSeconds = 300, onRecorded } = {}) {
   const [state, setState] = useState(IDLE);
   const session = useRef(null);
+  // The start waiting for the microphone, if any: cancel and unmount clear it, so it stops there.
+  const pending = useRef(null);
+  const mounted = useRef(false);
   const onRecordedRef = useRef(onRecorded);
   useEffect(() => { onRecordedRef.current = onRecorded; }, [onRecorded]);
 
@@ -37,13 +45,18 @@ export default function useWavRecorder({ maxSeconds = 300, onRecorded } = {}) {
     if (session.current === s) session.current = null;
   }, []);
 
-  // Leaving the page mid-recording drops the recording and frees the microphone.
-  useEffect(() => () => {
-    const s = session.current;
-    if (!s) return;
-    s.discard = true;
-    if (s.recorder.state !== 'inactive') s.recorder.stop();
-    release(s);
+  // Leaving the page (or closing the dialog) mid-recording drops the recording and frees the microphone.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      pending.current = null;
+      const s = session.current;
+      if (!s) return;
+      s.discard = true;
+      if (s.recorder.state !== 'inactive') s.recorder.stop();
+      release(s);
+    };
   }, [release]);
 
   const meter = (s) => {
@@ -74,18 +87,29 @@ export default function useWavRecorder({ maxSeconds = 300, onRecorded } = {}) {
   };
 
   const start = useCallback(async () => {
-    if (session.current) return;
+    if (session.current || pending.current || !mounted.current) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setState({ ...IDLE, error: 'This browser cannot record here. Recording needs a secure (https) page — type it instead.' });
       return;
     }
+    const token = {};
+    pending.current = token;
+    setState({ ...IDLE, status: 'starting' });
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     } catch (err) {
+      if (pending.current !== token) return;
+      pending.current = null;
       setState({ ...IDLE, error: micError(err) });
       return;
     }
+    // Cancelled, or the dialog closed, while the microphone was starting: give it straight back
+    if (pending.current !== token || !mounted.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    pending.current = null;
 
     const recorder = new MediaRecorder(stream);
     const s = { stream, recorder, chunks: [], startedAt: Date.now(), discard: false, raf: 0, timer: 0, audio: null };
@@ -99,6 +123,8 @@ export default function useWavRecorder({ maxSeconds = 300, onRecorded } = {}) {
       setState({ ...IDLE, status: 'processing', seconds });
       try {
         const wav = await toSpeechWav(new Blob(s.chunks, { type }));
+        // Closed while it was being prepared: the recording is dropped, not sent
+        if (!mounted.current) return;
         setState(IDLE);
         onRecordedRef.current?.(new File([wav], `voice-note-${stamp()}.wav`, { type: 'audio/wav' }), seconds);
       } catch {
@@ -122,6 +148,7 @@ export default function useWavRecorder({ maxSeconds = 300, onRecorded } = {}) {
   }, []);
 
   const cancel = useCallback(() => {
+    pending.current = null;
     const s = session.current;
     if (s) {
       s.discard = true;
