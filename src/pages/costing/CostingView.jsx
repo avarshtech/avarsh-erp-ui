@@ -43,7 +43,7 @@ import {
 import { getCurrencySymbol } from '../../utils/orderConstants';
 import { hasPermission, canReviseCostSheet } from '../../utils/permissions';
 import { useTheme } from '../../context/ThemeContext';
-import { generateCostingPdf } from '../../utils/costingPdfGenerator';
+import { generateCostingPdf, PRINT_BLOCKED } from '../../utils/costingPdfGenerator';
 import CostingPdfPreviewModal from './CostingPdfPreviewModal';
 import { ActionButton } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
@@ -211,7 +211,7 @@ const CostingView = () => {
   const handlePrint = async () => {
     setPrinting(true);
     try {
-      await generateCostingPdf(data);
+      if (!(await generateCostingPdf(data))) message.warning(PRINT_BLOCKED);
     } catch {
       message.error('Failed to generate print document');
     } finally {

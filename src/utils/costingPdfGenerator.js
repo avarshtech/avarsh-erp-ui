@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/admin/organisationService';
 import { getCurrencySymbol } from './orderConstants';
-import { escInline } from './printDoc';
+import { escInline, openPendingPrintWindow } from './printDoc';
 import { COSTING_TYPES, PRICING_UNITS } from './costingConstants';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
 
@@ -795,60 +795,39 @@ const buildCostingHtml = (cs, org) => {
 
 // ─── Main Export ────────────────────────────────────────────────────────────────
 
+/** What a caller says when the browser blocked the print window. */
+export const PRINT_BLOCKED = 'Allow pop-ups for this site to print the cost sheet.';
+
 /**
  * Generate and print Costing Sheet PDF.
  * Opens a new window with the formatted cost sheet and triggers the browser's print dialog.
  *
+ * The window is opened before anything is awaited, so the browser counts it as the click's own;
+ * a caller that must fetch the sheet first opens it itself (printDoc's openPendingPrintWindow,
+ * inside the click) and passes it in. Answers false when the browser blocked the window, so the
+ * caller can say so (PRINT_BLOCKED) rather than appear to do nothing.
+ *
  * @param {Object} costSheetData - Full cost sheet object (from getCostSheetById)
  * @param {Object} [options] - Optional overrides
  * @param {Object} [options.organisation] - Pre-fetched org info (skips session lookup)
+ * @param {Object} [options.printWindow] - A window from openPendingPrintWindow, opened in the click
+ * @returns {Promise<boolean>} false when the print window was blocked
  */
 export const generateCostingPdf = async (costSheetData, options = {}) => {
   if (!costSheetData) {
-    console.error('Cost sheet data is required for PDF generation');
-    return;
+    options.printWindow?.close();
+    throw new Error('Cost sheet data is required for PDF generation');
   }
+  const printWindow = options.printWindow || openPendingPrintWindow({ waiting: 'Preparing the cost sheet…' });
+  if (!printWindow) return false;
 
   try {
-    // Get organisation from session storage (cached after login)
-    let org = options.organisation || getCachedOrganisation();
-
-    // If not in session, try to fetch and cache it
-    if (!org) {
-      org = await fetchAndCacheOrganisation();
-    }
-    org = org || {};
-
-    // Build the HTML document
-    const html = buildCostingHtml(costSheetData, org);
-
-    // Open print window
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      console.error('Pop-up blocked. Please allow pop-ups and try again.');
-      return;
-    }
-
-    printWindow.document.write(html);
-    printWindow.document.close();
-
-    // Wait for content to render, then trigger print
-    printWindow.onload = () => {
-      setTimeout(() => {
-        printWindow.print();
-      }, 500);
-    };
-
-    // Fallback: trigger print after a timeout if onload doesn't fire
-    setTimeout(() => {
-      try {
-        printWindow.print();
-      } catch {
-        // Window may have been closed
-      }
-    }, 2000);
+    // Organisation from session storage (cached after login), else fetched and cached now
+    const org = options.organisation || getCachedOrganisation() || await fetchAndCacheOrganisation();
+    printWindow.print(buildCostingHtml(costSheetData, org || {}));
+    return true;
   } catch (error) {
-    console.error('Failed to generate costing PDF:', error);
+    printWindow.close();
     throw error;
   }
 };

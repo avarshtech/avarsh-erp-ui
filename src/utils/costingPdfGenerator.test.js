@@ -2,7 +2,7 @@
 // markup (U076), while normal values print exactly as they always have.
 //   npx vitest run src/utils/costingPdfGenerator.test.js
 import { describe, test, expect, vi } from 'vitest';
-import { buildCostingHtml, costedUsdRate } from './costingPdfGenerator';
+import { buildCostingHtml, costedUsdRate, generateCostingPdf } from './costingPdfGenerator';
 
 vi.mock('../services/admin/organisationService', () => ({ getCachedOrganisation: () => null, fetchAndCacheOrganisation: async () => null }));
 
@@ -95,5 +95,23 @@ describe('the print says what the sheet was costed at (U096)', () => {
     const cmt = buildCostingHtml(sheet({ costingType: 'CMT', pricingUnit: 'DOZEN' }), org());
     expect(cmt).toContain('<div class="value">CMT (Cut-Make-Trim) — fabric is not in the making price</div>');
     expect(cmt).toContain('<div class="value">Per Dozen</div>');
+  });
+});
+
+describe('printing says when the browser blocked the window (U104)', () => {
+  test('a blocked window answers false instead of doing nothing', async () => {
+    vi.stubGlobal('window', { open: vi.fn(() => null) });
+    try {
+      await expect(generateCostingPdf(sheet(), { organisation: org() })).resolves.toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('a window the caller opened in the click gets the cost sheet', async () => {
+    const printWindow = { print: vi.fn(() => true), close: vi.fn() };
+    await expect(generateCostingPdf(sheet(), { organisation: org(), printWindow })).resolves.toBe(true);
+    expect(printWindow.print).toHaveBeenCalledWith(expect.stringContaining('<title>Cost Sheet CST/26-27/1042'));
+    expect(printWindow.close).not.toHaveBeenCalled();
   });
 });

@@ -25,7 +25,9 @@ import {
   formatCurrency,
 } from '../../utils/costingConstants';
 import { getBuyers } from '../../services/master/buyerService';
-import { generateCostingPdf } from '../../utils/costingPdfGenerator';
+import { generateCostingPdf, PRINT_BLOCKED } from '../../utils/costingPdfGenerator';
+import { openPendingPrintWindow } from '../../utils/printDoc';
+import { toastUnlessHandled } from '../../utils/apiError';
 import CostingHistoryModal from './CostingHistoryModal';
 import { ActionButton, DeleteConfirm } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
@@ -125,16 +127,23 @@ const CostingList = () => {
   }, []);
 
   const handlePrint = useCallback(async (record) => {
+    // Opened inside the click: a window opened once the sheet has been fetched is blocked.
+    const printWindow = openPendingPrintWindow({ waiting: 'Preparing the cost sheet…' });
+    if (!printWindow) {
+      message.warning(PRINT_BLOCKED);
+      return;
+    }
     setPrintingId(record.id);
     try {
       const fullData = await getCostSheetById(record.id);
-      await generateCostingPdf(fullData);
-    } catch {
-      message.error('Failed to generate print document');
+      await generateCostingPdf(fullData, { printWindow });
+    } catch (e) {
+      printWindow.close();
+      toastUnlessHandled(message, e, 'Failed to generate print document');
     } finally {
       setPrintingId(null);
     }
-  }, []);
+  }, [message]);
 
   const filters = useMemo(() => [
     {
