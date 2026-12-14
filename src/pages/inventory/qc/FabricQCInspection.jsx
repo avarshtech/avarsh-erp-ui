@@ -276,6 +276,9 @@ const FabricQCInspection = () => {
       grnId: selectedGRN?.id,
       grnNumber: selectedGRN?.grnNumber,
       poLineItemId,
+      // The QC list shows and searches this; the API keeps it as sent, so it was blank (U232). Its column holds 255.
+      fabricDescription: (selectedLineItem?.variantName || selectedLineItem?.description || qcData?.fabricDescription || '')
+        .slice(0, 255) || null,
       inspectionDate: values.inspectionDate ? dayjs(values.inspectionDate).format('YYYY-MM-DD') : null,
       inspector: values.inspector || '',
       remarks: values.remarks || '',
