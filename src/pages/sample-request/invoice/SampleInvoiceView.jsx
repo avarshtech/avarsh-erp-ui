@@ -11,6 +11,7 @@ import {
   INVOICE_TYPES, INVOICE_TYPE_LABELS,
 } from '../../../utils/sampleRequestConstants';
 import { amountInWords } from '../../../utils/amountInWords';
+import { formatInvoiceLineAmount, formatInvoiceRate } from '../../../utils/sampleInvoiceAmounts';
 import { formatDate } from '../../../utils/formatters';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { getInvoice } from '../../../services/sample-request/sampleRequestService';
@@ -64,11 +65,11 @@ const SampleInvoiceView = ({ open, invoiceId, onClose, onPrint, onDuplicate, onC
     { title: 'UOM', dataIndex: 'uom', key: 'uom', width: 60, align: 'center' },
     {
       title: `Rate (${inv?.currency || ''})`, dataIndex: 'rate', key: 'rate', width: 100, align: 'right',
-      render: (v) => (v != null ? Number(v).toFixed(2) : '—'),
+      render: (v) => (v != null ? formatInvoiceRate(v) : '—'),
     },
     {
       title: 'Amount', key: 'amount', width: 100, align: 'right',
-      render: (_, l) => <Text strong>{((Number(l.quantity) || 0) * (Number(l.rate) || 0)).toFixed(2)}</Text>,
+      render: (_, l) => <Text strong>{formatInvoiceLineAmount(l.quantity, l.rate)}</Text>,
     },
   ], [inv?.currency]);
 

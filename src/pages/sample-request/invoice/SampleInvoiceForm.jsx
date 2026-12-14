@@ -17,6 +17,7 @@ import {
   INVOICE_TYPES, INVOICE_TYPE_LABELS, INVOICE_TYPE_SERIES,
 } from '../../../utils/sampleRequestConstants';
 import { printSampleInvoice } from '../../../utils/sampleInvoicePdfGenerator';
+import { invoiceTotal } from '../../../utils/sampleInvoiceAmounts';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { hasPermission } from '../../../utils/permissions';
 import useCompanyProfile, { withExportingBranch } from './useCompanyProfile';
@@ -316,8 +317,8 @@ const SampleInvoiceForm = () => {
     return {
       totalQty,
       ratesMissing,
-      declaredValue: ratesMissing ? null
-        : lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.rate) || 0), 0),
+      // The sum of the lines rounded half-up to 2 decimals, exactly as printed
+      declaredValue: ratesMissing ? null : invoiceTotal(lines),
     };
   }, [inv]);
 

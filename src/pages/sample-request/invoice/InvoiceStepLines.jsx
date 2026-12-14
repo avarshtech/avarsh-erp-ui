@@ -1,6 +1,7 @@
 import { Table, Input, InputNumber, Button, Alert, Typography, Space, Tag } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { INVOICE_TYPES } from '../../../utils/sampleRequestConstants';
+import { formatInvoiceLineAmount } from '../../../utils/sampleInvoiceAmounts';
 
 const { Text } = Typography;
 
@@ -65,10 +66,10 @@ const InvoiceStepLines = ({ inv, patch, locked, onAddFromSr }) => {
     },
     {
       title: 'Amount', key: 'amount', width: 90, align: 'right',
-      render: (_, l) => {
-        const v = (Number(l.quantity) || 0) * (Number(l.rate) || 0);
-        return l.rate == null || l.rate === '' ? <Text type="secondary">—</Text> : <Text strong>{v.toFixed(2)}</Text>;
-      },
+      // Rounded half-up per line, as printed and as the declared value adds them up
+      render: (_, l) => (l.rate == null || l.rate === ''
+        ? <Text type="secondary">—</Text>
+        : <Text strong>{formatInvoiceLineAmount(l.quantity, l.rate)}</Text>),
     },
     ...(!locked ? [{
       title: '', key: 'remove', width: 44,
