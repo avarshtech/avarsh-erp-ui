@@ -42,8 +42,8 @@ const SampleRequestForm = () => {
   const [materials, setMaterials] = useState([]);
   const { sampleTypes, loading: typesLoading } = useSampleMasters();
   const [savedId, setSavedId] = useState(id ? Number(id) : null);
-  // Optimistic-lock version of the last save — authoritative once we have one,
-  // since draft.record still carries the version the form was loaded with
+  // Optimistic-lock version of the last save (create or update) — authoritative once we have
+  // one, since draft.record still carries the version the form was loaded with
   const [savedVersion, setSavedVersion] = useState(null);
   const [isDirty, setIsDirty] = useState(false);
   // 'draft' | 'submit' | null — each header button spins only for its own action
@@ -202,7 +202,14 @@ const SampleRequestForm = () => {
    */
   const persist = async () => {
     const payload = buildPayload();
-    if (savedId) return [await updateSampleRequest(savedId, payload)];
+    if (savedId) {
+      // Adopt the version this update wrote: a Submit whose status change then fails is retried
+      // with it, not with the version the form was loaded with (a 409 against our own save).
+      const saved = await updateSampleRequest(savedId, payload);
+      setSavedVersion(saved.version ?? null);
+      setIsDirty(false);
+      return [saved];
+    }
 
     const v = form.getFieldsValue();
     if (batchScope) {
