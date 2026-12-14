@@ -4,9 +4,7 @@ import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useModuleSelection from '../../../hooks/useModuleSelection';
-import {
-  saveReceiving, listGarmentIssues, recordGarmentIssueReceipt,
-} from '../../../services/production/finishingService';
+import { saveReceiving, listGarmentIssues } from '../../../services/production/finishingService';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -120,18 +118,15 @@ const ReceivingDrawer = ({ open, orders, onClose, onSaved }) => {
 
     setSaving(true);
     try {
-      // Sewing first: it owns the issue, and its guards are the authority on
-      // whether this receipt is allowed at all.
-      const issue = await recordGarmentIssueReceipt(form.issueId, form.lines.map((l) => ({
-        size: l.size,
-        receivedQty: (l.priorReceived || 0) + (l.receivedQty || 0),
-      })));
-
+      // One save: the server books what arrived now onto the sewing issue and writes the note in
+      // the same transaction, so a refused receipt saves no note and a failed note leaves the
+      // issue as it was.
       const saved = await saveReceiving({
         ...form,
         lines: form.lines.map(({ size, issuedQty, receivedQty }) => ({ size, issuedQty, receivedQty })),
+        recordSewingReceipt: true,
       });
-      message.success(`${saved.receivingNo} recorded — sewing shows ${issue.totalReceived} of ${issue.totalQty} received`);
+      message.success(`${saved.receivingNo} recorded — sewing shows ${saved.issueTotalReceived} of ${saved.issueTotalQty} received`);
       onSaved();
     } catch (e) {
       message.error(e?.response?.data?.message || 'Failed to save receiving');

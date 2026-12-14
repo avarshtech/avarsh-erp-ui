@@ -30,7 +30,6 @@ export { specPoints, fullMeasurementChart } from './finishingMockData';
 export {
   getOrders,
   listGarmentIssues,
-  recordGarmentIssueReceipt,
   getBomLabelItems,
 } from './sewingApi';
 
