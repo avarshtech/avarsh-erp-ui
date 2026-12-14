@@ -45,6 +45,7 @@ import { hasPermission, canReviseCostSheet } from '../../utils/permissions';
 import { useTheme } from '../../context/ThemeContext';
 import { generateCostingPdf, PRINT_BLOCKED } from '../../utils/costingPdfGenerator';
 import CostingPdfPreviewModal from './CostingPdfPreviewModal';
+import { SectionNote, CostingAttachments } from './view/CostingViewExtras';
 import { ActionButton } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
 import PageHeader from '../../components/PageHeader';
@@ -417,24 +418,27 @@ const CostingView = () => {
       ),
       style: sectionHeaderStyle('var(--info-color)'),
       children: (
-        <Table
-          dataSource={data.fabricRows}
-          columns={fabricColumns}
-          pagination={false}
-          size="small"
-          rowKey="key"
-          scroll={{ x: 1440 }}
-          summary={() => (
-            <Table.Summary fixed>
-              <Table.Summary.Row style={summaryRowStyle}>
-                <Table.Summary.Cell index={0} colSpan={11}><Text strong>Total Fabric Cost</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={11}>
-                  <Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalFabricCost, data.currency)}</Text>
-                </Table.Summary.Cell>
-              </Table.Summary.Row>
-            </Table.Summary>
-          )}
-        />
+        <>
+          <Table
+            dataSource={data.fabricRows}
+            columns={fabricColumns}
+            pagination={false}
+            size="small"
+            rowKey="key"
+            scroll={{ x: 1440 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={11}><Text strong>Total Fabric Cost</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={11}>
+                    <Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalFabricCost, data.currency)}</Text>
+                  </Table.Summary.Cell>
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          <SectionNote note={data.fabricNotes} />
+        </>
       ),
     },
     {
@@ -474,6 +478,7 @@ const CostingView = () => {
           <Card size="small" style={{ marginTop: 16, background: isDarkMode ? 'rgba(139, 92, 246, 0.08)' : 'rgba(139, 92, 246, 0.04)' }}>
             <Text strong>Total Accessories Cost: {formatCurrency(data.totalAccessoriesCost, data.currency)}</Text>
           </Card>
+          <SectionNote note={data.trimsNotes} />
         </>
       ),
     },
@@ -487,17 +492,20 @@ const CostingView = () => {
       ),
       style: sectionHeaderStyle('#f59e0b'),
       children: (
-        <Table dataSource={data.manufacturingRows} columns={mfgColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
-          summary={() => (
-            <Table.Summary fixed>
-              <Table.Summary.Row style={summaryRowStyle}>
-                <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Manufacturing Cost</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalManufacturingCost, data.currency)}</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={4} />
-              </Table.Summary.Row>
-            </Table.Summary>
-          )}
-        />
+        <>
+          <Table dataSource={data.manufacturingRows} columns={mfgColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Manufacturing Cost</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalManufacturingCost, data.currency)}</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} />
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          <SectionNote note={data.manufacturingNotes} />
+        </>
       ),
     },
     {
@@ -510,17 +518,20 @@ const CostingView = () => {
       ),
       style: sectionHeaderStyle('#ef4444'),
       children: (
-        <Table dataSource={data.overheadRows} columns={overheadColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
-          summary={() => (
-            <Table.Summary fixed>
-              <Table.Summary.Row style={summaryRowStyle}>
-                <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Markup Cost</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalMarkupCost, data.currency)}</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={4} />
-              </Table.Summary.Row>
-            </Table.Summary>
-          )}
-        />
+        <>
+          <Table dataSource={data.overheadRows} columns={overheadColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Markup Cost</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalMarkupCost, data.currency)}</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} />
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          <SectionNote note={data.overheadNotes} />
+        </>
       ),
     },
     {
@@ -564,6 +575,11 @@ const CostingView = () => {
             <Col xs={12} md={5}>
               <Statistic title="Overhead Charges" value={data.totalOverheadCharges} precision={2} prefix={getCurrencySymbol(data.currency)} styles={{ content: { fontSize: 16, color: '#64748b' } }} />
             </Col>
+            {Number(data.targetPrice) > 0 && (
+              <Col xs={12} md={5}>
+                <Statistic title="Target Price" value={data.targetPrice} precision={2} prefix={getCurrencySymbol(data.currency)} styles={{ content: { fontSize: 16 } }} />
+              </Col>
+            )}
           </Row>
           <Divider style={{ margin: '16px 0' }} />
           <Row gutter={[16, 16]} align="middle">
@@ -630,6 +646,12 @@ const CostingView = () => {
           )}
         </Card>
       ),
+    },
+    {
+      key: 'attachments',
+      label: <Text strong style={{ fontSize: 15, color: '#64748b' }}>Images & Attachments</Text>,
+      style: sectionHeaderStyle('#64748b'),
+      children: <CostingAttachments costSheetId={data.id} />,
     },
   ];
 
@@ -721,7 +743,7 @@ const CostingView = () => {
       <ApprovalHistoryPanel entityType="COST_SHEET" entityId={data.id} style={{ marginBottom: 16 }} />
 
       <Collapse
-        defaultActiveKey={['general', 'fabric', 'trims', 'manufacturing', 'overhead', 'summary']}
+        defaultActiveKey={['general', 'fabric', 'trims', 'manufacturing', 'overhead', 'summary', 'attachments']}
         items={collapseItems}
       />
 
