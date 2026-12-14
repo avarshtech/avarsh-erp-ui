@@ -179,12 +179,15 @@ const StockTransferForm = () => {
     setBusy('save');
     try {
       const payload = await buildPayload();
-      const saved = isNew ? await createTransfer(payload) : await updateTransfer(id, payload);
+      // Create or update by the record in hand, not the route: a second Save on a transfer just created
+      // updates it instead of posting a twin draft that could be dispatched too (U239)
+      const created = !record?.id;
+      const saved = created ? await createTransfer(payload) : await updateTransfer(record.id, payload);
       clearDirty();
       setIsDirty(false);
       message.success(`${saved.transferNo} saved`);
-      if (isNew) navigate(`/inventory/transfer/${saved.id}`, { replace: true });
-      else hydrate(saved);
+      hydrate(saved);
+      if (created) navigate(`/inventory/transfer/${saved.id}`, { replace: true });
     } catch (e) {
       if (!e?.errorFields) message.error(errMsg(e, 'Save failed'));
     } finally { setBusy(null); }
