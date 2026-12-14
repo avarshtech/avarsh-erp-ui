@@ -164,6 +164,12 @@ export const computePlannedQty = (orderQty, allowancePercent) => {
   return Math.ceil((qty * factor) / 1000000);
 };
 
+// The note an edited Cutting PO / Work Order shows when its own allowance is not the order's default as it is
+// today. The PO does not keep the default it was raised with, so this cannot tell a later change of the
+// order's default from an allowance chosen for this PO: it states both, and claims no change (U144).
+export const allowanceNote = ({ stored, live } = {}) =>
+  `This PO's allowance is ${stored}%; the order's default is now ${live ?? 0}%. If the order's default changed since this PO was raised, review the planned quantities.`;
+
 // PRD §4.1: variance % = ((CAD − BOM) / BOM) × 100.
 export const computeVariancePercent = (cadPerPc, bomPerPc) => {
   const bom = Number(bomPerPc) || 0;

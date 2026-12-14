@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePlannedQty } from './productionConstants';
+import { allowanceNote, computePlannedQty } from './productionConstants';
 
 describe('computePlannedQty (order qty plus allowance, rounded up as the server does)', () => {
   it('adds no piece where binary floats would (10% of 100, 90 and 200)', () => {
@@ -23,5 +23,18 @@ describe('computePlannedQty (order qty plus allowance, rounded up as the server 
   it('treats a blank allowance or quantity as zero', () => {
     expect(computePlannedQty(500, null)).toBe(500);
     expect(computePlannedQty(undefined, 5)).toBe(0);
+  });
+});
+
+describe('allowanceNote (an edited PO whose allowance is not the order default)', () => {
+  it('states both allowances and claims no change', () => {
+    const note = allowanceNote({ stored: 5, live: 3 });
+    expect(note).toContain("This PO's allowance is 5%");
+    expect(note).toContain("the order's default is now 3%");
+    expect(note).not.toMatch(/changed from/);
+  });
+
+  it('reads a blank order default as 0%', () => {
+    expect(allowanceNote({ stored: 2, live: null })).toContain("the order's default is now 0%");
   });
 });

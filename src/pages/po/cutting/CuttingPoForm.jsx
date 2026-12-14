@@ -18,7 +18,7 @@ import MarkerUploadCard from '../components/MarkerUploadCard';
 import PpSampleGate from '../components/PpSampleGate';
 import ReferBackNotice from '../components/ReferBackNotice';
 import {
-  PO_TYPE, PO_ACTION, isPpApproved, computeVariancePercent, computePlannedQty, VARIANCE_THRESHOLD,
+  PO_TYPE, PO_ACTION, isPpApproved, computeVariancePercent, computePlannedQty, VARIANCE_THRESHOLD, allowanceNote,
 } from '../../../utils/productionConstants';
 import {
   getConfirmedOrders, getOrderForPo, getConsumptionComparison, getStockByBom, getPpApprovalStatus, setPpApprovalStatus,
@@ -108,7 +108,10 @@ const CuttingPoForm = () => {
       if (!o) return;
       setItems(po.items || []);
       getCuttingPoCoverage(po.orderId, id).then(setCoverage);
-      if (o && po.allowancePercent != null && o.allowancePercent !== po.allowancePercent) {
+      // The field and Save carry the PO's own allowance (its rows were planned with it), not the order's
+      // default as it is today (U144)
+      if (po.allowancePercent != null) setOrder((cur) => ({ ...cur, allowancePercent: po.allowancePercent }));
+      if (po.allowancePercent != null && o.allowancePercent !== po.allowancePercent) {
         setAllowanceWarn({ stored: po.allowancePercent, live: o.allowancePercent });
       }
       setLoadedValues({
@@ -274,8 +277,7 @@ const CuttingPoForm = () => {
           </Space>
         )}
         {allowanceWarn && (
-          <Alert type="warning" showIcon style={{ marginBottom: 16 }}
-            title={`Order allowance changed from ${allowanceWarn.stored}% to ${allowanceWarn.live}% since this PO was raised — review planned quantities.`} />
+          <Alert type="info" showIcon style={{ marginBottom: 16 }} title={allowanceNote(allowanceWarn)} />
         )}
         <FormSection title="Processing Unit">
           {/* Which branch's share of the order this PO cuts; the unit list below follows it */}
