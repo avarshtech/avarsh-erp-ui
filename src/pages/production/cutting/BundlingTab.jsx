@@ -85,7 +85,7 @@ const BundlingTab = () => {
       )}
       <BundlingDrawer open={bundlingOpen} cutPos={cutPos}
         onClose={() => setBundlingOpen(false)} onSaved={() => { setBundlingOpen(false); load(); }} />
-      <BundleIssueDrawer open={issueOpen} cutPos={cutPos} bundles={bundles}
+      <BundleIssueDrawer open={issueOpen} cutPos={cutPos}
         onClose={() => setIssueOpen(false)} onSaved={() => { setIssueOpen(false); load(); reloadIssues(); }} />
       <BundleTicketPreview ticket={ticket} onClose={() => setTicket(null)} />
     </Card>

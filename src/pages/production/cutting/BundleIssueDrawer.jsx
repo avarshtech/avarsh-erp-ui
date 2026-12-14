@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { App, Drawer, Button, Space, Table } from 'antd';
 import { FormSelect } from '../../../components/form';
 import useModuleSelection from '../../../hooks/useModuleSelection';
-import { issueBundles } from '../../../services/production/cuttingService';
+import { issueBundles, listBundles } from '../../../services/production/cuttingService';
 import { getApprovedWorkOrders } from '../../../services/po/production/workOrderService';
 
 /**
  * FR-07 — hand bundled cut parts over to a sewing line (partial issue allowed), on the approved Work
- * Order raised on the Cut PO; the server refuses any other.
+ * Order raised on the Cut PO; the server refuses any other. The drawer reads the chosen Cut PO's bundles
+ * still on the cutting floor itself, rather than filtering every bundle ever cut.
  */
-const BundleIssueDrawer = ({ open, cutPos, bundles, onClose, onSaved }) => {
+const BundleIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
   const { message } = App.useApp();
   const { selectCutPo, defaultCutPoId } = useModuleSelection('cutting');
   const [cutPoId, setCutPoId] = useState(null);
@@ -18,6 +19,7 @@ const BundleIssueDrawer = ({ open, cutPos, bundles, onClose, onSaved }) => {
   const [sizeFilter, setSizeFilter] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [floor, setFloor] = useState({ cutPoId: null, bundles: [] });
 
   useEffect(() => { if (open) setCutPoId(defaultCutPoId(cutPos)); }, [open, cutPos, defaultCutPoId]);
 
@@ -38,11 +40,21 @@ const BundleIssueDrawer = ({ open, cutPos, bundles, onClose, onSaved }) => {
     return () => { live = false; };
   }, [open, orderId, cutPoId]);
 
-  const available = useMemo(() => bundles.filter((b) => b.status === 'BUNDLED'
-    && (!cutPoId || b.cuttingPoId === Number(cutPoId))
-    && (!sizeFilter || b.size === sizeFilter)), [bundles, cutPoId, sizeFilter]);
+  // The Cut PO's bundles still on the floor, read each time the drawer opens on it; a late answer for another is dropped
+  useEffect(() => {
+    if (!open || !cutPoId) return undefined;
+    let live = true;
+    listBundles(cutPoId, true)
+      .then((list) => { if (live) setFloor({ cutPoId, bundles: list || [] }); })
+      .catch(() => { if (live) setFloor({ cutPoId, bundles: [] }); });
+    return () => { live = false; };
+  }, [open, cutPoId]);
+  const bundlesIn = floor.cutPoId === cutPoId && open;
+  const bundles = useMemo(() => (bundlesIn ? floor.bundles.filter((b) => b.status === 'BUNDLED') : []), [bundlesIn, floor]);
 
-  const sizes = useMemo(() => [...new Set(bundles.filter((b) => !cutPoId || b.cuttingPoId === Number(cutPoId)).map((b) => b.size))], [bundles, cutPoId]);
+  const available = useMemo(() => bundles.filter((b) => !sizeFilter || b.size === sizeFilter), [bundles, sizeFilter]);
+
+  const sizes = useMemo(() => [...new Set(bundles.map((b) => b.size))], [bundles]);
   const selected = useMemo(() => bundles.filter((b) => selectedIds.includes(b.id)), [bundles, selectedIds]);
 
   const handleIssue = async () => {
@@ -54,6 +66,8 @@ const BundleIssueDrawer = ({ open, cutPos, bundles, onClose, onSaved }) => {
       const issue = await issueBundles({ cuttingPoId: cutPoId, workOrderNo, bundleIds: selectedIds });
       message.success(`${issue.issueNo}: ${issue.totalPcs} pcs issued to ${workOrderNo}`);
       setSelectedIds([]);
+      // The issued bundles left the floor: the next opening reads the floor afresh
+      setFloor({ cutPoId: null, bundles: [] });
       onSaved();
     } catch (e) {
       message.error(e?.response?.data?.message || 'Failed to issue bundles');
@@ -92,7 +106,7 @@ const BundleIssueDrawer = ({ open, cutPos, bundles, onClose, onSaved }) => {
           options={sizes.map((s) => ({ value: s, label: `Size ${s}` }))} onChange={setSizeFilter} />
       </Space>
       <Table
-        rowKey="id" size="small" pagination={false} dataSource={available}
+        rowKey="id" size="small" pagination={false} dataSource={available} loading={open && !!cutPoId && !bundlesIn}
         rowSelection={{ selectedRowKeys: selectedIds, onChange: setSelectedIds }}
         columns={[
           { title: 'Bundle #', dataIndex: 'bundleNo', width: 90, align: 'center', render: (v) => <strong>B-{v}</strong> },
