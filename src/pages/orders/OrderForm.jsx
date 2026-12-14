@@ -951,6 +951,14 @@ const OrderForm = () => {
   const isSample = watchedOrderType === 'SAMPLE';
   const { invalidateCache } = useStore();
 
+  // The active buyers, plus the loaded order's own buyer when it has been deactivated since: an edit keeps that
+  // buyer's name (on screen and in the saved order) instead of blanking it.
+  const buyerList = useMemo(() => {
+    const ownId = existingOrder?.buyerId;
+    if (ownId == null || buyers.some((b) => b.id === ownId)) return buyers;
+    return [...buyers, { id: ownId, name: existingOrder.buyerName || '' }];
+  }, [buyers, existingOrder]);
+
   // Buyer destinations derived from selected buyer
   const buyerDestinations = useMemo(() => {
     const buyer = buyers.find((b) => b.id === watchedBuyerId);
@@ -1536,7 +1544,7 @@ const OrderForm = () => {
 
   const buildOrderData = () => {
     const values = form.getFieldsValue();
-    const buyer = buyers.find((b) => b.id === values.buyerId);
+    const buyer = buyerList.find((b) => b.id === values.buyerId);
     const orderDate = orderDateOf(existingOrder);
 
     const costingBlank = !values.costingId?.trim() || values.costingId.trim() === 'CST/';
@@ -1913,13 +1921,13 @@ const OrderForm = () => {
                     optionFilterProp="label"
                     placeholder="Select buyer"
                     loading={buyersLoading}
-                    options={buyers.map((b) => ({ value: b.id, label: b.name }))}
+                    options={buyerList.map((b) => ({ value: b.id, label: b.name }))}
                   />
                 </Form.Item>
               ) : (
                 <Form.Item label="Buyer">
                   <Input name="buyer"
-                    value={buyers.find((b) => b.id === watchedBuyerId)?.name || ''}
+                    value={buyerList.find((b) => b.id === watchedBuyerId)?.name || ''}
                     placeholder="Populated from costing"
                     disabled
                     style={{ backgroundColor: 'var(--bg-tertiary)' }}
