@@ -15,6 +15,7 @@ import useDraftAutosave from './hooks/useDraftAutosave';
 import useLocalDraft from './hooks/useLocalDraft';
 import useAttachments from './hooks/useAttachments';
 import useGarmentImage from './hooks/useGarmentImage';
+import { EDITABLE_STATUSES } from '../../../utils/costingConstants';
 
 const SheetContext = createContext(null);
 
@@ -52,7 +53,11 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
   const totals = useMemo(() => computeTotals(sheet, header, rates.usdToInrRate), [sheet, header, rates.usdToInrRate]);
   const styles = useBuyerStyles(buyerId);
   const pastPrices = usePastPrices();
-  const attachments = useAttachments(meta.id);
+  // Files dropped on a submitted or approved sheet wait for the save that takes it back to Draft.
+  const markChanged = useCallback(() => dispatch({ type: 'MARK_DIRTY' }), []);
+  const attachments = useAttachments(meta.id, {
+    hold: !!meta.status && !EDITABLE_STATUSES.includes(meta.status), onStage: markChanged,
+  });
   const garmentImage = useGarmentImage();
 
   const { load: loadAttachments } = attachments;
