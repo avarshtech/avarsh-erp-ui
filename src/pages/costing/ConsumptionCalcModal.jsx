@@ -197,6 +197,24 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
     })),
   ];
 
+  // The row every Apply button writes into: the one the calculator was opened from. Shown on
+  // both steps, so a lining figure is not applied to the shell row by mistake.
+  const rowAlert = fabricRow && (
+    <Alert
+      type="info" showIcon style={{ marginBottom: 16 }}
+      title={
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Text strong style={{ fontSize: 13 }}>Fabric row:</Text>
+          <Text style={{ fontSize: 13 }}>{fabricRow.fabricType || fabricRow.description || '—'}</Text>
+          <Text type="secondary" style={{ fontSize: 12 }}>·</Text>
+          <Tag color={fabricRow.classification ? 'blue' : 'default'} style={{ margin: 0, fontSize: 11 }}>
+            {fabricRow.classification || 'Classification unknown'}
+          </Tag>
+        </span>
+      }
+    />
+  );
+
   // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
@@ -220,7 +238,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
             <Space>
               <Button onClick={handleClose}>Cancel</Button>
               <Button type="primary" icon={<ThunderboltOutlined />} onClick={handleApplyAverage}>
-                Apply average ({avg} {result?.uom})
+                Apply average to this row ({avg} {result?.uom})
               </Button>
             </Space>
           </div>
@@ -232,21 +250,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       {/* ── Step 1: Upload ──────────────────────────────────────────── */}
       {step === 'upload' && (
         <Spin spinning={loading} tip="AI is reading measurements and calculating consumption…">
-          {fabricRow && (
-            <Alert
-              type="info" showIcon style={{ marginBottom: 16 }}
-              title={
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <Text strong style={{ fontSize: 13 }}>Fabric row:</Text>
-                  <Text style={{ fontSize: 13 }}>{fabricRow.fabricType || fabricRow.description || '—'}</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>·</Text>
-                  <Tag color={fabricRow.classification ? 'blue' : 'default'} style={{ margin: 0, fontSize: 11 }}>
-                    {fabricRow.classification || 'Classification unknown'}
-                  </Tag>
-                </span>
-              }
-            />
-          )}
+          {rowAlert}
           <Row gutter={16} style={{ marginBottom: 16 }}>
             {/* Measurement chart — required */}
             <Col span={12}>
@@ -352,6 +356,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       {/* ── Step 2: Result ──────────────────────────────────────────── */}
       {step === 'result' && result && (
         <div>
+          {rowAlert}
           {/* Classification / UOM / spec tags */}
           <Space wrap style={{ marginBottom: 12 }}>
             <Tag
@@ -453,7 +458,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
               <Alert
                 type="warning" showIcon style={{ marginBottom: 12 }}
                 title="Separate lining fabric detected"
-                description="This garment has a distinct lining. The shell consumption above excludes lining — add a lining fabric row and apply its consumption below."
+                description="This garment has a distinct lining. The shell consumption above excludes lining. The button below writes the lining figure into the fabric row named at the top — to fill a lining row, add one and open this calculator from it."
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <Space wrap>
@@ -462,7 +467,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
                   ))}
                 </Space>
                 <Button icon={<CheckCircleOutlined />} onClick={handleApplyLiningAverage}>
-                  Apply lining avg ({liningAvg ?? '—'} {result.uom})
+                  Apply lining avg to this row ({liningAvg ?? '—'} {result.uom})
                 </Button>
               </div>
             </>
