@@ -120,6 +120,21 @@ const createEmptyLine = () => ({
  */
 const SAVED_BASE_QTY = '__saved_base_qty__';
 
+// Fields to reset when the line's hierarchy changes (everything downstream of the item): the
+// previous item's variant identity, saved base quantity and CAD marker go too, and a marker
+// already saved is queued for deletion on save (uploadStagedCadFiles).
+const resetItemFields = (line) => ({
+  itemId: null, itemName: '', itemCode: '',
+  variants: {}, variantId: null, variantCode: '', variantName: '', availableVariants: [],
+  primaryUom: '', secondaryUom: '', uom: '', uomConversionFactor: null, purchaseUom: '',
+  consumptionPerGarment: null, colorInvalid: false,
+  _savedBaseQty: null, overrideBaseQty: null, overrideBaseQtyColor: null,
+  partsName: '', processes: [], processAllowances: [],
+  consumptionMode: 'SIMPLE', consumptionMatrix: null, variantMapping: null,
+  cadPreviewUrl: null, _cadFileId: null, _cadFileName: null, _cadStagedFile: null,
+  _cadToDelete: line?._cadFileId || line?._cadToDelete || null,
+});
+
 // A Size-wise line keeps its consumption matrix when its variant is cleared or changed: the
 // matrix holds consumption per colour × size of the garment, not per variant.
 const matrixAfterVariantChange = (line) => (line?.consumptionMode === CONSUMPTION_MODE.SIZE_WISE
@@ -657,7 +672,8 @@ const BOMForm = () => {
   const lineHasData = useCallback((lineKey) => {
     const line = lines.find((l) => l.key === lineKey);
     if (!line) return false;
-    return !!(line.consumptionPerGarment || line.partsName || (line.processes?.length > 0) || (line.processAllowances?.length > 0));
+    return !!(line.consumptionPerGarment || line.partsName || (line.processes?.length > 0) || (line.processAllowances?.length > 0)
+      || line._cadFileId || line._cadStagedFile);
   }, [lines]);
 
   /** Wrap a hierarchy change with confirmation if the line already has data */
@@ -665,7 +681,7 @@ const BOMForm = () => {
     if (lineHasData(lineKey)) {
       modal.confirm({
         title: 'Change will clear entered data',
-        content: 'Consumption, Parts, Process and Allowance data for this line will be lost. Continue?',
+        content: 'Consumption, Parts, Process, Allowance and CAD Marker data for this line will be lost. Continue?',
         okText: 'Yes, change',
         okType: 'danger',
         cancelText: 'Cancel',
@@ -676,15 +692,11 @@ const BOMForm = () => {
     }
   }, [lineHasData]);
 
-  // Fields to reset when hierarchy changes (downstream of item)
-  const resetItemFields = {
-    itemId: null, itemName: '', itemCode: '',
-    variants: {}, variantId: null, availableVariants: [],
-    primaryUom: '', secondaryUom: '', uom: '', uomConversionFactor: null, purchaseUom: '',
-    consumptionPerGarment: null, colorInvalid: false,
-    partsName: '', processes: [], processAllowances: [],
-    consumptionMode: 'SIMPLE', consumptionMatrix: null, variantMapping: null,
-  };
+  /** Applies a hierarchy change to the line and clears everything downstream of the item (resetItemFields). */
+  const resetLineItem = useCallback((lineKey, fields) => {
+    setLines((prev) => prev.map((l) => (l.key === lineKey ? { ...l, ...resetItemFields(l), ...fields } : l)));
+    setIsDirty(true);
+  }, []);
 
   // Holds the latest populateLineFromItem so the earlier-defined handleItemTypeChange
   // can call it without a temporal-dead-zone reference.
@@ -699,17 +711,16 @@ const BOMForm = () => {
         if (catName && !isBomApplicableCategory(tempLine)) {
           message.warning('Only Fabric and Trims categories are applicable for BOM.');
         }
-        updateLineMulti(lineKey, {
+        resetLineItem(lineKey, {
           categoryId, categoryName: catName,
           subCategoryId: null, subCategoryName: '',
           itemTypeId: null, itemTypeName: '',
-          ...resetItemFields,
           qtyCalcBasis: 'TOTAL', // reset calc basis on category change
         });
       };
       confirmIfHasData(lineKey, doChange);
     },
-    [metaData, updateLineMulti, confirmIfHasData],
+    [metaData, resetLineItem, confirmIfHasData],
   );
 
   const handleSubCategoryChange = useCallback(
@@ -717,15 +728,14 @@ const BOMForm = () => {
       const doChange = () => {
         const cat = metaData.find((c) => c.id === categoryId);
         const sub = (cat?.subCategories || []).find((sc) => sc.id === subCategoryId);
-        updateLineMulti(lineKey, {
+        resetLineItem(lineKey, {
           subCategoryId, subCategoryName: sub?.name || '',
           itemTypeId: null, itemTypeName: '',
-          ...resetItemFields,
         });
       };
       confirmIfHasData(lineKey, doChange);
     },
-    [metaData, updateLineMulti, confirmIfHasData],
+    [metaData, resetLineItem, confirmIfHasData],
   );
 
   const handleItemTypeChange = useCallback(
@@ -734,10 +744,7 @@ const BOMForm = () => {
         const cat = metaData.find((c) => c.id === categoryId);
         const sub = (cat?.subCategories || []).find((sc) => sc.id === subCategoryId);
         const it = (sub?.itemTypes || []).find((t) => t.id === itemTypeId);
-        updateLineMulti(lineKey, {
-          itemTypeId, itemTypeName: it?.name || '',
-          ...resetItemFields,
-        });
+        resetLineItem(lineKey, { itemTypeId, itemTypeName: it?.name || '' });
         // The Category + Sub-Category + Item Type combination uniquely identifies one item.
         // Resolve it and load its variants into the Variant dropdown.
         try {
@@ -755,7 +762,7 @@ const BOMForm = () => {
       };
       confirmIfHasData(lineKey, doChange);
     },
-    [metaData, updateLineMulti, confirmIfHasData, message],
+    [metaData, resetLineItem, confirmIfHasData, message],
   );
 
   // Partial colour matching lives in utils/bomConstants (colorMatchesPartial, pickOrderColor).
