@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   App, Calendar, Select, Row, Col, Tag, Drawer, Descriptions, Space, Spin,
   Card, Statistic, DatePicker, Segmented, Empty, Typography, Divider,
@@ -122,14 +122,23 @@ const AttendanceCalendar = () => {
     setEmployeeId(undefined);
   }, [unitId, departmentId]);
 
+  // Picking another employee or month while a request is out sends a new one; the answer to the old one
+  // can arrive last, and must not land under the new selection (U364). Each request takes a number, and
+  // only the latest one's answer is kept.
+  const calendarSeq = useRef(0);
+  const summarySeq = useRef(0);
+
   const fetchCalendar = useCallback(async () => {
+    const mine = ++calendarSeq.current;
     if (!employeeId) {
       setCalendarData({});
+      setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const data = await getAttendanceCalendar(employeeId, currentMonth.year(), currentMonth.month() + 1);
+      if (mine !== calendarSeq.current) return;
       // The API returns an AttendanceCalendarDTO object, not a bare array - the
       // days live under `days`. Treating the response itself as an array threw
       // a TypeError that the empty catch below reported as a load failure.
@@ -141,7 +150,7 @@ const AttendanceCalendar = () => {
     } catch {
       // axiosInstance already toasts the server's message; adding another here showed two.
     } finally {
-      setLoading(false);
+      if (mine === calendarSeq.current) setLoading(false);
     }
   }, [employeeId, currentMonth]);
 
@@ -157,8 +166,10 @@ const AttendanceCalendar = () => {
   }, [rangeMode, customRange, currentMonth]);
 
   const fetchSummary = useCallback(async () => {
+    const mine = ++summarySeq.current;
     if (!employeeId) {
       setSummary(null);
+      setSummaryLoading(false);
       return;
     }
     setSummaryLoading(true);
@@ -168,12 +179,13 @@ const AttendanceCalendar = () => {
         summaryRange[0].format('YYYY-MM-DD'),
         summaryRange[1].format('YYYY-MM-DD'),
       );
-      setSummary(data);
+      if (mine === summarySeq.current) setSummary(data);
     } catch (err) {
+      if (mine !== summarySeq.current) return;
       message.error(err?.response?.data?.message || 'Failed to load attendance summary');
       setSummary(null);
     } finally {
-      setSummaryLoading(false);
+      if (mine === summarySeq.current) setSummaryLoading(false);
     }
   }, [employeeId, summaryRange, message]);
 
