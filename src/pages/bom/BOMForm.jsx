@@ -34,6 +34,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { useTheme } from '../../context/ThemeContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import { hasPermission } from '../../utils/permissions';
@@ -1512,6 +1513,26 @@ const BOMForm = () => {
     }
   };
 
+  /**
+   * After an update succeeds, adopts its version and status at once, then moves the BOM to
+   * `target` with `transition` (release or reopen) unless it is already there. If that command
+   * fails the edits are still saved: the form keeps the new version, so a retry is not refused
+   * as a conflict, and says so. Returns the stored BOM, or null when the transition failed. The
+   * staged CAD files wait for the retry, whose save recreates the new lines they belong to.
+   */
+  const adoptThenTransition = async (saved, target, transition, savedButFailedText) => {
+    if (saved?.version != null) setEntityVersion(saved.version);
+    if (saved?.status) setBomStatus(saved.status);
+    if (saved.status === target) return saved;
+    try {
+      return await transition(id, saved.version);
+    } catch {
+      // The API's own error toast says why; this says what was kept.
+      message.warning(savedButFailedText);
+      return null;
+    }
+  };
+
   const handleSaveDraft = async () => {
     if (isEdit && !isDirty) {
       message.warning('No changes detected.');
@@ -1532,7 +1553,9 @@ const BOMForm = () => {
         // The save keeps the BOM's status; one that is not a draft is reopened by its own command,
         // sent the version the save answered
         saved = await updateBom(id, buildPayload(bomStatus));
-        stored = saved.status === BOM_STATUS.DRAFT ? saved : await reopenBom(id, saved.version);
+        stored = await adoptThenTransition(saved, BOM_STATUS.DRAFT, reopenBom,
+          'BOM saved, but it could not be moved back to draft. Click Save Draft again to retry.');
+        if (!stored) return;
         message.success('BOM saved as draft');
       } else {
         saved = await createBom(buildPayload(BOM_STATUS.DRAFT));
@@ -1544,8 +1567,8 @@ const BOMForm = () => {
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/bom/list'));
-    } catch {
-      message.error('Failed to save BOM');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save BOM');
     } finally {
       setSavingDraft(false);
     }
@@ -1571,7 +1594,9 @@ const BOMForm = () => {
         // The save keeps the BOM's status; the release command makes it CREATED, sent the version
         // the save answered. A new BOM is still created released.
         saved = await updateBom(id, buildPayload(bomStatus));
-        stored = saved.status === BOM_STATUS.CREATED ? saved : await releaseBom(id, saved.version);
+        stored = await adoptThenTransition(saved, BOM_STATUS.CREATED, releaseBom,
+          'BOM saved, but it could not be released. Click Update BOM again to retry.');
+        if (!stored) return;
         message.success('BOM updated successfully');
       } else {
         saved = await createBom(buildPayload(BOM_STATUS.CREATED));
@@ -1583,8 +1608,8 @@ const BOMForm = () => {
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/bom/list'));
-    } catch {
-      message.error(isEdit ? 'Failed to update BOM' : 'Failed to create BOM');
+    } catch (e) {
+      toastUnlessHandled(message, e, isEdit ? 'Failed to update BOM' : 'Failed to create BOM');
     } finally {
       setSubmitting(false);
     }
