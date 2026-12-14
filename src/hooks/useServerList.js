@@ -103,7 +103,15 @@ const useServerList = (fetchPage, initialFilters, errorText = 'Could not load th
         page: pagination.current, size: pagination.pageSize, search: debouncedSearch.trim() || undefined,
         ...sortArgs, ...filters,
       });
-      if (mine === latest.current) setData(page);
+      if (mine === latest.current) {
+        setData(page);
+        // A page past the end (its last row was deleted, or the list shrank) steps back to the
+        // last page that has rows, instead of showing "no data" with a pager that cannot leave it.
+        const lastPage = Math.max(1, Math.ceil((Number(page?.totalElements) || 0) / pagination.pageSize));
+        if (!page?.content?.length && pagination.current > lastPage) {
+          setPagination((p) => (p.current > lastPage ? { ...p, current: lastPage } : p));
+        }
+      }
     } catch (e) {
       if (mine === latest.current) toastUnlessHandled(message, e, errorText);
     } finally {
