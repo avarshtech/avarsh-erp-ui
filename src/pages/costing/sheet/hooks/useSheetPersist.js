@@ -10,9 +10,10 @@ import { toPayload } from '../model/payloadMapper';
 const REVISE_REASON = 'Changed in the cost sheet editor after it was submitted';
 
 /**
- * The one save path — Save Draft, Submit and autosave all go through it. Saves are queued, so an
- * autosave in flight and a click on Save never race each other with the same version; each
- * save sends the version the previous one returned (the server flushes before answering).
+ * The one save path — Save Draft, Submit and autosave all go through it. Saves run one after
+ * another, each starting only when the one before it has settled, so an autosave in flight and a
+ * click on Save (or two Ctrl+S) never race each other with the same version; each save sends the
+ * version the previous one returned (the server flushes before answering).
  *
  * An existing sheet changes status by its own commands, not by the save: Submit saves the edits
  * with the status the sheet has, then sends it for approval with the version the save answered;
@@ -22,12 +23,12 @@ const REVISE_REASON = 'Changed in the cost sheet editor after it was submitted';
  */
 export default function useSheetPersist({ form, sheet, dispatch, totals, meta, setMeta, todaysRate, labelsOf }) {
   const metaRef = useRef(meta);
-  const inflight = useRef(null);
+  // The last save asked for; the next one waits for it, whether it succeeds or fails.
+  const queue = useRef(Promise.resolve());
   useEffect(() => { metaRef.current = meta; }, [meta]);
 
-  return useCallback(async (status, { autosave = false } = {}) => {
-    if (inflight.current) await inflight.current.catch(() => {});
-    const run = (async () => {
+  return useCallback((status, { autosave = false } = {}) => {
+    const run = queue.current.then(async () => {
       const adopt = (base, saved) => {
         const next = {
           ...base, id: saved.id, costingId: saved.costingId, version: saved.version,
@@ -69,12 +70,8 @@ export default function useSheetPersist({ form, sheet, dispatch, totals, meta, s
       const submitted = await submitCostSheet(saved.id, saved.version);
       adopt(current, submitted);
       return submitted;
-    })();
-    inflight.current = run;
-    try {
-      return await run;
-    } finally {
-      if (inflight.current === run) inflight.current = null;
-    }
+    });
+    queue.current = run.catch(() => {});
+    return run;
   }, [form, sheet, totals, todaysRate, labelsOf, setMeta, dispatch]);
 }

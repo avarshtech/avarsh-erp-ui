@@ -13,7 +13,9 @@ function AutosaveStatus() {
       : dirty ? (meta.id ? 'Unsaved changes' : 'Not saved yet')
         : autosave.phase === 'saved' ? `Saved ${autosave.at.format('HH:mm')}` : null;
   if (!text) return null;
-  return <Typography.Text type={autosave.phase === 'paused' ? 'warning' : 'secondary'} style={{ fontSize: 12 }}>{text}</Typography.Text>;
+  const status = <Typography.Text type={autosave.phase === 'paused' ? 'warning' : 'secondary'} style={{ fontSize: 12 }}>{text}</Typography.Text>;
+  // Why it paused, in the server's words (the autosave itself raises no toast)
+  return autosave.phase === 'paused' && autosave.reason ? <Tooltip title={autosave.reason}>{status}</Tooltip> : status;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
+import { errorText } from '../../../../utils/apiError';
 import { COSTING_STATUS } from '../../../../utils/costingConstants';
 
 const DELAY_MS = 4000;
@@ -8,22 +9,23 @@ const DELAY_MS = 4000;
  * Saves an existing Draft by itself a few seconds after the last change. Never a new sheet (that
  * would claim the style for a costing the user may abandon — it is kept in the browser instead)
  * and never a submitted or approved one, where a save would revert it to Draft. After a failure
- * it pauses rather than retrying; a version conflict raises the usual conflict dialog.
+ * it pauses rather than retrying, keeping the server's reason (`reason`) for the status line; a
+ * version conflict raises the usual conflict dialog instead.
  */
 export default function useDraftAutosave({ meta, dirty, rev, busy, persist, canSave }) {
-  const [state, setState] = useState({ phase: 'idle', at: null });
+  const [state, setState] = useState({ phase: 'idle', at: null, reason: null });
   const enabled = !!meta.id && meta.status === COSTING_STATUS.DRAFT && dirty && !busy && state.phase !== 'paused';
 
   useEffect(() => {
     if (!enabled) return undefined;
     const timer = setTimeout(async () => {
       if (!canSave()) return;
-      setState({ phase: 'saving', at: null });
+      setState({ phase: 'saving', at: null, reason: null });
       try {
         await persist(COSTING_STATUS.DRAFT, { autosave: true });
-        setState({ phase: 'saved', at: dayjs() });
-      } catch {
-        setState({ phase: 'paused', at: null });
+        setState({ phase: 'saved', at: dayjs(), reason: null });
+      } catch (e) {
+        setState({ phase: 'paused', at: null, reason: e?.isOptimisticLockConflict ? null : errorText(e, null) });
       }
     }, DELAY_MS);
     return () => clearTimeout(timer);
