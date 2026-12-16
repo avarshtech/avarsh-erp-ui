@@ -14,7 +14,7 @@ import ReferBackNotice from './ReferBackNotice';
 import { PRODUCTION_PO_STATUS_CONFIG, PRODUCTION_PO_STATUS_FLOW } from '../../../utils/statusConfig';
 import {
   getStatusLabel, PO_TYPE, PO_TYPE_META, getProcessLabel, PROD_PO_STATUS, EDITABLE_STATUSES,
-  computeVariancePercent, getVarianceStatus, isPpApproved,
+  computeVariancePercent, getVarianceStatus, isPpApproved, isPrintBlocked, PRINT_BLOCKED_TIP,
 } from '../../../utils/productionConstants';
 import { hasPermission } from '../../../utils/permissions';
 import { getStockByBom, getPpApprovalStatus } from '../../../services/po/production/productionLookupService';
@@ -86,7 +86,7 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
     ? (record.items || []).map((i) => ({ ...i, ratePerPiece: record.vendorRate || 0 }))
     : record.items || [];
   const canEdit = EDITABLE_STATUSES.includes(record.status) && hasPermission(meta.permission, 'update');
-  const printBlocked = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK].includes(record.status);
+  const printBlocked = isPrintBlocked(record.status);
 
   const print = async () => {
     if (poType !== PO_TYPE.WORK_ORDER) return generateProductionPoPdf(record, poType);
@@ -171,7 +171,7 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
             {record.status !== PROD_PO_STATUS.CANCELLED && (
               <ActionButton action="print" text={poType === PO_TYPE.WORK_ORDER ? 'Print Work Order' : 'Print PO'}
                 disabled={printBlocked} loading={printing}
-                tooltip={printBlocked ? 'Submit/approve before printing for a unit/vendor' : undefined}
+                tooltip={printBlocked ? PRINT_BLOCKED_TIP : undefined}
                 onClick={print} />
             )}
             {canEdit && (

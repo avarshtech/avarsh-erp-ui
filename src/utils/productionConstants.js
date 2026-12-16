@@ -17,6 +17,12 @@ export const PROD_PO_STATUS = {
   REFERRED_BACK:     'REFERRED_BACK',
 };
 
+// A Draft or Referred-back production PO is not printed for a unit or vendor: it is not approved yet. The view
+// and the three lists apply the same rule (U149).
+export const PRINT_BLOCKED_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
+export const isPrintBlocked = (status) => PRINT_BLOCKED_STATUSES.includes(status);
+export const PRINT_BLOCKED_TIP = 'Submit/approve before printing for a unit/vendor';
+
 const STATUS_LABELS = {
   [PROD_PO_STATUS.DRAFT]:            'Draft',
   [PROD_PO_STATUS.PENDING_APPROVAL]: 'Pending Approval',

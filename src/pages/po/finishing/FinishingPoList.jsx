@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { App, Table, Card, Space, Tag, Segmented } from 'antd';
+import { Table, Card, Space, Tag, Segmented } from 'antd';
 import { UnorderedListOutlined, TableOutlined } from '@ant-design/icons';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../../components/PageHeader';
 import PermissionGuard from '../../../components/PermissionGuard';
 import SearchFilterBar from '../../../components/SearchFilterBar';
@@ -11,14 +11,16 @@ import { ActionButton } from '../../../components/buttons';
 import ProductionPoView from '../components/ProductionPoView';
 import PoNoLink from '../components/PoNoLink';
 import FinishingCoverageMatrix from './FinishingCoverageMatrix';
-import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
+import useProductionPoList from '../components/useProductionPoList';
+import { productionPoQuery, buyerOptions } from '../components/productionPoListQuery';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { PRODUCTION_PO_STATUS_CONFIG } from '../../../utils/statusConfig';
-import { PROD_PO_STATUS, getStatusLabel, getProcessLabel, EDITABLE_STATUSES, PO_TYPE, FINISHING_PROCESSES } from '../../../utils/productionConstants';
+import {
+  PROD_PO_STATUS, getStatusLabel, getProcessLabel, EDITABLE_STATUSES, PO_TYPE, FINISHING_PROCESSES, isPrintBlocked, PRINT_BLOCKED_TIP,
+} from '../../../utils/productionConstants';
 import { listFinishingPos, getFinishingPo } from '../../../services/po/production/finishingPoService';
 import { getVendors } from '../../../services/po/production/productionLookupService';
 import { generateProductionPoPdf } from '../../../utils/productionPoPdfGenerator';
-import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
 
 const STATUS_OPTIONS = Object.values(PROD_PO_STATUS).map((v) => ({ value: v, label: getStatusLabel(v) }));
@@ -27,56 +29,34 @@ const PROCESS_OPTIONS = FINISHING_PROCESSES.map((p) => ({ value: p.key, label: p
 // and the print price it (U131).
 const poValue = (r) => (Number(r.totalPlannedQty) || 0) * (Number(r.vendorRate) || 0);
 
+// view: the By Order (coverage) matrix when 'byOrder'; kept with the filters, so the way back from a PO returns to it
+const LIST_FILTERS = { status: undefined, process: undefined, vendor: undefined, buyer: undefined, dateRange: null, view: undefined };
+const FILTER_TYPES = { vendor: 'number', dateRange: 'dateRange' };
+const BY_ORDER = 'byOrder';
+const fetchPage = (q) => listFinishingPos(productionPoQuery(q));
+
 const FinishingPoList = () => {
-  const { message } = App.useApp();
   const navigate = useNavigate();
-  // The header switcher filters this list server-side (X-Branch-Id); reload when it changes
-  const { activeBranchId } = useBranch();
   const branchColumn = useBranchColumn();
-  const { searchText, setSearchText, debouncedSearch } = useDebouncedSearch();
-  const [status, setStatus] = useState();
-  const [process, setProcess] = useState();
-  const [vendor, setVendor] = useState();
-  const [buyer, setBuyer] = useState();
-  const [dateRange, setDateRange] = useState(null);
   const [vendors, setVendors] = useState([]);
-  const [viewMode, setViewMode] = useState('list');
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [view, setView] = useState({ open: false, record: null });
+  const openView = useCallback((record) => setView({ open: true, record }), []);
+  // Paged on the server, its state in the URL (U154, U177); the header switcher (X-Branch-Id) reloads it
+  const { list, orders } = useProductionPoList({
+    fetchPage, initialFilters: LIST_FILTERS, filterTypes: FILTER_TYPES, errorText: 'Failed to load Finishing POs',
+    getById: getFinishingPo, notFoundText: 'Finishing PO not found', onOpen: openView,
+  });
+  const { filters, setFilter } = list;
+  const byOrder = filters.view === BY_ORDER;
+  const buyerOpts = useMemo(() => buyerOptions(orders, list.rows, filters.buyer), [orders, list.rows, filters.buyer]);
+  // Clear empties the filters and the search; the view (list or by order) stays
+  const clearFilters = () => {
+    list.resetFilters();
+    if (byOrder) setFilter('view')(BY_ORDER);
+  };
 
   useEffect(() => { getVendors('FINISHING').then(setVendors); }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await listFinishingPos({
-        search: debouncedSearch || undefined, status, process, vendorId: vendor, buyer,
-        dateFrom: dateRange?.[0]?.format('YYYY-MM-DD'), dateTo: dateRange?.[1]?.format('YYYY-MM-DD'), size: 100,
-      });
-      setData(res.content || []);
-    } catch {
-      message.error('Failed to load Finishing POs');
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, status, process, vendor, buyer, dateRange, message, activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps -- refetch when the working branch (X-Branch-Id) changes
-
-  useEffect(() => { load(); }, [load]);
-
-  // Deep link from My Approvals (?viewId=X) — GRNList pattern.
-  const [searchParams, setSearchParams] = useSearchParams();
-  useEffect(() => {
-    const viewId = searchParams.get('viewId');
-    if (!viewId) return;
-    getFinishingPo(viewId)
-      .then((po) => po && setView({ open: true, record: po }))
-      .catch(() => message.error('Finishing PO not found'));
-    searchParams.delete('viewId');
-    setSearchParams(searchParams, { replace: true });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const buyerOptions = useMemo(() => [...new Set(data.map((r) => r.buyer).filter(Boolean))].map((b) => ({ value: b, label: b })), [data]);
   const vendorOptions = useMemo(() => vendors.map((v) => ({ value: v.id, label: v.name })), [vendors]);
 
   const columns = useMemo(() => [
@@ -103,7 +83,10 @@ const FinishingPoList = () => {
       render: (_, r) => (r.status === PROD_PO_STATUS.CANCELLED ? null : (
         <Space size={0}>
           <ActionButton action="view" onClick={() => setView({ open: true, record: r })} />
-          <ActionButton action="print" onClick={() => generateProductionPoPdf(r, PO_TYPE.FINISHING)} />
+          {/* a PO not yet approved is not printed for a unit or vendor (U149) */}
+          <ActionButton action="print" disabled={isPrintBlocked(r.status)}
+            tooltip={isPrintBlocked(r.status) ? PRINT_BLOCKED_TIP : undefined}
+            onClick={() => generateProductionPoPdf(r, PO_TYPE.FINISHING)} />
           {EDITABLE_STATUSES.includes(r.status) && (
             <PermissionGuard module="finishing-po" operation="update">
               <ActionButton action="edit" onClick={() => navigate(`/purchase-orders/finishing-po/edit/${r.id}`)} />
@@ -124,39 +107,41 @@ const FinishingPoList = () => {
       <Card>
         <Space style={{ marginBottom: 16 }} wrap>
           <Segmented
-            value={viewMode}
-            onChange={setViewMode}
+            value={byOrder ? BY_ORDER : 'list'}
+            onChange={(v) => setFilter('view')(v === BY_ORDER ? BY_ORDER : undefined)}
             options={[
               { value: 'list', label: 'All FPOs', icon: <UnorderedListOutlined /> },
-              { value: 'byOrder', label: 'By Order (coverage)', icon: <TableOutlined /> },
+              { value: BY_ORDER, label: 'By Order (coverage)', icon: <TableOutlined /> },
             ]}
           />
         </Space>
         <SearchFilterBar
-          searchText={searchText}
-          onSearchChange={(e) => setSearchText(e.target.value)}
+          searchText={list.searchText}
+          onSearchChange={(e) => list.setSearchText(e.target.value)}
           searchPlaceholder="Search FPO / order / style / buyer…"
           style={{ marginBottom: 16 }}
           filters={[
-            { type: 'select', key: 'status', span: { lg: 3 }, props: { placeholder: 'Status', value: status, onChange: setStatus, options: STATUS_OPTIONS } },
-            { type: 'select', key: 'process', span: { lg: 3 }, props: { placeholder: 'Process', value: process, onChange: setProcess, options: PROCESS_OPTIONS } },
-            { type: 'select', key: 'vendor', span: { lg: 4 }, props: { placeholder: 'Vendor', value: vendor, onChange: setVendor, options: vendorOptions } },
-            { type: 'select', key: 'buyer', span: { lg: 4 }, props: { placeholder: 'Buyer', value: buyer, onChange: setBuyer, options: buyerOptions } },
-            { type: 'rangePicker', key: 'date', span: { lg: 6 }, props: { placeholder: ['Start from', 'Start to'], value: dateRange, onChange: setDateRange } },
+            { type: 'select', key: 'status', span: { lg: 3 }, props: { placeholder: 'Status', value: filters.status, onChange: setFilter('status'), options: STATUS_OPTIONS } },
+            { type: 'select', key: 'process', span: { lg: 3 }, props: { placeholder: 'Process', value: filters.process, onChange: setFilter('process'), options: PROCESS_OPTIONS } },
+            { type: 'select', key: 'vendor', span: { lg: 4 }, props: { placeholder: 'Vendor', value: filters.vendor, onChange: setFilter('vendor'), options: vendorOptions } },
+            { type: 'select', key: 'buyer', span: { lg: 4 }, props: { placeholder: 'Buyer', value: filters.buyer, onChange: setFilter('buyer'), options: buyerOpts } },
+            { type: 'rangePicker', key: 'date', span: { lg: 6 }, props: { placeholder: ['Start from', 'Start to'], value: filters.dateRange, onChange: setFilter('dateRange') } },
           ]}
-          onClear={() => { setSearchText(''); setStatus(undefined); setProcess(undefined); setVendor(undefined); setBuyer(undefined); setDateRange(null); }}
-          onRefresh={load}
+          onClear={clearFilters}
+          onRefresh={list.load}
         />
-        {viewMode === 'byOrder' ? (
-          <FinishingCoverageMatrix data={data} />
+        {byOrder ? (
+          <FinishingCoverageMatrix data={list.rows} loading={list.loading} onChange={list.onTableChange}
+            pagination={getTablePagination({ ...list.pagination, total: list.total }, 'Finishing POs')} />
         ) : (
           <Table
             rowKey="id"
             columns={columns}
-            dataSource={data}
-            loading={loading}
+            dataSource={list.rows}
+            loading={list.loading}
             scroll={{ x: 1550 }}
-            pagination={getTablePagination({ pageSize: 10 }, 'Finishing POs')}
+            pagination={getTablePagination({ ...list.pagination, total: list.total }, 'Finishing POs')}
+            onChange={list.onTableChange}
             locale={{ emptyText: <EmptyState title="No Finishing POs" description="Generate from an approved Work Order" /> }}
           />
         )}
@@ -167,7 +152,7 @@ const FinishingPoList = () => {
         poType={PO_TYPE.FINISHING}
         record={view.record}
         onClose={() => setView({ open: false, record: null })}
-        onChanged={load}
+        onChanged={list.load}
       />
     </div>
   );
