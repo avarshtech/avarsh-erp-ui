@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Button, Card, Drawer, Empty, Input, Space, Table, Tag, Typography,
@@ -59,16 +59,25 @@ const MyApprovals = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  // The record the drawer shows now: a history that lands after the drawer moved on to another
+  // record (or closed) belongs to that earlier one and is dropped, never shown under this one.
+  const shownRef = useRef(null);
+
   const openDrawer = useCallback(async (record) => {
+    shownRef.current = record;
     setSelected(record);
+    setSelectedHistory([]);
+    let history = [];
     try {
-      setSelectedHistory(await getApprovalHistory(record.entityType, record.entityId) || []);
+      history = await getApprovalHistory(record.entityType, record.entityId) || [];
     } catch {
-      setSelectedHistory([]);
+      history = [];
     }
+    if (shownRef.current === record) setSelectedHistory(history);
   }, []);
 
   const closeDrawer = useCallback(() => {
+    shownRef.current = null;
     setSelected(null);
     setSelectedHistory([]);
   }, []);
