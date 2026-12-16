@@ -57,6 +57,9 @@ const CutPanelForm = () => {
   const [allocationOpen, setAllocationOpen] = useState(false);
 
   const editable = Boolean(doc) && can.edit && (isRequirementEditable(doc.status) || mode.editing);
+  // While a save, submit or revise runs, the document cannot be changed: its response replaces the
+  // document, so anything typed meanwhile would be lost without a warning.
+  const locked = Boolean(actions.busy);
   const masters = useRequirementMasters(CPR_PROCESS_CATEGORY, { enabled: editable && Boolean(order), withParts: true });
   const lines = doc?.lines;
   const fabrics = useMemo(() => order?.fabrics || [], [order]);
@@ -93,19 +96,21 @@ const CutPanelForm = () => {
 
       <RequirementStatusBanner doc={doc} />
 
-      <CprHeaderSection
-        doc={doc} order={order} orders={orders} siblings={siblings} editable={editable}
-        onSelectOrder={selectOrder}
-        onRecalculate={gridHandlers.onRecalcAll}
-      />
-      {editable && order && (
-        <CprSelectionStrip
-          key={doc.orderId}
-          order={order} fabrics={fabrics} processes={masters.processes} parts={masters.parts} masters={masters}
-          defaultAllowance={doc.orderAllowancePct} onAdd={addLines}
+      <div inert={locked} aria-busy={locked}>
+        <CprHeaderSection
+          doc={doc} order={order} orders={orders} siblings={siblings} editable={editable}
+          onSelectOrder={selectOrder}
+          onRecalculate={gridHandlers.onRecalcAll}
         />
-      )}
-      {order && <CprRequirementGrid doc={doc} order={order} editable={editable} handlers={gridHandlers} />}
+        {editable && order && (
+          <CprSelectionStrip
+            key={doc.orderId}
+            order={order} fabrics={fabrics} processes={masters.processes} parts={masters.parts} masters={masters}
+            defaultAllowance={doc.orderAllowancePct} onAdd={addLines}
+          />
+        )}
+        {order && <CprRequirementGrid doc={doc} order={order} editable={editable} handlers={gridHandlers} />}
+      </div>
       {order && (
         <CprSummarySection doc={doc} order={order} showChecks={editable}
           onPrint={print} onExport={() => exportCprCsv(doc, order)} />

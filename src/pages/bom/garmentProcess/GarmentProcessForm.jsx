@@ -47,6 +47,9 @@ const GarmentProcessForm = () => {
   const [allocationOpen, setAllocationOpen] = useState(false);
 
   const editable = Boolean(doc) && canEdit && (isRequirementEditable(doc.status) || mode.editing);
+  // While a save, submit or revise runs, the document cannot be changed: its response replaces the
+  // document, so anything typed meanwhile would be lost without a warning.
+  const locked = Boolean(actions.busy);
   const masters = useRequirementMasters(GPR_PROCESS_CATEGORY, { enabled: editable && Boolean(order) });
   const lines = doc?.lines;
   const activeIndex = useMemo(() => (lines || []).findIndex((l) => l.key === activeKey), [lines, activeKey]);
@@ -80,47 +83,49 @@ const GarmentProcessForm = () => {
 
       <RequirementStatusBanner doc={doc} />
 
-      <GprOrderSection doc={doc} order={order} orders={orders} siblings={siblings} editable={editable && !mode.editing} onSelectOrder={selectOrder} />
+      <div inert={locked} aria-busy={locked}>
+        <GprOrderSection doc={doc} order={order} orders={orders} siblings={siblings} editable={editable && !mode.editing} onSelectOrder={selectOrder} />
 
-      {order && doc.lines.length > 0 && (
-        <Row gutter={16}>
-          <Col xs={24} lg={7}>
-            <GprSequenceList
-              lines={doc.lines} order={order} activeKey={activeKey} editable={editable} allProcessesUsed={allProcessesUsed}
-              onSelect={(key) => dispatch({ type: 'LINE_SELECTED', key })}
-              onMove={(key, delta) => dispatch({ type: 'LINE_MOVED', key, delta })}
-              onRemove={(key) => dispatch({ type: 'LINE_REMOVED', key })}
-              onAdd={() => dispatch({ type: 'LINE_ADDED' })}
-            />
-          </Col>
-          <Col xs={24} lg={17}>
-            {activeIndex >= 0 && (
-              <GprLineEditor
-                line={doc.lines[activeIndex]} lines={doc.lines} index={activeIndex} order={order}
-                processes={masters.processes} masters={masters} editable={editable}
-                canOverQty={canSubmitGarmentProcessOverQty()} on={lineHandlers}
+        {order && doc.lines.length > 0 && (
+          <Row gutter={16}>
+            <Col xs={24} lg={7}>
+              <GprSequenceList
+                lines={doc.lines} order={order} activeKey={activeKey} editable={editable} allProcessesUsed={allProcessesUsed}
+                onSelect={(key) => dispatch({ type: 'LINE_SELECTED', key })}
+                onMove={(key, delta) => dispatch({ type: 'LINE_MOVED', key, delta })}
+                onRemove={(key) => dispatch({ type: 'LINE_REMOVED', key })}
+                onAdd={() => dispatch({ type: 'LINE_ADDED' })}
               />
-            )}
-          </Col>
-        </Row>
-      )}
-      {order && editable && doc.lines.length === 0 && (
-        <Card size="small" style={{ marginBottom: 16 }}>
-          <Button type="dashed" block onClick={() => dispatch({ type: 'LINE_ADDED' })}>Add process</Button>
-        </Card>
-      )}
+            </Col>
+            <Col xs={24} lg={17}>
+              {activeIndex >= 0 && (
+                <GprLineEditor
+                  line={doc.lines[activeIndex]} lines={doc.lines} index={activeIndex} order={order}
+                  processes={masters.processes} masters={masters} editable={editable}
+                  canOverQty={canSubmitGarmentProcessOverQty()} on={lineHandlers}
+                />
+              )}
+            </Col>
+          </Row>
+        )}
+        {order && editable && doc.lines.length === 0 && (
+          <Card size="small" style={{ marginBottom: 16 }}>
+            <Button type="dashed" block onClick={() => dispatch({ type: 'LINE_ADDED' })}>Add process</Button>
+          </Card>
+        )}
 
-      {order && (
-        // The body keeps room for the "0 / 500" counter, which antd hangs one line below the textarea: outside the
-        // body's padding it overflowed, and card bodies scroll (styles/overrides.css).
-        <Card title="C. Remarks" size="small" style={{ marginBottom: 16 }} styles={{ body: { paddingBottom: 34 } }}>
-          <Input.TextArea
-            name="gpr-remarks" aria-label="Remarks" rows={2} maxLength={GPR_REMARKS_MAX} showCount disabled={!editable}
-            placeholder='e.g. "Process only Black colour." or "Required for shipment lot 1."'
-            value={doc.remarks} onChange={(e) => dispatch({ type: 'REMARKS', text: e.target.value })}
-          />
-        </Card>
-      )}
+        {order && (
+          // The body keeps room for the "0 / 500" counter, which antd hangs one line below the textarea: outside the
+          // body's padding it overflowed, and card bodies scroll (styles/overrides.css).
+          <Card title="C. Remarks" size="small" style={{ marginBottom: 16 }} styles={{ body: { paddingBottom: 34 } }}>
+            <Input.TextArea
+              name="gpr-remarks" aria-label="Remarks" rows={2} maxLength={GPR_REMARKS_MAX} showCount disabled={!editable}
+              placeholder='e.g. "Process only Black colour." or "Required for shipment lot 1."'
+              value={doc.remarks} onChange={(e) => dispatch({ type: 'REMARKS', text: e.target.value })}
+            />
+          </Card>
+        )}
+      </div>
 
       <GprActionBar
         doc={doc} can={{ edit: canEdit, submit: canSubmitRequirement(GPR_MODULE_ID), close: canCloseRequirement(GPR_MODULE_ID) }} editing={mode.editing} dirty={dirty}
