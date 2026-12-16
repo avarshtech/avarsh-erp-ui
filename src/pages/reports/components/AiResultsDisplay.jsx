@@ -4,6 +4,7 @@ import {
   CodeOutlined, TableOutlined, BulbOutlined,
   ArrowRightOutlined, DownOutlined, UpOutlined,
 } from '@ant-design/icons';
+import { aiCellText } from '../aiCellText';
 
 const { Text } = Typography;
 
@@ -164,7 +165,7 @@ const AiResultsDisplay = memo(function AiResultsDisplay({ response, onSuggestion
           );
         }
         if (val === null || val === undefined) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
-        return val;
+        return aiCellText(val);
       },
     }));
   }, [response?.data]);
