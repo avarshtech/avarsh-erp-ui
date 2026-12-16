@@ -126,12 +126,6 @@ const StyleMaster = ({ onDirtyChange }) => {
       setImageFile(null);
       setImageUploading(true);
       try {
-        // Delete old image if replacing
-        if (existingImage?.fileId) {
-          await deleteFile(existingImage.fileId).catch((err) =>
-            console.error('Failed to delete old style image:', err),
-          );
-        }
         const result = await uploadFile(file, {
           module: 'STYLE',
           entity: 'STYLE',
@@ -139,6 +133,12 @@ const StyleMaster = ({ onDirtyChange }) => {
           fileCategory: 'IMAGE',
         });
         const uploaded = result?.data || result;
+        // The old image goes only once the new one is stored: deleted first, a failed upload lost it (U297)
+        if (existingImage?.fileId) {
+          await deleteFile(existingImage.fileId).catch((err) =>
+            console.error('Failed to delete old style image:', err),
+          );
+        }
         setExistingImage(uploaded);
         setImageUploading(false);
         // Image is already persisted server-side and is independent of the

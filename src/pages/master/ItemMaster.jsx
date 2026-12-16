@@ -347,13 +347,6 @@ const ItemMaster = () => {
       });
 
       try {
-        // Delete old image first if replacing
-        if (old._existingImage?.fileId) {
-          await deleteFile(old._existingImage.fileId).catch((err) =>
-            console.error('Failed to delete old image:', err),
-          );
-        }
-
         const result = await uploadFile(file, {
           module: 'ITEM_VARIANT',
           entity: 'ITEM_VARIANT',
@@ -362,6 +355,12 @@ const ItemMaster = () => {
         });
 
         const uploaded = result?.data || result;
+        // The old image goes only once the new one is stored: deleted first, a failed upload lost it (U297)
+        if (old._existingImage?.fileId) {
+          await deleteFile(old._existingImage.fileId).catch((err) =>
+            console.error('Failed to delete old image:', err),
+          );
+        }
         setVariants((prev) => {
           const updated = [...prev];
           updated[variantIndex] = {
