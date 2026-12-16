@@ -3,6 +3,7 @@ import { App, Button, Skeleton, Space } from 'antd';
 import { HistoryOutlined, PartitionOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../../components/PageHeader';
+import { listPath } from '../../../utils/listMemory';
 import StatusTag from '../../../components/StatusTag';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import useRequirementMasters from '../../../hooks/useRequirementMasters';
@@ -68,7 +69,7 @@ const CutPanelForm = () => {
   const { save, submit, saveChanges, remove } = actions;
   const { startEdit, cancelEdit } = mode;
   const barActions = useMemo(() => ({
-    cancel: () => navigate(LIST_PATH), save, submit, remove, saveChanges,
+    cancel: () => navigate(listPath(LIST_PATH)), save, submit, remove, saveChanges,
     edit: startEdit, cancelEdit, close: () => setCloseOpen(true),
   }), [navigate, save, submit, remove, saveChanges, startEdit, cancelEdit]);
 

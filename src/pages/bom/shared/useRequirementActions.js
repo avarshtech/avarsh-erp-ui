@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { App } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { isRequirementEditableInPlace } from '../../../utils/requirementStatus';
+import { listPath } from '../../../utils/listMemory';
 import useRequirementRunner from './useRequirementRunner';
 
 /**
@@ -61,7 +62,7 @@ const useRequirementActions = ({ doc, dirty, dispatch, clearDirty, api, basePath
   const remove = useCallback(() => run('delete', async () => {
     await api.remove(doc);
     clearDirty();
-    navigate(`${basePath}/list`);
+    navigate(listPath(`${basePath}/list`));
   }, 'Draft deleted'), [doc, run, clearDirty, navigate, api, basePath]);
 
   return { busy, run, persist, revise, close, remove };

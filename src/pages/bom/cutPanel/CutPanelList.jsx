@@ -17,20 +17,38 @@ import { CPR_MODULE_ID } from '../../../utils/cutPanelConstants';
 import { listCprs, getCprFilterOptions } from '../../../services/bom/cutPanel/cutPanelService';
 import { buildCutPanelListColumns } from './cutPanelListColumns';
 
+/**
+ * The created-date filter is held as text, as it is kept in the URL: "YYYY-MM-DD~YYYY-MM-DD", or
+ * ALL_DATES once the user clears it. A cleared range has to be written down: a missing parameter
+ * reads back as the default (the current financial year), which would return after Edit or Save.
+ */
+const ALL_DATES = 'all';
+const DAY = 'YYYY-MM-DD';
+const toRange = (created) => {
+  const [from, to] = created && created !== ALL_DATES ? created.split('~').map((d) => dayjs(d)) : [];
+  return from?.isValid() && to?.isValid() ? [from, to] : null;
+};
+const fromRange = (range) => (range?.[0] && range?.[1]
+  ? `${dayjs(range[0]).format(DAY)}~${dayjs(range[1]).format(DAY)}`
+  : ALL_DATES);
+
 /** Current financial year, 1 April – 31 March — the list's default created-date range (PRD §7.2). */
 const currentFyRange = () => {
   const start = Number(`20${getCurrentFinancialYear().slice(0, 2)}`);
-  return [dayjs(`${start}-04-01`), dayjs(`${start + 1}-03-31`)];
+  return `${start}-04-01~${start + 1}-03-31`;
 };
 
-const fetchPage = ({ created, ...rest }) => listCprs({ ...rest, createdFrom: created?.[0], createdTo: created?.[1] });
+const fetchPage = ({ created, ...rest }) => {
+  const range = toRange(created);
+  return listCprs({ ...rest, createdFrom: range?.[0], createdTo: range?.[1] });
+};
 
 /** Cut Panel Requirement register — the landing screen of BOM → Cut Panel (PRD §7); pages and filters on the server. */
 const CutPanelList = () => {
   const navigate = useNavigate();
   const list = useServerList(fetchPage,
     { orderNo: undefined, buyer: undefined, styleNo: undefined, status: undefined, created: currentFyRange() },
-    'Could not load cut panel requirements');
+    'Could not load cut panel requirements', { urlState: true });
   const options = useFilterOptions(getCprFilterOptions);
   const canUpdate = hasPermission(CPR_MODULE_ID, 'update');
 
@@ -65,7 +83,10 @@ const CutPanelList = () => {
             {
               type: 'rangePicker',
               span: { xs: 24, sm: 12, md: 6, lg: 5 },
-              props: { placeholder: ['Created from', 'Created to'], value: list.filters.created, onChange: list.setFilter('created') },
+              props: {
+                placeholder: ['Created from', 'Created to'], value: toRange(list.filters.created),
+                onChange: (range) => list.setFilter('created')(fromRange(range)),
+              },
             },
           ]}
           onRefresh={list.load}

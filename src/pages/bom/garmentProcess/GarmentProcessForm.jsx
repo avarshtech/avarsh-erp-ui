@@ -3,6 +3,7 @@ import { Button, Card, Col, Input, Row, Skeleton, Space } from 'antd';
 import { HistoryOutlined, PartitionOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../../components/PageHeader';
+import { listPath } from '../../../utils/listMemory';
 import StatusTag from '../../../components/StatusTag';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import useRequirementMasters from '../../../hooks/useRequirementMasters';
@@ -131,7 +132,7 @@ const GarmentProcessForm = () => {
         doc={doc} can={{ edit: canEdit, submit: canSubmitRequirement(GPR_MODULE_ID), close: canCloseRequirement(GPR_MODULE_ID) }} editing={mode.editing} dirty={dirty}
         busy={actions.busy} errors={actions.errors}
         on={{
-          cancel: () => navigate(LIST_PATH), save: actions.save, submit: actions.submit,
+          cancel: () => navigate(listPath(LIST_PATH)), save: actions.save, submit: actions.submit,
           edit: mode.startEdit, cancelEdit: mode.cancelEdit, saveChanges: actions.saveChanges, close: () => setCloseOpen(true),
         }}
       />

@@ -22,7 +22,7 @@ const GarmentProcessList = () => {
   const navigate = useNavigate();
   const list = useServerList(fetchPage,
     { orderNo: undefined, styleNo: undefined, process: undefined, status: undefined, created: null },
-    'Could not load garment process requirements');
+    'Could not load garment process requirements', { urlState: true, filterTypes: { created: 'dateRange' } });
   const options = useFilterOptions(getGprFilterOptions);
   const canUpdate = hasPermission(GPR_MODULE_ID, 'update');
 
