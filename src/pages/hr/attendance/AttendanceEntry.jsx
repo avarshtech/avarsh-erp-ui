@@ -8,12 +8,12 @@ import { SaveOutlined, TableOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { markAttendance } from '../../../services/hr/attendanceService';
-import { searchEmployees } from '../../../services/hr/employeeService';
 import { getActiveUnits } from '../../../services/master/unitService';
 import { useBranch } from '../../../context/BranchContext';
 import { getActiveLeaveTypes } from '../../../services/master/hrMasterService';
 import { ATTENDANCE_STATUS, HALF_DAY_TYPE } from '../../../utils/hrConstants';
-import { employeeOptions, unitOptions } from '../../../utils/hrLabels';
+import { unitOptions } from '../../../utils/hrLabels';
+import useEmployeePicker from '../useEmployeePicker';
 import TimeInput from '../../../components/TimeInput';
 import { afterRuleSameDay } from '../../../utils/timeRules';
 import { hasPermission } from '../../../utils/permissions';
@@ -31,29 +31,23 @@ const AttendanceEntry = () => {
   // Units of the working branch only; "All branches" lists every unit
   const { activeBranchId } = useBranch();
   const [units, setUnits] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [leaveTypes, setLeaveTypes] = useState([]);
   const [saving, setSaving] = useState(false);
 
   const unitId = Form.useWatch('unitId', form);
   const status = Form.useWatch('status', form);
+  // Employees are scoped to the chosen unit, matching how the rest of the
+  // HR screens cascade.
+  const employees = useEmployeePicker({ unitId, needsUnit: true });
 
   useEffect(() => {
     getActiveUnits(activeBranchId || undefined).then(setUnits).catch(() => {});
     getActiveLeaveTypes().then(setLeaveTypes).catch(() => {});
   }, [activeBranchId]);
 
-  // Employees are scoped to the chosen unit, matching how the rest of the
-  // HR screens cascade.
+  // A new unit clears the employee picked from the old one
   useEffect(() => {
-    if (!unitId) {
-      setEmployees([]);
-      return;
-    }
-    searchEmployees({ unitId, status: 'ACTIVE', size: 500 })
-      .then((res) => setEmployees(res.content || []))
-      .catch(() => setEmployees([]));
-    form.setFieldsValue({ employeeId: undefined });
+    if (unitId) form.setFieldsValue({ employeeId: undefined });
   }, [unitId, form]);
 
   const isHalfDay = status === 'HALF_DAY';
@@ -146,7 +140,7 @@ const AttendanceEntry = () => {
               >
                 <Select
                   placeholder="Select employee"
-                  options={employeeOptions(employees)}
+                  {...employees.selectProps}
                   disabled={!unitId}
                   showSearch
                   optionFilterProp="label"

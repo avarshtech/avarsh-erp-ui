@@ -1,36 +1,23 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { App, Drawer, Form, Select, InputNumber, Input, Button, Space } from 'antd';
 import DateInput from '../../../components/DateInput';
 import dayjs from 'dayjs';
 import { createLoan } from '../../../services/hr/loanService';
-import { searchEmployees } from '../../../services/hr/employeeService';
-import { employeeOptions } from '../../../utils/hrLabels';
+import useEmployeePicker from '../useEmployeePicker';
 
 const LoanDrawer = ({ open, onClose, onSuccess }) => {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
-  const [employees, setEmployees] = useState([]);
-  const [empLoading, setEmpLoading] = useState(false);
+  const employees = useEmployeePicker({ firstPage: 1000 });
+  const { refresh: refreshEmployees } = employees;
 
+  // Each New Loan starts blank, with the employee list as it is now
   useEffect(() => {
-    if (open) {
-      form.resetFields();
-      fetchEmployees();
-    }
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const fetchEmployees = useCallback(async () => {
-    setEmpLoading(true);
-    try {
-      const result = await searchEmployees({ status: 'ACTIVE', size: 1000 });
-      setEmployees(result?.content || []);
-    } catch {
-      // axiosInstance already toasts the server's message; adding another here showed two.
-    } finally {
-      setEmpLoading(false);
-    }
-  }, []);
+    if (!open) return;
+    form.resetFields();
+    refreshEmployees();
+  }, [open, form, refreshEmployees]);
 
   const handleSubmit = async () => {
     try {
@@ -72,11 +59,11 @@ const LoanDrawer = ({ open, onClose, onSuccess }) => {
           <Select
             showSearch
             placeholder="Search employee..."
-            loading={empLoading}
+            loading={employees.loading}
             filterOption={(input, option) =>
               (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
             }
-            options={employeeOptions(employees)}
+            {...employees.selectProps}
           />
         </Form.Item>
         <Form.Item name="loanDate" label="Loan Date" rules={[{ required: true, message: 'Select loan date' }]}>

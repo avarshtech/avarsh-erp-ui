@@ -6,12 +6,12 @@ import {
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { getAttendanceCalendar, getAttendanceSummary } from '../../../services/hr/attendanceService';
-import { searchEmployees } from '../../../services/hr/employeeService';
 import { getActiveUnits } from '../../../services/master/unitService';
 import { useBranch } from '../../../context/BranchContext';
 import { getActiveDepartmentsByUnit } from '../../../services/master/hrMasterService';
 import { ATTENDANCE_STATUS } from '../../../utils/hrConstants';
-import { employeeOptions, unitOptions } from '../../../utils/hrLabels';
+import { unitOptions } from '../../../utils/hrLabels';
+import useEmployeePicker from '../useEmployeePicker';
 import PageHeader from '../../../components/PageHeader';
 
 const { Text } = Typography;
@@ -68,10 +68,10 @@ const AttendanceCalendar = () => {
   const [loading, setLoading] = useState(false);
   const [units, setUnits] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [unitId, setUnitId] = useState(undefined);
   const [departmentId, setDepartmentId] = useState(undefined);
   const [employeeId, setEmployeeId] = useState(undefined);
+  const employees = useEmployeePicker({ unitId, departmentId, needsUnit: true });
   const [currentMonth, setCurrentMonth] = useState(dayjs());
   const [calendarData, setCalendarData] = useState({});
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -84,10 +84,7 @@ const AttendanceCalendar = () => {
   const [customRange, setCustomRange] = useState([dayjs().startOf('month'), dayjs()]);
 
   // Employment dates drive whether a blank day is a gap or simply out of scope.
-  const selectedEmployee = useMemo(
-    () => employees.find((e) => e.id === employeeId) || null,
-    [employees, employeeId],
-  );
+  const selectedEmployee = employees.picked?.id === employeeId ? employees.picked : null;
   const joiningDate = useMemo(
     () => (selectedEmployee?.dateOfJoining ? dayjs(selectedEmployee.dateOfJoining) : null),
     [selectedEmployee],
@@ -112,13 +109,6 @@ const AttendanceCalendar = () => {
   }, [unitId]);
 
   useEffect(() => {
-    if (unitId) {
-      searchEmployees({ unitId, departmentId, status: 'ACTIVE', size: 500 })
-        .then((res) => setEmployees(res.content || []))
-        .catch(() => {});
-    } else {
-      setEmployees([]);
-    }
     setEmployeeId(undefined);
   }, [unitId, departmentId]);
 
@@ -319,8 +309,8 @@ const AttendanceCalendar = () => {
             optionFilterProp="label"
             style={{ width: '100%' }}
             value={employeeId}
-            onChange={setEmployeeId}
-            options={employeeOptions(employees)}
+            onChange={(id) => { setEmployeeId(id); employees.pick(id); }}
+            {...employees.selectProps}
             disabled={!unitId}
           />
         </Col>

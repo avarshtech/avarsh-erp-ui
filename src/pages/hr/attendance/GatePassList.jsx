@@ -6,10 +6,9 @@ import { afterRuleSameDay } from '../../../utils/timeRules';
 import { PlusOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { createGatePass, getGatePassByStatus, approveGatePass, rejectGatePass } from '../../../services/hr/gatePassService';
-import { searchEmployees } from '../../../services/hr/employeeService';
 import { hasPermission } from '../../../utils/permissions';
 import { LEAVE_STATUS, GATE_PASS_TYPE } from '../../../utils/hrConstants';
-import { employeeOptions } from '../../../utils/hrLabels';
+import useEmployeePicker from '../useEmployeePicker';
 import PageHeader from '../../../components/PageHeader';
 
 const statusMap = Object.fromEntries(LEAVE_STATUS.map((s) => [s.value, s]));
@@ -22,7 +21,7 @@ const GatePassList = () => {
   const [activeTab, setActiveTab] = useState('ALL');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [employees, setEmployees] = useState([]);
+  const employees = useEmployeePicker();
 
   // Detail view for a single pass, opened by clicking its row.
   const [detailOpen, setDetailOpen] = useState(false);
@@ -34,12 +33,6 @@ const GatePassList = () => {
   // Either right is enough to act on a pending request; the buttons
   // themselves are gated separately below.
   const canDecide = canApprove || canReject;
-
-  useEffect(() => {
-    searchEmployees({ status: 'ACTIVE', size: 500 })
-      .then((res) => setEmployees(res.content || []))
-      .catch(() => {});
-  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -331,7 +324,7 @@ const GatePassList = () => {
               showSearch
               optionFilterProp="label"
               placeholder="Select Employee"
-              options={employeeOptions(employees)}
+              {...employees.selectProps}
             />
           </Form.Item>
           <Form.Item name="date" label="Date" rules={[{ required: true, message: 'Please select a date' }]}>

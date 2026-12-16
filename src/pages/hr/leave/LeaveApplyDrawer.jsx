@@ -3,9 +3,8 @@ import { App, Drawer, Form, Select, Radio, Input, Space, Button, Typography } fr
 import DateInput from '../../../components/DateInput';
 import dayjs from 'dayjs';
 import { applyLeave, getLeaveBalances } from '../../../services/hr/leaveService';
-import { searchEmployees } from '../../../services/hr/employeeService';
 import { HALF_DAY_TYPE } from '../../../utils/hrConstants';
-import { employeeOptions } from '../../../utils/hrLabels';
+import useEmployeePicker from '../useEmployeePicker';
 
 const { Text } = Typography;
 
@@ -13,7 +12,7 @@ const LeaveApplyDrawer = ({ open, onClose, onSuccess, leaveTypes = [] }) => {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
-  const [employees, setEmployees] = useState([]);
+  const employees = useEmployeePicker();
   const [balances, setBalances] = useState([]);
   const durationType = Form.useWatch('durationType', form) ?? 'SINGLE';
   const isRange = durationType === 'RANGE';
@@ -22,13 +21,7 @@ const LeaveApplyDrawer = ({ open, onClose, onSuccess, leaveTypes = [] }) => {
   const fromDate = Form.useWatch('fromDate', form);
   const toDate = Form.useWatch('toDate', form);
   const leaveDate = Form.useWatch('leaveDate', form);
-  const selectedEmployeeCategory = employees.find((e) => e.id === selectedEmployeeId)?.category;
-
-  useEffect(() => {
-    searchEmployees({ status: 'ACTIVE', size: 500 })
-      .then((res) => setEmployees(res.content || []))
-      .catch(() => {});
-  }, []);
+  const selectedEmployeeCategory = employees.picked?.id === selectedEmployeeId ? employees.picked.category : undefined;
 
   useEffect(() => {
     if (selectedEmployeeId) {
@@ -138,7 +131,8 @@ const LeaveApplyDrawer = ({ open, onClose, onSuccess, leaveTypes = [] }) => {
             showSearch
             optionFilterProp="label"
             placeholder="Select Employee"
-            options={employeeOptions(employees)}
+            {...employees.selectProps}
+            onChange={employees.pick}
           />
         </Form.Item>
         <Form.Item name="leaveTypeId" label="Leave Type" rules={[{ required: true, message: 'Please select leave type' }]}>
