@@ -57,12 +57,16 @@ export const changeBomStatus = async (id, status, version) => {
 };
 
 /**
- * Get BOM by order number. Used by PO module for Regular/Combined POs.
+ * Get BOM by order number. Used by PO module for Regular/Combined POs, and by the BOM form to
+ * find an order's existing BOM.
  * @param {string} orderNo - Order number to look up
+ * @param {object} [config] - extra axios request config, e.g. { silent: true }
  * @returns {Promise<Object>} BomDTO with lines
  */
-export const getBomByOrderNo = async (orderNo) => {
-  const response = await axiosInstance.get(`${BASE_URL}/by-order-no`, { params: { orderNo } });
+export const getBomByOrderNo = async (orderNo, config = {}) => {
+  // `config` is merged into the request, e.g. { silent: true } for a lookup whose 404 (no BOM
+  // for this order) is an expected answer rather than an error to toast.
+  const response = await axiosInstance.get(`${BASE_URL}/by-order-no`, { ...config, params: { orderNo } });
   return response.data;
 };
 
