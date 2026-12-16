@@ -201,11 +201,6 @@
       "count": 15
     }
   },
-  "src/pages/costing/KnitsConsumptionModal.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/pages/costing/sheet/genie/useCostingGenieActions.js": {
     "no-restricted-syntax": {
       "count": 1
@@ -527,7 +522,7 @@
       "count": 1
     },
     "no-console": {
-      "count": 2
+      "count": 1
     },
     "no-restricted-syntax": {
       "count": 1
@@ -660,12 +655,6 @@
   },
   "src/utils/costingPdfGenerator.js": {
     "max-lines": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },
