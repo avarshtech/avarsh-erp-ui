@@ -1951,14 +1951,16 @@ const ItemMaster = () => {
                   name="secondaryUomId"
                   label="Secondary UOM"
                   tooltip="The lower unit this item is consumed in, used for BOM consumption"
-                  // Required when creating. Editing locks the field, so an older fabric saved without
-                  // one must still save — otherwise its variants could never be added to or changed.
+                  // Required when creating only. An older fabric saved without one must still save,
+                  // or its variants could never be added to or changed. Keyed on edit mode, not on
+                  // keyLocked: an unused item opens unlocked, and the rule then blocked its save with
+                  // an error on a field scrolled out of view.
                   rules={[
-                    { required: isFabricCategory && !keyLocked, message: 'Secondary UOM is required for fabric items' },
+                    { required: isFabricCategory && !isEditMode, message: 'Secondary UOM is required for fabric items' },
                   ]}
                 >
                     <Select
-                      placeholder={isFabricCategory ? 'Select Secondary UOM (required)' : 'Select Secondary UOM (optional)'}
+                      placeholder={isFabricCategory && !isEditMode ? 'Select Secondary UOM (required)' : 'Select Secondary UOM (optional)'}
                       allowClear={!isFabricCategory}
                       disabled={keyLocked || !form.getFieldValue('itemTypeId')}
                       onChange={handleUomPairChange}
