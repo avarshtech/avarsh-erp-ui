@@ -34,6 +34,10 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
   const isEditing = !!editingFlow;
   // Levels of a flow with request history are read-only (audit-trail protection).
   const locked = isEditing && !!(loadedFlow ?? editingFlow)?.hasHistory;
+  // A flow with requests still pending cannot be changed at all (the server refuses the update),
+  // so it opens read-only rather than letting the edits be typed and then refused.
+  const pendingCount = isEditing ? Number((loadedFlow ?? editingFlow)?.pendingRequestsCount) || 0 : 0;
+  const readOnly = pendingCount > 0;
 
   useEffect(() => {
     if (!open) return;
@@ -137,14 +141,16 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
       extra={
         <Space>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="primary" onClick={handleSubmit} loading={submitting}>
+          <Button type="primary" onClick={handleSubmit} loading={submitting} disabled={readOnly}>
             {isEditing ? 'Update' : 'Create'}
           </Button>
         </Space>
       }
     >
-      {locked && <FlowLockedBanner flow={loadedFlow ?? editingFlow} onCloned={onSwitchFlow} />}
-      <Form form={form} layout="vertical" disabled={loading}>
+      {(locked || readOnly) && (
+        <FlowLockedBanner flow={loadedFlow ?? editingFlow} pendingCount={pendingCount} onCloned={onSwitchFlow} />
+      )}
+      <Form form={form} layout="vertical" disabled={loading || readOnly}>
         <FlowSummaryPreview roles={roles} users={users} />
         <Card size="small" title="Basic Info" style={{ marginBottom: 16 }}>
           <Row gutter={[16, 0]}>
@@ -209,7 +215,7 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
           <FlowConditionEditor entityType={entityType} />
         </Card>
         <Card size="small" title="Approval Levels">
-          <FlowLevelPipeline roles={roles} users={users} disabled={locked} />
+          <FlowLevelPipeline roles={roles} users={users} disabled={locked || readOnly} />
         </Card>
       </Form>
     </Drawer>
