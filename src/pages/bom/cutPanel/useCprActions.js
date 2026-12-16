@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
 import { App } from 'antd';
 import {
-  saveCpr, submitCpr, reviseCpr, closeCpr, deleteCpr,
+  getCpr, saveCpr, submitCpr, reviseCpr, closeCpr, deleteCpr,
 } from '../../../services/bom/cutPanel/cutPanelService';
 import { draftSaveErrors, runPreSubmitChecks } from '../../../utils/cutPanelCalc';
 import { NO_PROCESS_LABEL } from '../../../utils/cutPanelConstants';
 import useRequirementActions from '../shared/useRequirementActions';
 
-const CPR_API = { save: saveCpr, submit: submitCpr, revise: reviseCpr, close: closeCpr, remove: deleteCpr };
+const CPR_API = { get: getCpr, save: saveCpr, submit: submitCpr, revise: reviseCpr, close: closeCpr, remove: deleteCpr };
 
 /**
  * Save Draft / Submit / Save changes (a submitted CPR edited in place) / Close / Delete for

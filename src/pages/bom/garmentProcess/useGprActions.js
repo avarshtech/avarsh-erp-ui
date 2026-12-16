@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
-import { saveGpr, submitGpr, reviseGpr, closeGpr } from '../../../services/bom/garmentProcess/garmentProcessService';
+import { getGpr, saveGpr, submitGpr, reviseGpr, closeGpr } from '../../../services/bom/garmentProcess/garmentProcessService';
 import { validateGpr } from '../../../utils/garmentProcessCalc';
 import { canSubmitGarmentProcessOverQty } from '../../../utils/permissions';
 import useRequirementActions from '../shared/useRequirementActions';
 
-const GPR_API = { save: saveGpr, submit: submitGpr, revise: reviseGpr, close: closeGpr };
+const GPR_API = { get: getGpr, save: saveGpr, submit: submitGpr, revise: reviseGpr, close: closeGpr };
 
 /**
  * Save draft / Submit / Save changes (a submitted GPR edited in place) / Close for the GPR

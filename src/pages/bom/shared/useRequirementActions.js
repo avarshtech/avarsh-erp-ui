@@ -1,14 +1,17 @@
 import { useCallback } from 'react';
+import { App } from 'antd';
 import { useNavigate } from 'react-router-dom';
+import { isRequirementEditableInPlace } from '../../../utils/requirementStatus';
 import useRequirementRunner from './useRequirementRunner';
 
 /**
  * The lifecycle actions the Cut Panel and Garment Process requirements share (no
- * approval). `api` ({ save, submit, revise, close, remove }, each taking the document for its version) must be a module-level
+ * approval). `api` ({ get, save, submit, revise, close, remove }; all but get take the document for its version) must be a module-level
  * constant, since every callback depends on it. `onRevised` ends edit mode after a revision.
  */
 const useRequirementActions = ({ doc, dirty, dispatch, clearDirty, api, basePath, closedText, reload, onRevised }) => {
   const navigate = useNavigate();
+  const { message } = App.useApp();
   const { busy, run } = useRequirementRunner();
 
   /**
@@ -29,13 +32,27 @@ const useRequirementActions = ({ doc, dirty, dispatch, clearDirty, api, basePath
     }
   }, [doc, dirty, dispatch, clearDirty, navigate, api, basePath]);
 
-  /** Saves the edits to a submitted requirement in place; a 409 (a PO was placed meanwhile) reloads it, ending the edit. */
+  /**
+   * Saves the edits to a submitted requirement in place. A 409 is re-read without touching the
+   * screen: when a PO was placed meanwhile (or the status moved on) the requirement can no longer be
+   * edited in place, so the saved copy is loaded, ending the edit; otherwise it is a version conflict
+   * and the user's edits stay on screen for the conflict dialog's Reload or Stay.
+   */
   const revise = useCallback(() => run('revise', async () => {
-    const saved = await api.revise(doc).catch((e) => { if (e?.response?.status === 409) reload(); throw e; });
+    const saved = await api.revise(doc).catch(async (e) => {
+      if (e?.response?.status === 409) {
+        const fresh = await api.get(doc.id).catch(() => null);
+        if (fresh && !isRequirementEditableInPlace(fresh.status, fresh.placedPos || [])) {
+          message.warning('A PO has been placed against this requirement, so it can no longer be edited in place. The saved copy is shown.');
+          reload();
+        }
+      }
+      throw e;
+    });
     dispatch({ type: 'SAVED', doc: saved });
     clearDirty();
     onRevised();
-  }, 'Changes saved — the requirement stays submitted'), [doc, run, dispatch, clearDirty, api, reload, onRevised]);
+  }, 'Changes saved — the requirement stays submitted'), [doc, run, dispatch, clearDirty, api, reload, onRevised, message]);
 
   const close = useCallback((reason) => run('close', async () => {
     dispatch({ type: 'SAVED', doc: await api.close(doc, reason) });
