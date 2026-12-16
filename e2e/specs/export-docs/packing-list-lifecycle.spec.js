@@ -195,7 +195,7 @@ test.describe('Packing list lifecycle', () => {
     await compare.getByRole('button', { name: 'Close' }).click();
   });
 
-  test('Carton Packing names the list holding an entry, and the server refuses to delete it', async ({ page }) => {
+  test('Carton Packing names the list holding an entry, offers no Delete on it, and the server refuses to delete it', async ({ page }) => {
     // The register lists the latest packing first, so today's entries are on its first page. (Not found
     // through its search box, which sends the input's change event rather than the text: a defect of
     // that screen since 2026-09-02, reported separately.)
@@ -203,11 +203,15 @@ test.describe('Packing list lifecycle', () => {
     const row = page.locator('.ant-table-row').filter({ hasText: ctx.entry.packingNo });
     await expect(row).toContainText(`${ctx.r1.plNo} · PO ${PO_A}`, { timeout: 20000 });
 
-    await row.getByRole('button', { name: 'delete' }).click();
-    const confirm = page.locator('.ant-popconfirm');
-    await expect(confirm).toContainText(`It is on ${ctx.r1.plNo} · PO ${PO_A}`);
-    await confirm.getByRole('button', { name: 'Delete' }).click();
-    await expectToast(page, `${ctx.entry.packingNo} is on packing list ${ctx.r1.plNo}. Take it off the list first.`);
+    // The entry is completed, which is what packing lists are built from: the register offers no
+    // Delete on it (U274), only on open entries.
+    await expect(row.getByRole('button', { name: 'eye' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'delete' })).toHaveCount(0);
+
+    // A request sent anyway is refused while the entry is on a live list, and the refusal names it.
+    const refused = await api.delete(`/packing/entries/${ctx.entry.id}`);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.data)).toContain(`${ctx.entry.packingNo} is on packing list ${ctx.r1.plNo}. Take it off the list first.`);
     expect((await api.get(`/packing/entries/${ctx.entry.id}`)).status).toBe(200);
   });
 });
