@@ -21,7 +21,10 @@ const LeaveApplyDrawer = ({ open, onClose, onSuccess, leaveTypes = [] }) => {
   const fromDate = Form.useWatch('fromDate', form);
   const toDate = Form.useWatch('toDate', form);
   const leaveDate = Form.useWatch('leaveDate', form);
-  const selectedEmployeeCategory = employees.picked?.id === selectedEmployeeId ? employees.picked.category : undefined;
+  // Nothing is picked when the drawer first renders: `picked` is null and the watched id undefined.
+  const selectedEmployeeCategory = employees.picked && employees.picked.id === selectedEmployeeId
+    ? employees.picked.category
+    : undefined;
 
   useEffect(() => {
     if (selectedEmployeeId) {
