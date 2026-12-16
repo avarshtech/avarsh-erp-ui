@@ -8,6 +8,7 @@ import { toastUnlessHandled } from '../../../utils/apiError';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getReconciliation, saveEndBit, returnToInventory, getCutPos } from '../../../services/production/cuttingService';
+import { CUTTING, can } from '../shared/productionRights';
 
 /**
  * A roll's end-bit weight, typed and then saved once, on blur or Enter. Saving on every keystroke sent a
@@ -41,6 +42,9 @@ const ReconciliationTab = () => {
   const reconcileTolerancePct = threshold('RECONCILE_TOLERANCE_PCT', 0.5);
   const [selectedRolls, setSelectedRolls] = useState([]);
   const [loading, setLoading] = useState(true);
+  // End-bits are corrected with the update right, returns raised with add, as the server checks them
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   useEffect(() => {
     getCutPos().then((pos) => { setCutPos(pos); setCutPoId(defaultCutPoId(pos)); })
@@ -121,16 +125,17 @@ const ReconciliationTab = () => {
     { title: 'Used in Lays (kg)', dataIndex: 'used', width: 130, align: 'right', render: (v) => formatNumber(v, 3) },
     {
       title: 'End-Bit (kg)', dataIndex: 'endBit', width: 130, align: 'center',
-      render: (v, r) => (
-        r.status === 'USED'
+      render: (v, r) => {
+        if (r.status !== 'USED') return '—';
+        return canUpdate
           ? <EndBitInput key={`${r.rollNo}-${v}`} value={v} onCommit={(weight) => handleEndBit(r.rollNo, { weight })} />
-          : '—'
-      ),
+          : formatNumber(v, 3);
+      },
     },
     {
       title: 'Reusable?', dataIndex: 'reusable', width: 90, align: 'center',
       render: (v, r) => (r.status === 'USED'
-        ? <Checkbox checked={v} onChange={(e) => handleEndBit(r.rollNo, { reusable: e.target.checked })} />
+        ? <Checkbox checked={v} disabled={!canUpdate} onChange={(e) => handleEndBit(r.rollNo, { reusable: e.target.checked })} />
         : null),
     },
     {
@@ -153,6 +158,7 @@ const ReconciliationTab = () => {
             </Tooltip>
           );
         }
+        if (!canAdd) return <span style={{ color: 'var(--text-secondary)' }}>—</span>;
         if (r.status === 'IN_STOCK') {
           return (
             <Button size="small" icon={<RollbackOutlined />} onClick={() => handleReturn(r)}>
@@ -172,7 +178,7 @@ const ReconciliationTab = () => {
         return <span style={{ color: 'var(--text-secondary)' }}>—</span>;
       },
     },
-  ], [handleEndBit, handleReturn, reconcileTolerancePct]);
+  ], [handleEndBit, handleReturn, reconcileTolerancePct, canAdd, canUpdate]);
 
   if (!recon || loading) {
     return (
@@ -219,18 +225,20 @@ const ReconciliationTab = () => {
         extra={(
           <Space wrap>
             <span style={{ color: 'var(--text-secondary)' }}>In-stock rolls ({formatNumber(recon.inStock, 3)} kg) are excluded from waste</span>
-            <Button type="primary" size="small" icon={<RollbackOutlined />} disabled={!selectedRolls.length}
-              onClick={() => handleReturn(recon.rows.filter((r) => selectedRolls.includes(r.rollNo)))}>
-              Return Selected{selectedRolls.length ? ` (${selectedRolls.length} · ${formatNumber(recon.rows.filter((r) => selectedRolls.includes(r.rollNo)).reduce((s, r) => s + returnableQty(r), 0), 3)} kg)` : ''}
-            </Button>
+            {canAdd && (
+              <Button type="primary" size="small" icon={<RollbackOutlined />} disabled={!selectedRolls.length}
+                onClick={() => handleReturn(recon.rows.filter((r) => selectedRolls.includes(r.rollNo)))}>
+                Return Selected{selectedRolls.length ? ` (${selectedRolls.length} · ${formatNumber(recon.rows.filter((r) => selectedRolls.includes(r.rollNo)).reduce((s, r) => s + returnableQty(r), 0), 3)} kg)` : ''}
+              </Button>
+            )}
           </Space>
         )}>
         <Table rowKey="rollNo" size="small" columns={columns} dataSource={recon.rows} pagination={false} scroll={{ x: 1100 }}
-          rowSelection={{
+          rowSelection={canAdd ? {
             selectedRowKeys: selectedRolls,
             onChange: setSelectedRolls,
             getCheckboxProps: (r) => ({ disabled: !isReturnable(r) }),
-          }}
+          } : undefined}
           footer={() => (
             <Space size="large" wrap>
               <span>Used + End-Bits + Re-Cut + Waste + In-Stock = <strong>{formatNumber(recon.used + recon.endBitTotal + recon.reCutKg + recon.waste + recon.inStock, 3)} kg</strong></span>

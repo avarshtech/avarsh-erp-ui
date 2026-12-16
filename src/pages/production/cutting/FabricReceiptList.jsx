@@ -9,6 +9,7 @@ import useServerList from '../../../hooks/useServerList';
 import { pageReceipts, getCutPos } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 import FabricReceiptDrawer from './FabricReceiptDrawer';
+import { CUTTING, can } from '../shared/productionRights';
 
 const NO_FILTERS = {};
 
@@ -18,6 +19,8 @@ const FabricReceiptList = () => {
   const list = useServerList(pageReceipts, NO_FILTERS, 'Failed to load fabric receipts');
   const [cutPos, setCutPos] = useState([]);
   const [drawer, setDrawer] = useState({ open: false, mode: 'create', record: null });
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   const loadCutPos = useCallback(() => {
     getCutPos().then(setCutPos).catch(() => message.error('Failed to load Cut POs'));
@@ -46,19 +49,21 @@ const FabricReceiptList = () => {
       render: (_, r) => (
         <Space size={4}>
           <ActionButton action="view" size="small" onClick={() => setDrawer({ open: true, mode: 'view', record: r })} />
-          <Tooltip title="Correct which rolls arrived">
-            <ActionButton action="edit" size="small" onClick={() => setDrawer({ open: true, mode: 'edit', record: r })} />
-          </Tooltip>
+          {canUpdate && (
+            <Tooltip title="Correct which rolls arrived">
+              <ActionButton action="edit" size="small" onClick={() => setDrawer({ open: true, mode: 'edit', record: r })} />
+            </Tooltip>
+          )}
         </Space>
       ),
     },
-  ], []);
+  ], [canUpdate]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Rolls issued from stores must be confirmed here before relaxation can start.</span>
-        <ActionButton action="create" text="New Fabric Receipt" onClick={() => setDrawer({ open: true, mode: 'create', record: null })} />
+        {canAdd && <ActionButton action="create" text="New Fabric Receipt" onClick={() => setDrawer({ open: true, mode: 'create', record: null })} />}
       </Space>
       <Table
         rowKey="id"

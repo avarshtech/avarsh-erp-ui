@@ -9,6 +9,7 @@ import { getTablePagination } from '../../../utils/paginationConfig';
 import useServerList from '../../../hooks/useServerList';
 import { pageMarkerPlans } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
+import { CUTTING, can } from '../shared/productionRights';
 
 const NO_FILTERS = {};
 
@@ -20,6 +21,8 @@ const NO_FILTERS = {};
 const MarkerPlanTab = () => {
   const navigate = useNavigate();
   const list = useServerList(pageMarkerPlans, NO_FILTERS, 'Failed to load marker plans');
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   const columns = useMemo(() => [
     { title: 'Plan #', dataIndex: 'planNo', width: 150, render: (v, r) => <RecordLink text={v} onClick={() => navigate(`/production/cutting/marker-plan/${r.id}`)} /> },
@@ -54,9 +57,10 @@ const MarkerPlanTab = () => {
     { title: 'Status', dataIndex: 'status', width: 120, render: (v) => <CuttingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => navigate(`/production/cutting/marker-plan/${r.id}`)} />,
+      // Without the right to change it, the record opens read-only
+      render: (_, r) => <ActionButton action={canUpdate ? 'edit' : 'view'} size="small" onClick={() => navigate(`/production/cutting/marker-plan/${r.id}`)} />,
     },
-  ], [navigate]);
+  ], [navigate, canUpdate]);
 
   return (
     <Card>
@@ -64,7 +68,7 @@ const MarkerPlanTab = () => {
         <span style={{ color: 'var(--text-secondary)' }}>
           One plan per Cut PO — markers define size ratios; cut qty = Marker Height × Ratio. Only relaxation-complete Cut POs can be planned.
         </span>
-        <ActionButton action="create" text="New Marker Plan" onClick={() => navigate('/production/cutting/marker-plan/new')} />
+        {canAdd && <ActionButton action="create" text="New Marker Plan" onClick={() => navigate('/production/cutting/marker-plan/new')} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={list.rows} loading={list.loading}
         onChange={list.onTableChange}

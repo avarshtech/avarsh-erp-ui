@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Space, Spin, Table, Input, Alert, Button, Descriptions, Tag } from 'antd';
+import { App, Card, ConfigProvider, Space, Spin, Table, Input, Alert, Button, Descriptions, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -13,6 +13,7 @@ import {
 } from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { buildPanelCheckColumns } from './panelCheckColumns';
+import { CUTTING, canSave } from '../shared/productionRights';
 
 // The newest panel issues, then the server's matches for a Panel PO number or process typed.
 const fetchIssues = (search) => listPanelIssues({ search, size: PICKER_SIZE });
@@ -27,6 +28,8 @@ const PanelCheckForm = () => {
   const [cutPos, setCutPos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Without the right to save it, a check opens read-only
+  const readOnly = !canSave(CUTTING, !isEdit);
   const { options, threshold } = useCuttingMasters();
   const qualityOptions = options('PANEL_QUALITY');
   const actionOptions = options('PANEL_CHECK_ACTION');
@@ -113,61 +116,63 @@ const PanelCheckForm = () => {
         backPath="/production/cutting?tab=external"
         style={{ position: 'sticky', top: 64, zIndex: 10 }}
       >
-        <ActionButton action="save" text="Save Check" loading={saving} onClick={handleSave} />
+        {!readOnly && <ActionButton action="save" text="Save Check" loading={saving} onClick={handleSave} />}
       </PageHeader>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large" wrap align="end">
-          <div style={{ minWidth: 280 }}>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Panel Issue (external process PO)</div>
-            <FormSelect value={check.panelIssueId} style={{ width: 270 }} placeholder="Select panel issue" disabled={isEdit}
-              options={issueOptions} notFoundContent={issues.loading ? 'Loading panel issues…' : 'No panel issue matches'}
-              onSearch={issues.onSearch} onOpenChange={issues.onOpenChange}
-              onChange={handleIssueSelect} />
-          </div>
-          <div style={{ minWidth: 280 }}>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Correspondence / reference</div>
-            <Input value={check.correspondence} style={{ width: 270 }} placeholder="e.g. approved strike-off ref"
-              onChange={(e) => patch({ correspondence: e.target.value })} />
-          </div>
-        </Space>
-        {po && (
-          <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
-            items={[
-              { key: 's', label: 'Style', children: po.styleNo },
-              { key: 'c', label: 'Color', children: po.color },
-              { key: 'o', label: 'Order #', children: po.orderNo },
-              { key: 'p', label: 'Process', children: check.processName },
-            ]} />
-        )}
-      </Card>
-
-      {stats.defectPct > defectLotPct && (
-        <Alert type="error" showIcon style={{ marginBottom: 16 }}
-          title={`Defect rate ${stats.defectPct}% exceeds ${defectLotPct}% — entire lot flagged for review (BR-FR-09-04)`} />
-      )}
-
-      <Card
-        title={(
-          <Space size="large">
-            <span>Bundle-range Verification</span>
-            <Tag>Checked {stats.verified}/{stats.total}</Tag>
-            <Tag color="blue">Qty {stats.qty}</Tag>
-            <Tag color="red">Issues {stats.failed}</Tag>
-            <Tag color="orange">Pending {stats.pending}</Tag>
+      <ConfigProvider componentDisabled={readOnly}>
+        <Card style={{ marginBottom: 16 }}>
+          <Space size="large" wrap align="end">
+            <div style={{ minWidth: 280 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Panel Issue (external process PO)</div>
+              <FormSelect value={check.panelIssueId} style={{ width: 270 }} placeholder="Select panel issue" disabled={isEdit}
+                options={issueOptions} notFoundContent={issues.loading ? 'Loading panel issues…' : 'No panel issue matches'}
+                onSearch={issues.onSearch} onOpenChange={issues.onOpenChange}
+                onChange={handleIssueSelect} />
+            </div>
+            <div style={{ minWidth: 280 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Correspondence / reference</div>
+              <Input value={check.correspondence} style={{ width: 270 }} placeholder="e.g. approved strike-off ref"
+                onChange={(e) => patch({ correspondence: e.target.value })} />
+            </div>
           </Space>
+          {po && (
+            <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
+              items={[
+                { key: 's', label: 'Style', children: po.styleNo },
+                { key: 'c', label: 'Color', children: po.color },
+                { key: 'o', label: 'Order #', children: po.orderNo },
+                { key: 'p', label: 'Process', children: check.processName },
+              ]} />
+          )}
+        </Card>
+
+        {stats.defectPct > defectLotPct && (
+          <Alert type="error" showIcon style={{ marginBottom: 16 }}
+            title={`Defect rate ${stats.defectPct}% exceeds ${defectLotPct}% — entire lot flagged for review (BR-FR-09-04)`} />
         )}
-        extra={(
-          <Button icon={<PlusOutlined />} size="small"
-            onClick={() => patch({ rows: [...check.rows, { size: po?.sizes?.[0], orderRange: '', bundleRange: '', qty: null, verified: false, quality: null, comments: '', action: null, qcSign: '' }] })}>
-            Add Range
-          </Button>
-        )}
-      >
-        <Table rowKey={(r) => check.rows.indexOf(r)} size="small" columns={columns} dataSource={check.rows} pagination={false} scroll={{ x: 1250 }}
-          rowClassName={(r) => (r.quality && r.quality !== 'OK' ? 'row-shortage' : '')}
-          locale={{ emptyText: 'Select a panel issue to load its size ranges' }} />
-      </Card>
+
+        <Card
+          title={(
+            <Space size="large">
+              <span>Bundle-range Verification</span>
+              <Tag>Checked {stats.verified}/{stats.total}</Tag>
+              <Tag color="blue">Qty {stats.qty}</Tag>
+              <Tag color="red">Issues {stats.failed}</Tag>
+              <Tag color="orange">Pending {stats.pending}</Tag>
+            </Space>
+          )}
+          extra={(
+            <Button icon={<PlusOutlined />} size="small"
+              onClick={() => patch({ rows: [...check.rows, { size: po?.sizes?.[0], orderRange: '', bundleRange: '', qty: null, verified: false, quality: null, comments: '', action: null, qcSign: '' }] })}>
+              Add Range
+            </Button>
+          )}
+        >
+          <Table rowKey={(r) => check.rows.indexOf(r)} size="small" columns={columns} dataSource={check.rows} pagination={false} scroll={{ x: 1250 }}
+            rowClassName={(r) => (r.quality && r.quality !== 'OK' ? 'row-shortage' : '')}
+            locale={{ emptyText: 'Select a panel issue to load its size ranges' }} />
+        </Card>
+      </ConfigProvider>
     </div>
   );
 };

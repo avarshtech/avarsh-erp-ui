@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Space, Spin, Input, DatePicker, Descriptions, Alert, Button } from 'antd';
+import { App, Card, ConfigProvider, Space, Spin, Input, DatePicker, Descriptions, Alert, Button } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -13,6 +13,7 @@ import {
 } from '../../../services/production/cuttingService';
 import { tmbRowInTolerance } from './tmbUtils';
 import TmbCheckGrid from './TmbCheckGrid';
+import { CUTTING, canSave } from '../shared/productionRights';
 
 const layLabel = (l) => `${l.layRef} · ${l.markerNo || ''} · ${l.cuttingPoNo}`;
 // The newest lays, then the server's matches for a Cut PO number typed, so an older lay can still be checked.
@@ -28,6 +29,8 @@ const TmbCheckForm = () => {
   const [cutPos, setCutPos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Without the right to save it, a check opens read-only
+  const readOnly = !canSave(CUTTING, !isEdit);
   const { threshold } = useCuttingMasters();
   const tolerance = threshold('TMB_TOLERANCE_CM', 0.5);
 
@@ -91,67 +94,69 @@ const TmbCheckForm = () => {
         backPath="/production/cutting?tab=tmb"
         style={{ position: 'sticky', top: 64, zIndex: 10 }}
       >
-        <ActionButton action="save" text="Save Check" loading={saving} onClick={handleSave} />
+        {!readOnly && <ActionButton action="save" text="Save Check" loading={saving} onClick={handleSave} />}
       </PageHeader>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large" wrap>
-          <div style={{ minWidth: 260 }}>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Lay (from Lay Audit)</div>
-            <FormSelect value={check.layAuditId} style={{ width: 250 }} placeholder="Select audited lay" disabled={isEdit}
-              options={layOptions} notFoundContent={lays.loading ? 'Loading lays…' : 'No lay matches: type its Cut PO number'}
-              onSearch={lays.onSearch} onOpenChange={lays.onOpenChange}
-              onChange={handleLaySelect} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Date</div>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(check.checkDate)} onChange={(d) => patch({ checkDate: d.format('YYYY-MM-DD') })} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Direction / Grain</div>
-            <Input value={check.grain} style={{ width: 140 }} onChange={(e) => patch({ grain: e.target.value })} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Approved Pattern</div>
-            <Input value={check.approvedPattern} style={{ width: 180 }} onChange={(e) => patch({ approvedPattern: e.target.value })} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Cutting M/C</div>
-            <Input value={check.cuttingMc} style={{ width: 150 }} onChange={(e) => patch({ cuttingMc: e.target.value })} />
-          </div>
-          <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>QC Sign</div>
-            <Input value={check.qcSign} style={{ width: 140 }} placeholder="Inspector name" onChange={(e) => patch({ qcSign: e.target.value })} />
-          </div>
-        </Space>
-        {po && (
-          <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
-            items={[
-              { key: 's', label: 'Style #', children: po.styleNo },
-              { key: 'w', label: 'Order #', children: po.orderNo },
-              { key: 'c', label: 'Color', children: po.color },
-              { key: 'd', label: 'Description', children: po.description },
-            ]} />
-        )}
-      </Card>
+      <ConfigProvider componentDisabled={readOnly}>
+        <Card style={{ marginBottom: 16 }}>
+          <Space size="large" wrap>
+            <div style={{ minWidth: 260 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Lay (from Lay Audit)</div>
+              <FormSelect value={check.layAuditId} style={{ width: 250 }} placeholder="Select audited lay" disabled={isEdit}
+                options={layOptions} notFoundContent={lays.loading ? 'Loading lays…' : 'No lay matches: type its Cut PO number'}
+                onSearch={lays.onSearch} onOpenChange={lays.onOpenChange}
+                onChange={handleLaySelect} />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Date</div>
+              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(check.checkDate)} onChange={(d) => patch({ checkDate: d.format('YYYY-MM-DD') })} />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Direction / Grain</div>
+              <Input value={check.grain} style={{ width: 140 }} onChange={(e) => patch({ grain: e.target.value })} />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Approved Pattern</div>
+              <Input value={check.approvedPattern} style={{ width: 180 }} onChange={(e) => patch({ approvedPattern: e.target.value })} />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Cutting M/C</div>
+              <Input value={check.cuttingMc} style={{ width: 150 }} onChange={(e) => patch({ cuttingMc: e.target.value })} />
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>QC Sign</div>
+              <Input value={check.qcSign} style={{ width: 140 }} placeholder="Inspector name" onChange={(e) => patch({ qcSign: e.target.value })} />
+            </div>
+          </Space>
+          {po && (
+            <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
+              items={[
+                { key: 's', label: 'Style #', children: po.styleNo },
+                { key: 'w', label: 'Order #', children: po.orderNo },
+                { key: 'c', label: 'Color', children: po.color },
+                { key: 'd', label: 'Description', children: po.description },
+              ]} />
+          )}
+        </Card>
 
-      {failedRows.length > 0 && (
-        <Alert type="error" showIcon style={{ marginBottom: 16 }}
-          title={`${failedRows.length} row(s) out of tolerance (±${tolerance} cm across Top/Middle/Bottom)`}
-          description="Each failing row must carry a corrective action (Re-spread / Re-cut / Return to Cutting) before the check can be signed off." />
-      )}
-
-      <Card
-        title="Part & Size Measurements (cm)"
-        extra={(
-          <Button icon={<PlusOutlined />} size="small"
-            onClick={() => patch({ rows: [...check.rows, { part: null, size: null, top: null, middle: null, bottom: null, pcs: null, comment: 'OK', action: 'Accept' }] })}>
-            Add Row
-          </Button>
+        {failedRows.length > 0 && (
+          <Alert type="error" showIcon style={{ marginBottom: 16 }}
+            title={`${failedRows.length} row(s) out of tolerance (±${tolerance} cm across Top/Middle/Bottom)`}
+            description="Each failing row must carry a corrective action (Re-spread / Re-cut / Return to Cutting) before the check can be signed off." />
         )}
-      >
-        <TmbCheckGrid check={check} sizes={po?.sizes || []} onChange={setCheck} />
-      </Card>
+
+        <Card
+          title="Part & Size Measurements (cm)"
+          extra={(
+            <Button icon={<PlusOutlined />} size="small"
+              onClick={() => patch({ rows: [...check.rows, { part: null, size: null, top: null, middle: null, bottom: null, pcs: null, comment: 'OK', action: 'Accept' }] })}>
+              Add Row
+            </Button>
+          )}
+        >
+          <TmbCheckGrid check={check} sizes={po?.sizes || []} onChange={setCheck} />
+        </Card>
+      </ConfigProvider>
     </div>
   );
 };

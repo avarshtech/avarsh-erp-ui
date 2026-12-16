@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Space, Spin, Alert, Input, InputNumber, DatePicker, Descriptions } from 'antd';
+import { App, Card, ConfigProvider, Space, Spin, Alert, Input, InputNumber, DatePicker, Descriptions } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import PageHeader from '../../../components/PageHeader';
@@ -9,6 +9,7 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import { getLayAudit, saveLayAudit, getCutPos, getRolls, listMarkersForPo, nextLayNo } from '../../../services/production/cuttingService';
 import LayAuditRollGrid from './LayAuditRollGrid';
+import { CUTTING, canSave } from '../shared/productionRights';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -27,6 +28,8 @@ const LayAuditForm = () => {
   const [markers, setMarkers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Without the right to save it, a lay opens read-only
+  const readOnly = !canSave(CUTTING, !isEdit);
   const { fabricTypeByName } = useCuttingMasters();
 
   useEffect(() => {
@@ -94,68 +97,70 @@ const LayAuditForm = () => {
         backPath="/production/cutting?tab=lay-audit"
         style={{ position: 'sticky', top: 64, zIndex: 10 }}
       >
-        <ActionButton action="save" text="Save Lay" loading={saving} onClick={handleSave} />
+        {!readOnly && <ActionButton action="save" text="Save Lay" loading={saving} onClick={handleSave} />}
       </PageHeader>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large" wrap align="end">
-          <div>
-            <FieldLabel>Cut PO #</FieldLabel>
-            <FormSelect value={lay.cuttingPoId} style={{ width: 240 }} disabled={isEdit}
-              options={cutPos.map((p) => ({ value: p.id, label: `${p.cutPoNo} · ${p.styleNo}` }))}
-              onChange={(v) => {
-                selectCutPo(cutPos.find((p) => p.id === v));
-                patch({ cuttingPoId: v, markerId: null, layNo: null, rolls: [] });
-              }} />
-          </div>
-          <div>
-            <FieldLabel>Marker # (mandatory)</FieldLabel>
-            <FormSelect value={lay.markerId} style={{ width: 190 }} placeholder="Select marker" disabled={isEdit}
-              status={!lay.markerId ? 'warning' : undefined}
-              options={markers.map((m) => ({ value: m.id, label: `${m.markerNo} · ${m.planNo}` }))}
-              onChange={handleMarkerSelect} />
-          </div>
-          <div>
-            <FieldLabel>Date</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(lay.layDate)} onChange={(d) => patch({ layDate: d.format('YYYY-MM-DD') })} />
-          </div>
-          <div>
-            <FieldLabel>Lay # (auto per marker)</FieldLabel>
-            <Input readOnly value={lay.layNo ? `LAY-${String(lay.layNo).padStart(3, '0')}` : '—'} style={{ width: 110 }} />
-          </div>
-          <div>
-            <FieldLabel>Lay Length (m) — from marker</FieldLabel>
-            <InputNumber min={0} step={0.1} value={lay.layLength} onChange={(v) => patch({ layLength: v })} />
-          </div>
-          <div>
-            <FieldLabel>Height — from marker</FieldLabel>
-            <InputNumber min={0} value={lay.plies} onChange={(v) => patch({ plies: v })} />
-          </div>
-          <div>
-            <FieldLabel>Lay Width (in) — marker tab width</FieldLabel>
-            <InputNumber readOnly value={lay.width} style={{ width: 110 }} />
-          </div>
-          <div>
-            <FieldLabel>Lay Start</FieldLabel>
-            <DatePicker showTime={{ format: 'HH:mm' }} format="DD-MMM HH:mm"
-              value={lay.startTime ? dayjs(lay.startTime) : null} onChange={(d) => patch({ startTime: d ? d.format('YYYY-MM-DDTHH:mm:ss') : null })} />
-          </div>
-          <div>
-            <FieldLabel>Lay End</FieldLabel>
-            <DatePicker showTime={{ format: 'HH:mm' }} format="DD-MMM HH:mm"
-              value={lay.endTime ? dayjs(lay.endTime) : null} onChange={(d) => patch({ endTime: d ? d.format('YYYY-MM-DDTHH:mm:ss') : null })} />
-          </div>
-        </Space>
-        {po && (
-          <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
-            items={[
-              { key: 'o', label: 'Order #', children: po.orderNo },
-              { key: 's', label: 'Style #', children: po.styleNo },
-              { key: 'c', label: 'Color', children: po.color },
-              { key: 'ss', label: 'Size-Set', children: po.sizeSetStatus === 'APPROVED' ? 'Approved' : 'Pending' },
-            ]} />
-        )}
-      </Card>
+      <ConfigProvider componentDisabled={readOnly}>
+        <Card style={{ marginBottom: 16 }}>
+          <Space size="large" wrap align="end">
+            <div>
+              <FieldLabel>Cut PO #</FieldLabel>
+              <FormSelect value={lay.cuttingPoId} style={{ width: 240 }} disabled={isEdit}
+                options={cutPos.map((p) => ({ value: p.id, label: `${p.cutPoNo} · ${p.styleNo}` }))}
+                onChange={(v) => {
+                  selectCutPo(cutPos.find((p) => p.id === v));
+                  patch({ cuttingPoId: v, markerId: null, layNo: null, rolls: [] });
+                }} />
+            </div>
+            <div>
+              <FieldLabel>Marker # (mandatory)</FieldLabel>
+              <FormSelect value={lay.markerId} style={{ width: 190 }} placeholder="Select marker" disabled={isEdit}
+                status={!lay.markerId ? 'warning' : undefined}
+                options={markers.map((m) => ({ value: m.id, label: `${m.markerNo} · ${m.planNo}` }))}
+                onChange={handleMarkerSelect} />
+            </div>
+            <div>
+              <FieldLabel>Date</FieldLabel>
+              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(lay.layDate)} onChange={(d) => patch({ layDate: d.format('YYYY-MM-DD') })} />
+            </div>
+            <div>
+              <FieldLabel>Lay # (auto per marker)</FieldLabel>
+              <Input readOnly value={lay.layNo ? `LAY-${String(lay.layNo).padStart(3, '0')}` : '—'} style={{ width: 110 }} />
+            </div>
+            <div>
+              <FieldLabel>Lay Length (m) — from marker</FieldLabel>
+              <InputNumber min={0} step={0.1} value={lay.layLength} onChange={(v) => patch({ layLength: v })} />
+            </div>
+            <div>
+              <FieldLabel>Height — from marker</FieldLabel>
+              <InputNumber min={0} value={lay.plies} onChange={(v) => patch({ plies: v })} />
+            </div>
+            <div>
+              <FieldLabel>Lay Width (in) — marker tab width</FieldLabel>
+              <InputNumber readOnly value={lay.width} style={{ width: 110 }} />
+            </div>
+            <div>
+              <FieldLabel>Lay Start</FieldLabel>
+              <DatePicker showTime={{ format: 'HH:mm' }} format="DD-MMM HH:mm"
+                value={lay.startTime ? dayjs(lay.startTime) : null} onChange={(d) => patch({ startTime: d ? d.format('YYYY-MM-DDTHH:mm:ss') : null })} />
+            </div>
+            <div>
+              <FieldLabel>Lay End</FieldLabel>
+              <DatePicker showTime={{ format: 'HH:mm' }} format="DD-MMM HH:mm"
+                value={lay.endTime ? dayjs(lay.endTime) : null} onChange={(d) => patch({ endTime: d ? d.format('YYYY-MM-DDTHH:mm:ss') : null })} />
+            </div>
+          </Space>
+          {po && (
+            <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
+              items={[
+                { key: 'o', label: 'Order #', children: po.orderNo },
+                { key: 's', label: 'Style #', children: po.styleNo },
+                { key: 'c', label: 'Color', children: po.color },
+                { key: 'ss', label: 'Size-Set', children: po.sizeSetStatus === 'APPROVED' ? 'Approved' : 'Pending' },
+              ]} />
+          )}
+        </Card>
+      </ConfigProvider>
 
       <Alert type="info" showIcon style={{ marginBottom: 16 }}
         title="Lays are planned based on the selected Marker #"
@@ -173,8 +178,10 @@ const LayAuditForm = () => {
           description="Rolls from different shade lots in the same lay can cause part-to-part shade variation in a garment. Split into separate lays unless shades are band-matched." />
       )}
 
-      <LayAuditRollGrid lay={lay} availableRolls={availableRolls} onChange={setLay}
-        uom={fabricTypeByName(po?.fabricType)?.stockUom || 'kg'} />
+      <ConfigProvider componentDisabled={readOnly}>
+        <LayAuditRollGrid lay={lay} availableRolls={availableRolls} onChange={setLay}
+          uom={fabricTypeByName(po?.fabricType)?.stockUom || 'kg'} />
+      </ConfigProvider>
     </div>
   );
 };

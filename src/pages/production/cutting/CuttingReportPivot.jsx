@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import { CUTTING_BY_OPTIONS } from '../../../utils/cuttingConstants';
 import { addReportLay, listMarkersForPo, listLayAudits } from '../../../services/production/cuttingService';
+import { CUTTING, can } from '../shared/productionRights';
 
 /**
  * FR-05 pivot — rows are lays, columns are sizes. Recording a lay now starts
@@ -14,6 +15,7 @@ import { addReportLay, listMarkersForPo, listLayAudits } from '../../../services
 const CuttingReportPivot = ({ report, onLayAdded }) => {
   const { message } = App.useApp();
   const [modalOpen, setModalOpen] = useState(false);
+  const canAdd = can(CUTTING, 'add');
   const [draft, setDraft] = useState(null);
   const [markers, setMarkers] = useState([]);
   const [lays, setLays] = useState([]);
@@ -103,7 +105,7 @@ const CuttingReportPivot = ({ report, onLayAdded }) => {
 
   return (
     <Card title="Size-wise Cutting (ratio-based per lay)"
-      extra={<Button icon={<PlusOutlined />} size="small" onClick={openModal}>Record Lay Cut</Button>}>
+      extra={canAdd ? <Button icon={<PlusOutlined />} size="small" onClick={openModal}>Record Lay Cut</Button> : null}>
       <Table rowKey="key" size="small" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 800 }}
         rowClassName={(r) => (r.frozen ? 'ant-table-row-selected' : '')} />
       <Modal

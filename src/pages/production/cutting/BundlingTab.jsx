@@ -10,6 +10,7 @@ import CuttingStatusTag from './CuttingStatusTag';
 import BundlingDrawer from './BundlingDrawer';
 import BundleIssueDrawer from './BundleIssueDrawer';
 import BundleTicketPreview from './BundleTicketPreview';
+import { CUTTING, can } from '../shared/productionRights';
 
 const NO_FILTERS = {};
 
@@ -25,6 +26,7 @@ const BundlingTab = () => {
   const [bundlingOpen, setBundlingOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
   const [ticket, setTicket] = useState(null);
+  const canAdd = can(CUTTING, 'add');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,10 +70,12 @@ const BundlingTab = () => {
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <Segmented options={['Bundles', 'Issues to Sewing']} value={view} onChange={setView} />
-        <Space>
-          <ActionButton action="create" text="Generate Bundles" onClick={() => setBundlingOpen(true)} />
-          <ActionButton action="send" text="Issue to Sewing" onClick={() => setIssueOpen(true)} />
-        </Space>
+        {canAdd && (
+          <Space>
+            <ActionButton action="create" text="Generate Bundles" onClick={() => setBundlingOpen(true)} />
+            <ActionButton action="send" text="Issue to Sewing" onClick={() => setIssueOpen(true)} />
+          </Space>
+        )}
       </Space>
       {view === 'Bundles' ? (
         <Table rowKey="id" size="small" columns={bundleColumns} dataSource={bundles} loading={loading}

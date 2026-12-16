@@ -10,6 +10,7 @@ import { formatNumber } from '../../../utils/formatters';
 import useServerList from '../../../hooks/useServerList';
 import { pageLayAudits } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
+import { CUTTING, can } from '../shared/productionRights';
 
 const NO_FILTERS = {};
 
@@ -17,6 +18,8 @@ const NO_FILTERS = {};
 const LayAuditList = () => {
   const navigate = useNavigate();
   const list = useServerList(pageLayAudits, NO_FILTERS, 'Failed to load lay audits');
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   const columns = useMemo(() => [
     {
@@ -47,15 +50,16 @@ const LayAuditList = () => {
     { title: 'Status', dataIndex: 'status', width: 110, render: (v) => <CuttingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => navigate(`/production/cutting/lay-audit/${r.id}`)} />,
+      // Without the right to change it, the record opens read-only
+      render: (_, r) => <ActionButton action={canUpdate ? 'edit' : 'view'} size="small" onClick={() => navigate(`/production/cutting/lay-audit/${r.id}`)} />,
     },
-  ], [navigate]);
+  ], [navigate, canUpdate]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Positive variance = fabric shortage (red), negative = excess left on roll (green).</span>
-        <ActionButton action="create" text="New Lay Audit" onClick={() => navigate('/production/cutting/lay-audit/new')} />
+        {canAdd && <ActionButton action="create" text="New Lay Audit" onClick={() => navigate('/production/cutting/lay-audit/new')} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={list.rows} loading={list.loading}
         onChange={list.onTableChange}

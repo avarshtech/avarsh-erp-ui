@@ -9,6 +9,7 @@ import { pageRelaxations, listReceipts, generateRelaxationReport } from '../../.
 import { toastUnlessHandled } from '../../../utils/apiError';
 import CuttingStatusTag from './CuttingStatusTag';
 import FabricRelaxationDrawer from './FabricRelaxationDrawer';
+import { CUTTING, can } from '../shared/productionRights';
 
 const fmtDuration = (mins) => `${Math.floor(mins / 60)}h ${String(Math.round(mins % 60)).padStart(2, '0')}m`;
 const NO_FILTERS = {};
@@ -39,6 +40,8 @@ const FabricRelaxationList = () => {
   const list = useServerList(fetchRelaxationPage, NO_FILTERS, 'Failed to load relaxations');
   const { load } = list;
   const [drawer, setDrawer] = useState({ open: false, record: null, readOnly: false });
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   const handleReport = useCallback(async (record) => {
     try {
@@ -70,11 +73,11 @@ const FabricRelaxationList = () => {
           <ActionButton action="view" size="small"
             onClick={() => setDrawer({ open: true, record: r, readOnly: true })} />
           {/* editable until its report is generated: that is what the lay audit is signed against */}
-          {['IN_PROGRESS', 'COMPLETED'].includes(r.status) && (
+          {canUpdate && ['IN_PROGRESS', 'COMPLETED'].includes(r.status) && (
             <ActionButton action="edit" size="small"
               onClick={() => setDrawer({ open: true, record: r, readOnly: false })} />
           )}
-          {r.status === 'COMPLETED' && (
+          {canAdd && r.status === 'COMPLETED' && (
             <Tooltip title="Generate Relaxation Report">
               <ActionButton action="print" size="small" onClick={() => handleReport(r)} />
             </Tooltip>
@@ -82,14 +85,16 @@ const FabricRelaxationList = () => {
         </Space>
       ),
     },
-  ], [handleReport]);
+  ], [handleReport, canAdd, canUpdate]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Rolls cannot be selected for laying until relaxation is completed and its report generated.</span>
-        <ActionButton action="create" text="Start Relaxation"
-          onClick={() => setDrawer({ open: true, record: null, readOnly: false })} />
+        {canAdd && (
+          <ActionButton action="create" text="Start Relaxation"
+            onClick={() => setDrawer({ open: true, record: null, readOnly: false })} />
+        )}
       </Space>
       <Table
         rowKey="id"

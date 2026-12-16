@@ -10,6 +10,7 @@ import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useServerList from '../../../hooks/useServerList';
 import { pageTmbChecks } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
+import { CUTTING, can } from '../shared/productionRights';
 
 const NO_FILTERS = {};
 
@@ -18,6 +19,8 @@ const TmbCheckList = () => {
   const navigate = useNavigate();
   const { threshold } = useCuttingMasters();
   const list = useServerList(pageTmbChecks, NO_FILTERS, 'Failed to load TMB checks');
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   const columns = useMemo(() => [
     {
@@ -37,9 +40,10 @@ const TmbCheckList = () => {
     { title: 'Status', dataIndex: 'status', width: 110, render: (v) => <CuttingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => navigate(`/production/cutting/tmb/${r.id}`)} />,
+      // Without the right to change it, the record opens read-only
+      render: (_, r) => <ActionButton action={canUpdate ? 'edit' : 'view'} size="small" onClick={() => navigate(`/production/cutting/tmb/${r.id}`)} />,
     },
-  ], [navigate]);
+  ], [navigate, canUpdate]);
 
   return (
     <Card>
@@ -47,7 +51,7 @@ const TmbCheckList = () => {
         <span style={{ color: 'var(--text-secondary)' }}>
           Top / Middle / Bottom panel measurements must agree within ±{threshold('TMB_TOLERANCE_CM', 0.5)} cm. Bundling stays blocked until the lay's TMB check passes.
         </span>
-        <ActionButton action="create" text="New TMB Check" onClick={() => navigate('/production/cutting/tmb/new')} />
+        {canAdd && <ActionButton action="create" text="New TMB Check" onClick={() => navigate('/production/cutting/tmb/new')} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={list.rows} loading={list.loading}
         onChange={list.onTableChange}

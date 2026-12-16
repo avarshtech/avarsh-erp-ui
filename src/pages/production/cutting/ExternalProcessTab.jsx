@@ -13,6 +13,7 @@ import {
 import CuttingStatusTag from './CuttingStatusTag';
 import PanelIssueDrawer from './PanelIssueDrawer';
 import ProcessReturnDrawer from './ProcessReturnDrawer';
+import { CUTTING, can } from '../shared/productionRights';
 
 const NO_FILTERS = {};
 
@@ -27,6 +28,8 @@ const ExternalProcessTab = () => {
   const [cutPos, setCutPos] = useState([]);
   const [issueOpen, setIssueOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   useEffect(() => {
     getCutPos().then(setCutPos).catch(() => message.error('Failed to load Cut POs'));
@@ -67,9 +70,10 @@ const ExternalProcessTab = () => {
     { title: 'Status', dataIndex: 'status', width: 110, render: (v) => <CuttingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => navigate(`/production/cutting/panel-check/${r.id}`)} />,
+      // Without the right to change it, the check opens read-only
+      render: (_, r) => <ActionButton action={canUpdate ? 'edit' : 'view'} size="small" onClick={() => navigate(`/production/cutting/panel-check/${r.id}`)} />,
     },
-  ], [navigate]);
+  ], [navigate, canUpdate]);
 
   const returnColumns = useMemo(() => [
     { title: 'Return DC #', dataIndex: 'returnDcNo', width: 170, render: (v) => <code>{v}</code> },
@@ -91,19 +95,19 @@ const ExternalProcessTab = () => {
     { title: 'Issue Status', dataIndex: 'issueStatus', width: 160, render: (v) => <CuttingStatusTag status={v} /> },
   ], []);
 
-  // Each tab carries its own create button, so only the one for the records on screen shows.
+  // Each tab carries its own create button, so only the one for the records on screen shows — to a user who may add.
   const tables = {
     'Issue to Other Vendor': {
       columns: issueColumns, list: issues, empty: 'No panels issued to other vendors yet',
-      action: <ActionButton action="create" text="Issue to Other Vendor" onClick={() => setIssueOpen(true)} />,
+      action: canAdd && <ActionButton action="create" text="Issue to Other Vendor" onClick={() => setIssueOpen(true)} />,
     },
     'Panel Checks': {
       columns: checkColumns, list: checks, empty: 'No post-process panel checks yet',
-      action: <ActionButton action="create" text="Panel Check" onClick={() => navigate('/production/cutting/panel-check/new')} />,
+      action: canAdd && <ActionButton action="create" text="Panel Check" onClick={() => navigate('/production/cutting/panel-check/new')} />,
     },
     'Receive from Vendor': {
       columns: returnColumns, list: returns, empty: 'No receipts back from vendors yet',
-      action: <ActionButton action="create" text="Receive from Vendor" onClick={() => setReturnOpen(true)} />,
+      action: canAdd && <ActionButton action="create" text="Receive from Vendor" onClick={() => setReturnOpen(true)} />,
     },
   };
   const active = tables[view];

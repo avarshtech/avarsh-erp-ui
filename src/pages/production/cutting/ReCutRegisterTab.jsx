@@ -13,6 +13,7 @@ import { getActiveParts } from '../../../services/master/partsService';
 import { listReCutEntries, addReCutEntry, getCutPos, getRolls } from '../../../services/production/cuttingService';
 import { thenById } from '../../../utils/tableSort';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { CUTTING, can } from '../shared/productionRights';
 
 const EMPTY_DRAFT = { entryDate: null, cuttingPoId: null, lineName: null, part: null, stNo: '', rollNo: null, qty: null, monitor: '', reason: null, qcSign: '' };
 
@@ -29,6 +30,7 @@ const ReCutRegisterTab = () => {
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   // One entry per click: a second click while the first is saving is ignored (the ref answers before the re-render does)
   const [saving, setSaving] = useState(false);
+  const canAdd = can(CUTTING, 'add');
   const savingRef = useRef(false);
   const { options, threshold, labelOf } = useCuttingMasters();
   const reasonOptions = options('RECUT_REASON');
@@ -116,7 +118,7 @@ const ReCutRegisterTab = () => {
             Total re-cut: <strong>{reCutStats.totalReCut} pcs</strong> ({reCutStats.pct}% of order qty)
           </span>
         </Space>
-        <ActionButton action="create" text="Add Re-Cut Entry" onClick={() => { setDraft({ ...EMPTY_DRAFT, entryDate: dayjs() }); setModalOpen(true); }} />
+        {canAdd && <ActionButton action="create" text="Add Re-Cut Entry" onClick={() => { setDraft({ ...EMPTY_DRAFT, entryDate: dayjs() }); setModalOpen(true); }} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={filtered} loading={loading}
         scroll={{ x: 1100 }} pagination={getTablePagination({ pageSize: 15 }, 'entries')}
