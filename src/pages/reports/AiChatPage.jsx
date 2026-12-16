@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Card, Input, Button, Space, Typography, Segmented, Tooltip, App } from 'antd';
+import { Card, Input, Button, Space, Typography, Segmented, Tooltip, App, Alert } from 'antd';
 import {
   SendOutlined, RobotOutlined, UserOutlined,
   ShoppingCartOutlined, ShoppingOutlined, DollarOutlined,
@@ -15,6 +15,7 @@ import AiResultsDisplay from './components/AiResultsDisplay';
 import { aiChat } from '../../services/core/reportService';
 import { getFilteredReportNavOptions } from '../../utils/reportConstants';
 import { hasModuleAccess } from '../../utils/permissions';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -260,6 +261,8 @@ const AiChatPage = () => {
   const [history, setHistory] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const [loading, setLoading] = useState(false);
+  // The deployment has no AI configured (503 AI_NOT_CONFIGURED): every question would fail.
+  const [aiOff, setAiOff] = useState(false);
   const chatEndRef = useRef(null);
   const navOptions = useMemo(() => getFilteredReportNavOptions(hasModuleAccess), []);
 
@@ -269,7 +272,7 @@ const AiChatPage = () => {
 
   const sendMessage = useCallback(async (text) => {
     const trimmed = (text || '').trim();
-    if (!trimmed) return;
+    if (!trimmed || aiOff) return;
 
     const userMsg = { role: 'user', content: trimmed };
     setHistory((prev) => [...prev, userMsg]);
@@ -291,12 +294,15 @@ const AiChatPage = () => {
         ...prev,
         { role: 'assistant', content: response.answer, response },
       ]);
-    } catch {
-      message.error('Failed to get AI response. Please try again.');
+    } catch (e) {
+      // The request's own error has been shown. When the assistant is switched off here, the
+      // input gives way to a notice instead of inviting questions that cannot be answered.
+      if (e?.response?.status === 503 && e.response.data?.error === 'AI_NOT_CONFIGURED') setAiOff(true);
+      else toastUnlessHandled(message, e, 'Failed to get AI response. Please try again.');
     } finally {
       setLoading(false);
     }
-  }, [history, message]);
+  }, [history, message, aiOff]);
 
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -522,43 +528,49 @@ const AiChatPage = () => {
         </div>
 
         {/* Input area */}
-        <div
-          style={{
-            padding: '14px 20px',
-            borderTop: '1px solid var(--border-color)',
-            display: 'flex',
-            gap: 10,
-            alignItems: 'flex-end',
-            background: 'var(--card-bg)',
-          }}
-        >
-          <TextArea
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask about orders, POs, costing, BOM, inventory..."
-            autoSize={{ minRows: 1, maxRows: 4 }}
-            disabled={loading}
-            style={{ flex: 1, borderRadius: 'var(--radius-lg)', resize: 'none', fontSize: 14 }}
-          />
-          <Button
-            type="primary"
-            icon={<SendOutlined />}
-            onClick={() => sendMessage(inputValue)}
-            loading={loading}
-            disabled={!inputValue.trim()}
+        {aiOff ? (
+          <div style={{ padding: '14px 20px', borderTop: '1px solid var(--border-color)', background: 'var(--card-bg)' }}>
+            <Alert type="info" showIcon title="The AI report assistant is switched off on this deployment." />
+          </div>
+        ) : (
+          <div
             style={{
-              borderRadius: 'var(--radius-lg)',
-              height: 38,
-              width: 38,
-              minWidth: 38,
-              padding: 0,
+              padding: '14px 20px',
+              borderTop: '1px solid var(--border-color)',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              gap: 10,
+              alignItems: 'flex-end',
+              background: 'var(--card-bg)',
             }}
-          />
-        </div>
+          >
+            <TextArea
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask about orders, POs, costing, BOM, inventory..."
+              autoSize={{ minRows: 1, maxRows: 4 }}
+              disabled={loading}
+              style={{ flex: 1, borderRadius: 'var(--radius-lg)', resize: 'none', fontSize: 14 }}
+            />
+            <Button
+              type="primary"
+              icon={<SendOutlined />}
+              onClick={() => sendMessage(inputValue)}
+              loading={loading}
+              disabled={!inputValue.trim()}
+              style={{
+                borderRadius: 'var(--radius-lg)',
+                height: 38,
+                width: 38,
+                minWidth: 38,
+                padding: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            />
+          </div>
+        )}
       </Card>
     </div>
   );
