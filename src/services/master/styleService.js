@@ -21,12 +21,15 @@ export const saveStyle = async (data) => {
 };
 
 /**
- * Get all styles.
- * GET /api/v1/styles
+ * Get all styles: active ones, or with `includeInactive` the inactive ones too.
+ * GET /api/v1/styles[?includeInactive=true]
+ * The Style master asks for the inactive ones so a style switched off can be found and switched back
+ * on (U291); pickers keep to active styles. The API answers active styles only until it reads the flag.
+ * @param {{ includeInactive?: boolean }} [options]
  * @returns {Promise<Array>} StyleDTO[]
  */
-export const getStyles = async () => {
-  const response = await axiosInstance.get(ENDPOINTS.STYLES);
+export const getStyles = async ({ includeInactive = false } = {}) => {
+  const response = await axiosInstance.get(ENDPOINTS.STYLES, includeInactive ? { params: { includeInactive: true } } : undefined);
   return response.data ?? [];
 };
 

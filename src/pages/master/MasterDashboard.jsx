@@ -516,7 +516,8 @@ const MasterDashboard = () => {
     if (!isCacheValid('styles') || styles.length === 0) {
       setLoading('styles', true);
       fetchPromises.push(
-        getStyles()
+        // The Style master lists inactive styles too, so they can be switched back on (U291)
+        getStyles({ includeInactive: true })
           .then(data => setData('styles', data))
           .catch(() => message.error('Failed to load styles'))
           .finally(() => setLoading('styles', false))
