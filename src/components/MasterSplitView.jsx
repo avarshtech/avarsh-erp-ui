@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Row, Col, Card, Button, Table, Typography, Input, Drawer } from 'antd';
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { App, Row, Col, Card, Button, Table, Typography, Input, Drawer } from 'antd';
+import { PlusOutlined, SearchOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { useTheme } from '../context/ThemeContext';
 import useResponsive from '../hooks/useResponsive';
 import { useMasterAssistant } from '../pages/master/genie/masterGenieContext';
@@ -25,8 +25,24 @@ const MasterSplitView = ({
   onSearch,
   assistant,
   orderBy,
+  isDirty = false,
 }) => {
+  const { modal } = App.useApp();
   const [searchText, setSearchText] = useState('');
+  // Opt-in: a master that passes its unsaved-changes flag gets a confirm before a row click or Add replaces
+  // the open form, which used to drop the edits without a word (U299). Laya's own open/close is not asked.
+  const confirmDiscard = (proceed) => {
+    if (!isDirty) { proceed(); return; }
+    modal.confirm({
+      title: 'Unsaved Changes',
+      icon: <ExclamationCircleOutlined />,
+      content: 'You have unsaved changes in the open form that will be lost. Do you want to continue?',
+      okText: 'Discard',
+      okType: 'danger',
+      cancelText: 'Stay',
+      onOk: proceed,
+    });
+  };
   const search = (text) => { setSearchText(text); onSearch?.(text); };
   // Opt-in stable order for masters whose API returns rows without an ORDER BY: PostgreSQL
   // writes an updated row elsewhere, so an edit would otherwise move it in the list.
@@ -81,7 +97,7 @@ const MasterSplitView = ({
           style={{ flex: '1 1 180px', maxWidth: 280, minWidth: 0 }}
         />
         {onAdd && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={onAdd} style={{ flexShrink: 0 }} data-laya="add">
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => confirmDiscard(onAdd)} style={{ flexShrink: 0 }} data-laya="add">
             {addLabel}
           </Button>
         )}
@@ -97,7 +113,7 @@ const MasterSplitView = ({
           size="middle"
           scroll={{ x: 'max-content' }}
           onRow={(record) => ({
-            onClick: () => onSelectRow(record),
+            onClick: () => confirmDiscard(() => onSelectRow(record)),
             style: {
               cursor: 'pointer',
               backgroundColor: record[rowKey] === selectedId ? selectedBg : 'transparent'
