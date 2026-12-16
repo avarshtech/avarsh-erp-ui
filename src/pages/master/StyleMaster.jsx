@@ -250,13 +250,14 @@ const StyleMaster = ({ onDirtyChange }) => {
       return;
     }
 
-    // Duplicate styleNo validation
+    // A style number is unique per buyer, as the API keeps it: another buyer may use the same one (U292)
     const styleNo = (values.styleNo || '').trim();
     const exists = styles.some(
-      s => (s.styleNo || '').trim().toLowerCase() === styleNo.toLowerCase() && s.id !== selectedId
+      s => (s.styleNo || '').trim().toLowerCase() === styleNo.toLowerCase()
+        && Number(s.buyerId) === Number(values.buyerId) && s.id !== selectedId
     );
     if (exists) {
-      message.error('A style with this Style No already exists');
+      message.error('A style with this Style No already exists for this buyer');
       return;
     }
 
