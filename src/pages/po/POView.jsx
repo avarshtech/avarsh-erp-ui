@@ -281,11 +281,11 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
     )];
     variantIds.forEach(async (variantId) => {
       try {
-        const files = await getFilesByEntity('ITEM_VARIANT', variantId);
+        const files = await getFilesByEntity('ITEM_VARIANT', variantId, { silent: true });
         const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
         if (!img || seq !== loadSeq.current) return;
         setLineItemImages((prev) => ({ ...prev, [variantId]: 'loading' }));
-        const blob = await downloadFileAsBlob(img.fileId);
+        const blob = await downloadFileAsBlob(img.fileId, { silent: true });
         const url = URL.createObjectURL(blob);
         // An image that arrives after the view closed or moved on is released, not shown or kept
         if (seq !== loadSeq.current) {
@@ -310,7 +310,7 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       setNotes(mapActivities(data));
       let files = [];
       try {
-        files = await getFilesByEntity('PO', poId);
+        files = await getFilesByEntity('PO', poId, { silent: true });
       } catch { files = []; }
       if (seq !== loadSeq.current) return;
       setPoFiles(files || []);

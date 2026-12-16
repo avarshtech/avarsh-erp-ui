@@ -493,7 +493,7 @@ const POForm = () => {
       loadedVariantIdsRef.current.add(vid);
       (async () => {
         try {
-          const files = await getFilesByEntity('ITEM_VARIANT', vid);
+          const files = await getFilesByEntity('ITEM_VARIANT', vid, { silent: true });
           const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
           if (!img) return;
           setLineItemImages((prev) => ({ ...prev, [vid]: 'loading' }));

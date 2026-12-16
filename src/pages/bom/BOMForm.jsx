@@ -462,7 +462,7 @@ const BOMForm = () => {
           // Only the file's metadata is needed for the tick and its name; the file is not downloaded.
           const linesWithId = mappedLines.filter((l) => l.id && isFabricCategory(l));
           for (const l of linesWithId) {
-            getFilesByEntity('BOM_LINE', l.id)
+            getFilesByEntity('BOM_LINE', l.id, { silent: true })
               .then((files) => {
                 const cadFile = (files?.data || files || []).find((f) => f.fileCategory === 'CAD_MARKER');
                 if (!cadFile) return;
@@ -652,11 +652,11 @@ const BOMForm = () => {
     if (!sId) { setStyleImageLoading(false); return; }
     setStyleImageLoading(true);
     try {
-      const files = await getFilesByEntity('STYLE', sId);
+      const files = await getFilesByEntity('STYLE', sId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
       if (!img) return;
-      const blob = await downloadFileAsBlob(img.fileId);
+      const blob = await downloadFileAsBlob(img.fileId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       setStyleImageUrl(URL.createObjectURL(blob));
     } catch {

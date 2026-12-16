@@ -100,10 +100,10 @@ const StyleMaster = ({ onDirtyChange }) => {
     if (!styleId) return;
     setImageLoading(true);
     try {
-      const files = await getFilesByEntity('STYLE', styleId);
+      const files = await getFilesByEntity('STYLE', styleId, { silent: true });
       const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
       if (!img) { setImageLoading(false); return; }
-      const blob = await downloadFileAsBlob(img.fileId);
+      const blob = await downloadFileAsBlob(img.fileId, { silent: true });
       const url = URL.createObjectURL(blob);
       setExistingImage(img);
       setImagePreviewUrl(url);

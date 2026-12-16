@@ -79,7 +79,7 @@ const BOMView = ({ open, bomData, onClose }) => {
     const fabIds = bLines.filter((l) => l.id && isFabricLine(l)).map((l) => l.id);
     if (!fabIds.length) return;
     fabIds.forEach((lineId) => {
-      getFilesByEntity('BOM_LINE', lineId)
+      getFilesByEntity('BOM_LINE', lineId, { silent: true })
         .then((files) => {
           const cadFile = (files?.data || files || []).find((f) => f.fileCategory === 'CAD_MARKER');
           if (cadFile) {
@@ -103,11 +103,11 @@ const BOMView = ({ open, bomData, onClose }) => {
     setStyleImageLoading(true);
     (async () => {
       try {
-        const files = await getFilesByEntity('STYLE', sId);
+        const files = await getFilesByEntity('STYLE', sId, { silent: true });
         if (cancelled || loadId !== imageLoadIdRef.current) return;
         const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
         if (!img) return;
-        const blob = await downloadFileAsBlob(img.fileId);
+        const blob = await downloadFileAsBlob(img.fileId, { silent: true });
         if (cancelled || loadId !== imageLoadIdRef.current) return;
         setStyleImageUrl(URL.createObjectURL(blob));
       } catch {

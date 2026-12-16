@@ -136,7 +136,7 @@ const CostingAttachmentCard = ({ attachment }) => {
   useEffect(() => {
     if (!isImage) return;
     let objectUrl;
-    downloadAttachment(attachment.id)
+    downloadAttachment(attachment.id, { silent: true })
       .then((blob) => { objectUrl = URL.createObjectURL(blob); setBlobUrl(objectUrl); })
       .catch(() => {});
     return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
@@ -923,7 +923,7 @@ const OrderForm = () => {
   // Fetch recently created costings (suggestions) — only relevant when creating a new order
   useEffect(() => {
     if (isEdit) return;
-    getRecentCostSheets().then(setRecentCostings).catch(() => setRecentCostings([]));
+    getRecentCostSheets({ silent: true }).then(setRecentCostings).catch(() => setRecentCostings([]));
   }, [isEdit]);
 
   const recentCostingItems = useMemo(
@@ -1166,11 +1166,11 @@ const OrderForm = () => {
     }
     setStyleImageLoading(true);
     try {
-      const files = await getFilesByEntity('STYLE', selectedStyleId);
+      const files = await getFilesByEntity('STYLE', selectedStyleId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
       if (!img) return;
-      const blob = await downloadFileAsBlob(img.fileId);
+      const blob = await downloadFileAsBlob(img.fileId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       setStyleImageUrl(URL.createObjectURL(blob));
     } catch {

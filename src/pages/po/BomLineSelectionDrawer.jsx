@@ -119,7 +119,7 @@ const BomLineSelectionDrawer = ({
   // Fetch recently created BOMs (suggestions) each time the drawer opens
   useEffect(() => {
     if (!open) return;
-    getRecentBoms().then(setRecentBoms).catch(() => setRecentBoms([]));
+    getRecentBoms({ silent: true }).then(setRecentBoms).catch(() => setRecentBoms([]));
   }, [open]);
 
   const recentBomItems = useMemo(() => {

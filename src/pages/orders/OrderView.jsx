@@ -145,11 +145,11 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
 
     (async () => {
       try {
-        const files = await getFilesByEntity('STYLE', orderData.styleId);
+        const files = await getFilesByEntity('STYLE', orderData.styleId, { silent: true });
         if (cancelled) return;
         const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
         if (!img) return;
-        const blob = await downloadFileAsBlob(img.fileId);
+        const blob = await downloadFileAsBlob(img.fileId, { silent: true });
         if (cancelled) return;
         setStyleImageUrl(URL.createObjectURL(blob));
       } catch {

@@ -487,13 +487,13 @@ const ItemMaster = () => {
     const results = await Promise.all(
       variantsWithIds.map(async (v) => {
         try {
-          const files = await getFilesByEntity('ITEM_VARIANT', v.id);
+          const files = await getFilesByEntity('ITEM_VARIANT', v.id, { silent: true });
           const imageFile = (files || []).find((f) =>
             ['IMAGE', 'PHOTO'].includes(f.fileCategory),
           );
           if (!imageFile) return null;
 
-          const blob = await downloadFileAsBlob(imageFile.fileId);
+          const blob = await downloadFileAsBlob(imageFile.fileId, { silent: true });
           const previewUrl = URL.createObjectURL(blob);
           return { variantId: v.id, imageFile, previewUrl };
         } catch (err) {
@@ -877,14 +877,14 @@ const ItemMaster = () => {
         // Phase 1: Fetch metadata for all variants to discover which have images
         variantsWithIds.forEach(async (v) => {
           try {
-            const files = await getFilesByEntity('ITEM_VARIANT', v.id);
+            const files = await getFilesByEntity('ITEM_VARIANT', v.id, { silent: true });
             const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
             if (!img) return; // No image — no spinner, no entry
 
             // Phase 2: Only now mark this variant as loading (it has an image)
             setDrawerVariantImages((prev) => ({ ...prev, [v.id]: 'loading' }));
 
-            const blob = await downloadFileAsBlob(img.fileId);
+            const blob = await downloadFileAsBlob(img.fileId, { silent: true });
             const url = URL.createObjectURL(blob);
             setDrawerVariantImages((prev) => ({ ...prev, [v.id]: url }));
           } catch {

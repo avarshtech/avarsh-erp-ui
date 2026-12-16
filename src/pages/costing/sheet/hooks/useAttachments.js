@@ -33,7 +33,7 @@ export default function useAttachments(sheetId, { hold = false, onStage } = {}) 
   const { message } = App.useApp();
   const [files, setFiles] = useState(EMPTY);
 
-  const load = useCallback((id) => getAttachments(id).then((list) => setFiles(group(list))).catch(() => setFiles(EMPTY)), []);
+  const load = useCallback((id) => getAttachments(id, { silent: true }).then((list) => setFiles(group(list))).catch(() => setFiles(EMPTY)), []);
 
   const uploadStaged = useCallback(async (id) => {
     const items = Object.entries(files).flatMap(([category, list]) => list.filter((f) => !f.fileId).map((file) => ({ file, category })));

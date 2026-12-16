@@ -26,7 +26,7 @@ export function CostingAttachments({ costSheetId }) {
 
   useEffect(() => {
     let ignore = false;
-    getAttachments(costSheetId)
+    getAttachments(costSheetId, { silent: true })
       .then((list) => { if (!ignore) setLoaded({ id: costSheetId, rows: viewAttachmentRows(list), failed: false }); })
       // The request's own error message has been shown; the table only says the list is missing.
       .catch(() => { if (!ignore) setLoaded({ id: costSheetId, rows: [], failed: true }); });

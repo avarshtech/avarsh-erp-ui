@@ -16,9 +16,9 @@ export default function useGarmentImage() {
 
   const load = useCallback(async (sheetId) => {
     try {
-      const files = await getFilesByEntity('COST_SHEET', sheetId);
+      const files = await getFilesByEntity('COST_SHEET', sheetId, { silent: true });
       const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
-      if (img) setImage({ url: URL.createObjectURL(await downloadFileAsBlob(img.fileId)), existing: img, staged: null, busy: false });
+      if (img) setImage({ url: URL.createObjectURL(await downloadFileAsBlob(img.fileId, { silent: true })), existing: img, staged: null, busy: false });
     } catch {
       // No image, or it failed to load — not worth interrupting the user for.
     }
