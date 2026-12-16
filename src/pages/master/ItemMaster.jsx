@@ -29,6 +29,7 @@ import dayjs from 'dayjs';
 import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
 import UsageDetails from './UsageDetails';
+import { removeVariant } from './item/itemVariants';
 const { Text } = Typography;
 
 const MODULE_ID = 'items';
@@ -1080,28 +1081,16 @@ const ItemMaster = () => {
       URL.revokeObjectURL(variantToDelete._imagePreviewUrl);
     }
 
-    if (variantToDelete.id) {
-      // Soft delete
-      setVariants((prev) => {
-        const updated = [...prev];
-        updated[indexToDelete] = { ...updated[indexToDelete], isActive: false };
-        return updated;
-      });
-    } else {
-      // Hard delete (new variant)
-      setVariants((prev) => prev.filter((_, idx) => idx !== indexToDelete));
-    }
+    // A saved variant is marked inactive, an unsaved one dropped; the next tab is found in the new list
+    const { variants: next, activeIndex } = removeVariant(variants, indexToDelete);
+    setVariants(next);
 
     setUnsavedChanges(true);
 
     setDuplicateVariantIndex(null);
 
-    // Find next active variant
-    const remainingActive = variants
-      .map((v, idx) => (idx !== indexToDelete && v.isActive !== false ? idx : -1))
-      .filter((idx) => idx !== -1);
-    if (remainingActive.length > 0) {
-      setActiveVariantIndex(remainingActive[0]);
+    if (activeIndex >= 0) {
+      setActiveVariantIndex(activeIndex);
     }
   };
 
