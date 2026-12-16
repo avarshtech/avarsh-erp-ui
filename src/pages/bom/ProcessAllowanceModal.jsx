@@ -1,6 +1,6 @@
 import { Modal, Table, InputNumber, Typography, Space, Tag, Button, Tooltip, Row, Col, Card, Select } from 'antd';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { HolderOutlined } from '@ant-design/icons';
+import { HolderOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
 import { numericInputProps } from '../../utils/inputHelpers';
 import { calcPurchaseQty, calcPurchaseWidth, CONSUMPTION_MODE, buildOrderQtyGrid, calcMatrixTotal, variantPurchaseWidths } from '../../utils/bomConstants';
 
@@ -104,6 +104,18 @@ const ProcessAllowanceModal = ({
     dragItem.current = null;
     dragOverItem.current = null;
   }, []);
+
+  /** Moves a process one place earlier (-1) or later (+1) in the series: the keyboard's way to reorder. */
+  const moveRow = (idx, delta) => {
+    setRows((prev) => {
+      const to = idx + delta;
+      if (to < 0 || to >= prev.length) return prev;
+      const updated = [...prev];
+      const [moved] = updated.splice(idx, 1);
+      updated.splice(to, 0, moved);
+      return updated.map((r, i) => ({ ...r, sortOrder: i }));
+    });
+  };
 
   // Aggregate allowances across all processes
   const totalShrinkage = rows.reduce((s, r) => s + (Number(r.shrinkageInches) || 0), 0);
@@ -296,7 +308,7 @@ const ProcessAllowanceModal = ({
         <div style={{ marginBottom: 20 }}>
           <div style={{ marginBottom: 8 }}>
             <Text strong style={{ fontSize: 13 }}>Process Execution Series</Text>
-            <Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>Drag to reorder the execution sequence</Text>
+            <Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>Drag, or use the arrows, to reorder the execution sequence</Text>
           </div>
           <div style={{
             display: 'flex',
@@ -338,6 +350,16 @@ const ProcessAllowanceModal = ({
                     {idx + 1}
                   </Tag>
                   <Text style={{ fontSize: 12 }}>{r.processName}</Text>
+                  <Button
+                    type="text" size="small" aria-label={`Move ${r.processName} earlier`} disabled={idx === 0}
+                    icon={<LeftOutlined style={{ fontSize: 10 }} />} onClick={() => moveRow(idx, -1)}
+                    style={{ padding: 0, width: 'auto', minWidth: 0, height: 'auto' }}
+                  />
+                  <Button
+                    type="text" size="small" aria-label={`Move ${r.processName} later`} disabled={idx === rows.length - 1}
+                    icon={<RightOutlined style={{ fontSize: 10 }} />} onClick={() => moveRow(idx, 1)}
+                    style={{ padding: 0, width: 'auto', minWidth: 0, height: 'auto' }}
+                  />
                 </div>
                 {idx < rows.length - 1 && (
                   <div style={{

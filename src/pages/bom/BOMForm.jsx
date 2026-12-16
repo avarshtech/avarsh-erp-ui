@@ -144,6 +144,10 @@ const matrixAfterVariantChange = (line) => (line?.consumptionMode === CONSUMPTIO
   ? {}
   : { consumptionMatrix: null, variantMapping: null });
 
+// An icon-only text button that keeps the bare icon's footprint in the dense line grid, while
+// being reachable by Tab and pressed with Enter or Space (an antd icon alone is not).
+const ICON_BUTTON_STYLE = { padding: 0, width: 'auto', minWidth: 0, height: 'auto', lineHeight: 1, flexShrink: 0 };
+
 /** Check if a BOM line's category is Fabric */
 const isFabricCategory = (line) => (line?.categoryName || '').toLowerCase().includes('fabric');
 
@@ -1658,6 +1662,7 @@ const BOMForm = () => {
         width: 160,
         render: (value, record) => (
           <Select
+            id={`bom-${record.key}-category`}
             placeholder={!orderId ? 'Enter order first' : 'Category'}
             style={{ width: '100%' }}
             size="small"
@@ -1680,6 +1685,7 @@ const BOMForm = () => {
           return (
             <Tooltip title={notApplicable ? 'Only Fabric and Trims categories are applicable for BOM' : undefined}>
               <Select
+                id={`bom-${record.key}-subcategory`}
                 placeholder={notApplicable ? 'N/A' : 'Sub Category'}
                 style={{ width: '100%' }}
                 size="small"
@@ -1703,6 +1709,7 @@ const BOMForm = () => {
           const opts = getItemTypesForSubCategory(record.categoryId, record.subCategoryId);
           return (
             <Select
+              id={`bom-${record.key}-itemtype`}
               placeholder="Item Type"
               style={{ width: '100%' }}
               size="small"
@@ -1839,6 +1846,7 @@ const BOMForm = () => {
                 </Tooltip>
                 {showVariantDropdown && variants.length > 1 && !record.variantId && (
                   <Select
+                    id={`bom-${record.key}-variant`}
                     placeholder="Select variant"
                     style={{ width: '100%' }}
                     size="small"
@@ -1871,8 +1879,9 @@ const BOMForm = () => {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         {variants.length > 1 && (
                           <Tooltip title="Change variant">
-                            <EditOutlined
-                              style={{ fontSize: 11, color: 'var(--primary-color)', cursor: 'pointer' }}
+                            <Button
+                              type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE}
+                              icon={<EditOutlined style={{ fontSize: 11, color: 'var(--primary-color)' }} />}
                               onClick={() => { setVariantEditLineKey(record.key); handleVariantSelect(record.key, null); }}
                             />
                           </Tooltip>
@@ -1902,8 +1911,9 @@ const BOMForm = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {variants.length > 1 && (
                   <Tooltip title="Change variant">
-                    <EditOutlined
-                      style={{ fontSize: 13, color: 'var(--primary-color)', cursor: 'pointer', flexShrink: 0 }}
+                    <Button
+                      type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE}
+                      icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                       onClick={() => {
                         setVariantEditLineKey(record.key);
                         handleVariantSelect(record.key, null);
@@ -1951,8 +1961,9 @@ const BOMForm = () => {
                   {consumptionUom ? <Text type="secondary" style={{ fontSize: 10, marginLeft: 3 }}>{consumptionUom}</Text> : null}
                 </Text>
                 <Tooltip title="Edit consumption matrix">
-                  <EditOutlined
-                    style={{ fontSize: 13, color: 'var(--primary-color)', cursor: 'pointer' }}
+                  <Button
+                    type="text" size="small" aria-label="Edit consumption matrix" style={ICON_BUTTON_STYLE}
+                    icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                     onClick={() => setMatrixDialogLineKey(record.key)}
                   />
                 </Tooltip>
@@ -1982,6 +1993,7 @@ const BOMForm = () => {
                 {fabric && (
                   <Tooltip title="Calculate from Measurement Chart (AI)">
                     <Button
+                      aria-label="Calculate from Measurement Chart (AI)"
                       icon={<ThunderboltOutlined />}
                       onClick={() => openConsumptionModal(record.key, record)}
                       size="small"
@@ -2030,6 +2042,7 @@ const BOMForm = () => {
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Select
+                        id={`bom-${record.key}-baseqty`}
                         size="small"
                         style={{ flex: 1, minWidth: 0 }}
                         placeholder="Pick base qty"
@@ -2070,6 +2083,7 @@ const BOMForm = () => {
         width: 140,
         render: (value, record) => (
           <Select
+            id={`bom-${record.key}-parts`}
             placeholder="Select part"
             style={{ width: '100%' }}
             size="small"
@@ -2090,6 +2104,7 @@ const BOMForm = () => {
         render: (value, record) => (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <Select
+              id={`bom-${record.key}-processes`}
               mode="multiple"
               placeholder={(() => {
                 const cMode = record.consumptionMode || 'SIMPLE';
@@ -2113,8 +2128,9 @@ const BOMForm = () => {
             {/* Shown whenever processes are selected, so an allowance dialog closed with Cancel can be reopened. */}
             {(record.processes?.length > 0) && (
               <Tooltip title="Edit allowances">
-                <EditOutlined
-                  style={{ fontSize: 13, color: 'var(--primary-color)', cursor: 'pointer', flexShrink: 0 }}
+                <Button
+                  type="text" size="small" aria-label="Edit allowances" style={ICON_BUTTON_STYLE}
+                  icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                   onClick={() => editAllowanceDialog(record.key)}
                 />
               </Tooltip>
@@ -2239,8 +2255,9 @@ const BOMForm = () => {
                   <CheckCircleOutlined style={{ fontSize: 20, color: isStaged ? 'var(--primary-color, #6366f1)' : '#10b981', minWidth: 20 }} />
                 </Tooltip>
                 <Tooltip title={isStaged ? 'Remove staged CAD' : 'Remove CAD'}>
-                  <DeleteOutlined
-                    style={{ fontSize: 12, color: 'var(--error-color, #ff4d4f)', cursor: 'pointer' }}
+                  <Button
+                    type="text" size="small" aria-label={isStaged ? 'Remove staged CAD' : 'Remove CAD'} style={ICON_BUTTON_STYLE}
+                    icon={<DeleteOutlined style={{ fontSize: 12, color: 'var(--error-color, #ff4d4f)' }} />}
                     onClick={() => {
                       // Queue the persisted file (if any) for deletion on save.
                       // If a new file was staged but not yet saved, just drop
@@ -2284,6 +2301,7 @@ const BOMForm = () => {
               <Button
                 size="small"
                 type="text"
+                aria-label="Upload CAD marker"
                 icon={<UploadOutlined />}
                 disabled={isDisabled}
               />
@@ -2667,6 +2685,8 @@ const BOMForm = () => {
           <Text strong>Remarks</Text>
           <Text type="secondary" style={{ marginLeft: 6, fontSize: 11 }}>(optional)</Text>
           <TextArea
+            id="bom-remarks"
+            name="remarks"
             rows={3}
             placeholder="Additional notes or remarks..."
             value={remarks}

@@ -206,7 +206,7 @@ async function closeOpenDropdown(page) {
  *
  * Order matters: selecting processes auto-opens the dialog for the first line, and an
  * Escape aimed at the Select dropdown would dismiss that dialog too. So check for the
- * dialog first, and only fall back to the row's "Edit allowances" pencil.
+ * dialog first, and only fall back to the row's "Edit allowances" button.
  */
 async function applyProcessAllowances(page, row) {
   const apply = page.locator('.ant-modal button').filter({ hasText: /Apply Allowances/i }).first();
@@ -218,7 +218,7 @@ async function applyProcessAllowances(page, row) {
 
   if (!autoOpened) {
     await closeOpenDropdown(page);
-    await row.locator('.anticon-edit').first().click({ timeout: 15000 });
+    await row.getByRole('button', { name: 'Edit allowances' }).click({ timeout: 15000 });
     await apply.waitFor({ state: 'visible', timeout: 15000 });
   }
 
