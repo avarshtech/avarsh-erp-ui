@@ -6,6 +6,7 @@ import { hasPermission } from '../../utils/permissions';
 import { toastUnlessHandled } from '../../utils/apiError';
 import { getActiveOrganisation, saveOrganisation } from '../../services/admin/organisationService';
 import useFormValuesWhenReady from '../../hooks/useFormValuesWhenReady';
+import { EMAIL_REGEX, GSTIN_REGEX, IFSC_REGEX, PAN_REGEX, toIdentifier } from '../../utils/partyValidation';
 
 const MODULE_ID = 'company-profile';
 const { TextArea } = Input;
@@ -18,11 +19,22 @@ const Section = ({ title, extra, children }) => (
   </Card>
 );
 
-const Field = ({ name, label, span = 8, extra, children }) => (
+const Field = ({ name, label, span = 8, extra, rules, normalize, children }) => (
   <Col xs={24} md={span}>
-    <Form.Item name={name} label={label} extra={extra}>{children || <Input />}</Form.Item>
+    <Form.Item name={name} label={label} extra={extra} rules={rules} normalize={normalize}>{children || <Input />}</Form.Item>
   </Col>
 );
+
+// Every export document prints these, so they are checked as the Supplier and Vendor masters check
+// theirs; a blank optional value is accepted, a blank company name is not.
+const RULES = {
+  organisationName: [{ required: true, whitespace: true, message: 'Enter the company name' }],
+  gstin: [{ pattern: GSTIN_REGEX, message: 'Invalid GSTIN format (e.g., 33AAPFS1234K1Z9)' }],
+  pan: [{ pattern: PAN_REGEX, message: 'Invalid PAN format (e.g., AAPFS1234K)' }],
+  email: [{ pattern: EMAIL_REGEX, message: 'Enter a valid email address' }],
+  stateCode: [{ pattern: /^[0-9]{2}$/, message: 'State code is two digits (e.g., 33)' }],
+  bankIfscCode: [{ pattern: IFSC_REGEX, message: 'Invalid IFSC format (e.g., SBIN0001234)' }],
+};
 
 /**
  * The exporter's own record — one row, edited in place. Every export document
@@ -100,12 +112,12 @@ const CompanyProfile = () => {
 
       <Form form={form} layout="vertical" onFinish={handleSave} disabled={!canEdit}>
         <Section title="Identity">
-          <Field name="organisationName" label="Company Name" span={12} />
-          <Field name="gstin" label="GSTIN" />
-          <Field name="pan" label="PAN" />
+          <Field name="organisationName" label="Company Name" span={12} rules={RULES.organisationName} />
+          <Field name="gstin" label="GSTIN" rules={RULES.gstin} normalize={toIdentifier(15)} />
+          <Field name="pan" label="PAN" rules={RULES.pan} normalize={toIdentifier(10)} />
           <Field name="cin" label="CIN" />
           <Field name="phone" label="Phone" />
-          <Field name="email" label="Email" />
+          <Field name="email" label="Email" rules={RULES.email} />
           <Field name="website" label="Website" />
         </Section>
 
@@ -114,7 +126,7 @@ const CompanyProfile = () => {
           <Field name="addressLine2" label="Address Line 2" span={12} />
           <Field name="city" label="City" />
           <Field name="state" label="State" />
-          <Field name="stateCode" label="State Code" />
+          <Field name="stateCode" label="State Code" rules={RULES.stateCode} />
           <Field name="pincode" label="Pincode" />
           <Field name="country" label="Country" />
         </Section>
@@ -123,7 +135,7 @@ const CompanyProfile = () => {
           <Field name="bankName" label="Bank Name" span={12} />
           <Field name="bankBranch" label="Branch" span={12} />
           <Field name="bankAccountNumber" label="Account Number" />
-          <Field name="bankIfscCode" label="IFSC Code" />
+          <Field name="bankIfscCode" label="IFSC Code" rules={RULES.bankIfscCode} normalize={toIdentifier(11)} />
           <Field name="swiftCode" label="SWIFT Code" extra="prints on export invoices for inward remittance" />
         </Section>
 
