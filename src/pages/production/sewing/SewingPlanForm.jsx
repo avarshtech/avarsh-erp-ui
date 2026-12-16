@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Space, Spin, InputNumber, DatePicker, Descriptions, Button, Statistic, Row, Col } from 'antd';
+import { App, Card, ConfigProvider, Space, Spin, InputNumber, DatePicker, Descriptions, Button, Statistic, Row, Col } from 'antd';
 import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import PageHeader from '../../../components/PageHeader';
@@ -14,6 +14,7 @@ import {
 } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import OperationBreakdownGrid from './OperationBreakdownGrid';
+import { SEWING, can, canSave } from '../shared/productionRights';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -39,6 +40,8 @@ const SewingPlanForm = () => {
   const { selectOrder, defaultOrderId } = useModuleSelection('sewing');
   // Approving a plan is the approver's, not the planner's
   const canApprove = hasPermission('production-sewing', 'approve');
+  // Loading the line is an update; so is saving a plan already saved, while a new one is an add
+  const canUpdate = can(SEWING, 'update');
 
   useEffect(() => {
     (async () => {
@@ -132,6 +135,8 @@ const SewingPlanForm = () => {
 
   // A saved, unedited plan shows the server's own figures; while it is edited, the live preview
   const showSaved = plan.id != null && !dirty;
+  // Without the right to save it, the plan opens read-only
+  const readOnly = !canSave(SEWING, plan.id == null);
 
   return (
     <div className="animate-fade-in-up">
@@ -144,85 +149,87 @@ const SewingPlanForm = () => {
           {plan.status === 'DRAFT' && plan.id && canApprove && (
             <Button onClick={() => changeStatus('APPROVED', 'Plan approved')}>Approve</Button>
           )}
-          {plan.status === 'APPROVED' && (
+          {plan.status === 'APPROVED' && canUpdate && (
             <Button onClick={() => changeStatus('IN_PROGRESS', 'Line loaded — production started')}>Start Line</Button>
           )}
-          <ActionButton action="save" text="Save Plan" loading={saving} onClick={handleSave} />
+          {!readOnly && <ActionButton action="save" text="Save Plan" loading={saving} onClick={handleSave} />}
         </Space>
       </PageHeader>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large" wrap align="end">
-          <div style={{ minWidth: 250 }}>
-            <FieldLabel>Order</FieldLabel>
-            <FormSelect value={plan.orderId} style={{ width: 240 }} disabled={isEdit}
-              options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
-              onChange={(v) => {
-                const o = orders.find((x) => x.id === v);
-                selectOrder(o);
-                patch({ orderId: v, totalQty: o?.orderQty });
-              }} />
-          </div>
-          <div>
-            <FieldLabel>Unit</FieldLabel>
-            <FormSelect value={unitId} style={{ width: 200 }} placeholder="Unit"
-              options={unitOptions}
-              onChange={(v) => patch({ lineId: linesByUnit(v)[0]?.id ?? null })} />
-          </div>
-          <div>
-            <FieldLabel>Sewing Line (of unit)</FieldLabel>
-            <FormSelect value={plan.lineId} style={{ width: 140 }} placeholder="Line"
-              options={lineOptions} onChange={(v) => patch({ lineId: v })} />
-          </div>
-          <div>
-            <FieldLabel>Production Start</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.startDate ? dayjs(plan.startDate) : null}
-              onChange={(d) => patch({ startDate: d ? d.format('YYYY-MM-DD') : null })} />
-          </div>
-          <div>
-            <FieldLabel>Production End</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.endDate ? dayjs(plan.endDate) : null}
-              onChange={(d) => patch({ endDate: d ? d.format('YYYY-MM-DD') : null })} />
-          </div>
-          <div>
-            <FieldLabel>Operators</FieldLabel>
-            <InputNumber min={1} value={plan.operators} onChange={(v) => patch({ operators: v || 1 })} />
-          </div>
-          <div>
-            <FieldLabel>Helpers</FieldLabel>
-            <InputNumber min={0} value={plan.helpers} onChange={(v) => patch({ helpers: v || 0 })} />
-          </div>
-          <div>
-            <FieldLabel>Working Hours</FieldLabel>
-            <InputNumber min={1} max={12} value={plan.workingHours} onChange={(v) => patch({ workingHours: v || 8 })} />
-          </div>
-          <div>
-            <FieldLabel>Target Efficiency %</FieldLabel>
-            <InputNumber min={30} max={100} value={plan.targetEfficiencyPct} onChange={(v) => patch({ targetEfficiencyPct: v || 60 })} />
-          </div>
-          <div>
-            <FieldLabel>Price / Piece ₹</FieldLabel>
-            <InputNumber min={0} step={0.5} value={plan.pricePerPiece} onChange={(v) => patch({ pricePerPiece: v })} />
-          </div>
-          <div>
-            <FieldLabel>Other Charges %</FieldLabel>
-            <InputNumber min={0} max={50} value={plan.otherChargesPct} onChange={(v) => patch({ otherChargesPct: v || 0 })} />
-          </div>
-          <div>
-            <FieldLabel>Setting Time (hrs)</FieldLabel>
-            <InputNumber min={0} max={24} value={plan.settingHours} onChange={(v) => patch({ settingHours: v })} />
-          </div>
-        </Space>
-        {order && (
-          <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
-            items={[
-              { key: 'b', label: 'Buyer', children: order.buyer },
-              { key: 'q', label: 'Order Qty', children: order.orderQty },
-              { key: 'd', label: 'Delivery', children: order.deliveryDate ? dayjs(order.deliveryDate).format('DD-MMM-YYYY') : '—' },
-              { key: 'c', label: 'Color', children: order.color || '—' },
-            ]} />
-        )}
-      </Card>
+      <ConfigProvider componentDisabled={readOnly}>
+        <Card style={{ marginBottom: 16 }}>
+          <Space size="large" wrap align="end">
+            <div style={{ minWidth: 250 }}>
+              <FieldLabel>Order</FieldLabel>
+              <FormSelect value={plan.orderId} style={{ width: 240 }} disabled={isEdit || readOnly}
+                options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
+                onChange={(v) => {
+                  const o = orders.find((x) => x.id === v);
+                  selectOrder(o);
+                  patch({ orderId: v, totalQty: o?.orderQty });
+                }} />
+            </div>
+            <div>
+              <FieldLabel>Unit</FieldLabel>
+              <FormSelect value={unitId} style={{ width: 200 }} placeholder="Unit"
+                options={unitOptions}
+                onChange={(v) => patch({ lineId: linesByUnit(v)[0]?.id ?? null })} />
+            </div>
+            <div>
+              <FieldLabel>Sewing Line (of unit)</FieldLabel>
+              <FormSelect value={plan.lineId} style={{ width: 140 }} placeholder="Line"
+                options={lineOptions} onChange={(v) => patch({ lineId: v })} />
+            </div>
+            <div>
+              <FieldLabel>Production Start</FieldLabel>
+              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.startDate ? dayjs(plan.startDate) : null}
+                onChange={(d) => patch({ startDate: d ? d.format('YYYY-MM-DD') : null })} />
+            </div>
+            <div>
+              <FieldLabel>Production End</FieldLabel>
+              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.endDate ? dayjs(plan.endDate) : null}
+                onChange={(d) => patch({ endDate: d ? d.format('YYYY-MM-DD') : null })} />
+            </div>
+            <div>
+              <FieldLabel>Operators</FieldLabel>
+              <InputNumber min={1} value={plan.operators} onChange={(v) => patch({ operators: v || 1 })} />
+            </div>
+            <div>
+              <FieldLabel>Helpers</FieldLabel>
+              <InputNumber min={0} value={plan.helpers} onChange={(v) => patch({ helpers: v || 0 })} />
+            </div>
+            <div>
+              <FieldLabel>Working Hours</FieldLabel>
+              <InputNumber min={1} max={12} value={plan.workingHours} onChange={(v) => patch({ workingHours: v || 8 })} />
+            </div>
+            <div>
+              <FieldLabel>Target Efficiency %</FieldLabel>
+              <InputNumber min={30} max={100} value={plan.targetEfficiencyPct} onChange={(v) => patch({ targetEfficiencyPct: v || 60 })} />
+            </div>
+            <div>
+              <FieldLabel>Price / Piece ₹</FieldLabel>
+              <InputNumber min={0} step={0.5} value={plan.pricePerPiece} onChange={(v) => patch({ pricePerPiece: v })} />
+            </div>
+            <div>
+              <FieldLabel>Other Charges %</FieldLabel>
+              <InputNumber min={0} max={50} value={plan.otherChargesPct} onChange={(v) => patch({ otherChargesPct: v || 0 })} />
+            </div>
+            <div>
+              <FieldLabel>Setting Time (hrs)</FieldLabel>
+              <InputNumber min={0} max={24} value={plan.settingHours} onChange={(v) => patch({ settingHours: v })} />
+            </div>
+          </Space>
+          {order && (
+            <Descriptions size="small" column={{ xs: 1, md: 4 }} style={{ marginTop: 16 }}
+              items={[
+                { key: 'b', label: 'Buyer', children: order.buyer },
+                { key: 'q', label: 'Order Qty', children: order.orderQty },
+                { key: 'd', label: 'Delivery', children: order.deliveryDate ? dayjs(order.deliveryDate).format('DD-MMM-YYYY') : '—' },
+                { key: 'c', label: 'Color', children: order.color || '—' },
+              ]} />
+          )}
+        </Card>
+      </ConfigProvider>
 
       <Row gutter={16} style={{ marginBottom: 16 }}>
         <Col xs={8} md={4}><Card size="small"><Statistic title="Garment SAM (min)" value={showSaved ? (plan.sam ?? totalSam) : totalSam} precision={2} /></Card></Col>
@@ -236,7 +243,9 @@ const SewingPlanForm = () => {
         </Col>
       </Row>
 
-      <OperationBreakdownGrid plan={plan} onChange={editPlan} onLoadSamSheet={loadFromSamSheet} />
+      <ConfigProvider componentDisabled={readOnly}>
+        <OperationBreakdownGrid plan={plan} onChange={editPlan} onLoadSamSheet={loadFromSamSheet} />
+      </ConfigProvider>
     </div>
   );
 };

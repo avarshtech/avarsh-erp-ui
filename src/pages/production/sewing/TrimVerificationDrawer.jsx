@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Drawer, Space, Table, Radio, Input, Button, Alert, DatePicker, Tag } from 'antd';
+import { App, ConfigProvider, Drawer, Space, Table, Radio, Input, Button, Alert, DatePicker, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
@@ -7,6 +7,7 @@ import { FormSelect } from '../../../components/form';
 import useSewingMasters from '../../../hooks/useSewingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getBomItems, saveTrimCard } from '../../../services/production/sewingService';
+import { SEWING, can } from '../shared/productionRights';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -26,6 +27,8 @@ const TrimVerificationDrawer = ({ open, record, orders, onClose, onSaved }) => {
   const [card, setCard] = useState(null);
   const [bomLoading, setBomLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // A card is saved, new or edited, with one POST: without add it opens read-only
+  const readOnly = !can(SEWING, 'add');
 
   const checkTypeOptions = options('CHECK_TYPE');
 
@@ -103,12 +106,12 @@ const TrimVerificationDrawer = ({ open, record, orders, onClose, onSaved }) => {
     {
       title: 'Remarks', dataIndex: 'remarks', width: 220,
       render: (v, r) => (
-        <Input size="small" value={v} disabled={r.status !== 'INCORRECT'}
+        <Input size="small" value={v} disabled={readOnly || r.status !== 'INCORRECT'}
           placeholder={r.status === 'INCORRECT' ? 'What is wrong?' : '—'}
           onChange={(e) => setItem(r.idx, { remarks: e.target.value })} />
       ),
     },
-  ], [setItem]);
+  ], [setItem, readOnly]);
 
   const handleSave = () => {
     if (!summary.total) return message.warning('Add at least one item to verify');
@@ -149,60 +152,62 @@ const TrimVerificationDrawer = ({ open, record, orders, onClose, onSaved }) => {
           </Space>
           <Space>
             <Button onClick={onClose}>Cancel</Button>
-            <ActionButton action="save" text="Save Card" loading={saving} onClick={handleSave} />
+            {!readOnly && <ActionButton action="save" text="Save Card" loading={saving} onClick={handleSave} />}
           </Space>
         </Space>
       )}>
-      <Space size="middle" wrap style={{ marginBottom: 12 }}>
-        <div>
-          <FieldLabel>Order</FieldLabel>
-          <FormSelect value={card.orderId} style={{ width: 240 }} disabled={Boolean(record)}
-            options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
-            onChange={(v) => {
-              selectOrder(orders.find((o) => o.id === v));
-              setCard((prev) => ({ ...prev, orderId: v, items: null }));
-            }} />
-        </div>
-        <div>
-          <FieldLabel>Check Type</FieldLabel>
-          <FormSelect value={card.checkType} style={{ width: 150 }} options={checkTypeOptions}
-            onChange={(v) => setCard((prev) => ({ ...prev, checkType: v }))} />
-        </div>
-        <div>
-          <FieldLabel>Date</FieldLabel>
-          <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(card.cardDate)}
-            onChange={(d) => setCard((prev) => ({ ...prev, cardDate: d.format('YYYY-MM-DD') }))} />
-        </div>
-        <div>
-          <FieldLabel>Verified By</FieldLabel>
-          <Input value={card.verifiedBy} style={{ width: 180 }} placeholder="QC name"
-            onChange={(e) => setCard((prev) => ({ ...prev, verifiedBy: e.target.value }))} />
-        </div>
-      </Space>
-
-      {!bomLoading && summary.total === 0 && (
-        <Alert type="warning" showIcon style={{ marginBottom: 12 }}
-          title="No BOM lines found for this order"
-          description="Nothing was specified for this style, or the BOM has not been raised yet. Add the trims manually below." />
-      )}
-
-      {categories.map((cat, catIndex) => {
-        const catRows = items
-          .map((it, idx) => ({ ...it, idx }))
-          .filter((r) => (r.category || 'Trims & Accessories') === cat);
-        return (
-          <div key={cat} style={{ marginBottom: 14 }}>
-            <strong style={{ display: 'block', marginBottom: 6 }}>{cat}</strong>
-            <Table rowKey="idx" size="small" columns={columns} dataSource={catRows} loading={bomLoading}
-              pagination={false} scroll={{ x: 1050 }} showHeader={catIndex === 0} />
+      <ConfigProvider componentDisabled={readOnly}>
+        <Space size="middle" wrap style={{ marginBottom: 12 }}>
+          <div>
+            <FieldLabel>Order</FieldLabel>
+            <FormSelect value={card.orderId} style={{ width: 240 }} disabled={Boolean(record)}
+              options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
+              onChange={(v) => {
+                selectOrder(orders.find((o) => o.id === v));
+                setCard((prev) => ({ ...prev, orderId: v, items: null }));
+              }} />
           </div>
-        );
-      })}
+          <div>
+            <FieldLabel>Check Type</FieldLabel>
+            <FormSelect value={card.checkType} style={{ width: 150 }} options={checkTypeOptions}
+              onChange={(v) => setCard((prev) => ({ ...prev, checkType: v }))} />
+          </div>
+          <div>
+            <FieldLabel>Date</FieldLabel>
+            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(card.cardDate)}
+              onChange={(d) => setCard((prev) => ({ ...prev, cardDate: d.format('YYYY-MM-DD') }))} />
+          </div>
+          <div>
+            <FieldLabel>Verified By</FieldLabel>
+            <Input value={card.verifiedBy} style={{ width: 180 }} placeholder="QC name"
+              onChange={(e) => setCard((prev) => ({ ...prev, verifiedBy: e.target.value }))} />
+          </div>
+        </Space>
 
-      <Button icon={<PlusOutlined />} size="small"
-        onClick={() => setCard((prev) => ({ ...prev, items: [...(prev.items || []), blankItem()] }))}>
-        Add Item Manually (BOM fallback)
-      </Button>
+        {!bomLoading && summary.total === 0 && (
+          <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+            title="No BOM lines found for this order"
+            description="Nothing was specified for this style, or the BOM has not been raised yet. Add the trims manually below." />
+        )}
+
+        {categories.map((cat, catIndex) => {
+          const catRows = items
+            .map((it, idx) => ({ ...it, idx }))
+            .filter((r) => (r.category || 'Trims & Accessories') === cat);
+          return (
+            <div key={cat} style={{ marginBottom: 14 }}>
+              <strong style={{ display: 'block', marginBottom: 6 }}>{cat}</strong>
+              <Table rowKey="idx" size="small" columns={columns} dataSource={catRows} loading={bomLoading}
+                pagination={false} scroll={{ x: 1050 }} showHeader={catIndex === 0} />
+            </div>
+          );
+        })}
+
+        <Button icon={<PlusOutlined />} size="small"
+          onClick={() => setCard((prev) => ({ ...prev, items: [...(prev.items || []), blankItem()] }))}>
+          Add Item Manually (BOM fallback)
+        </Button>
+      </ConfigProvider>
     </Drawer>
   );
 };

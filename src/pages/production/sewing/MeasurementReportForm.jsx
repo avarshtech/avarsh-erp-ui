@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Space, Spin, Table, InputNumber, Input, Tag, DatePicker, Button, Upload, Alert } from 'antd';
+import { App, Card, ConfigProvider, Space, Spin, Table, InputNumber, Input, Tag, DatePicker, Button, Upload, Alert } from 'antd';
 import { FileExcelOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -15,6 +15,7 @@ import {
   getMeasurement, saveMeasurement, getOrders, getMeasurementOpeningPoints,
 } from '../../../services/production/sewingService';
 import MeasurementChartUpload from './MeasurementChartUpload';
+import { SEWING, can } from '../shared/productionRights';
 import useInspectorPicker from './useInspectorPicker';
 
 const FieldLabel = ({ children }) => (
@@ -42,6 +43,8 @@ const MeasurementReportForm = () => {
   const [chartOpen, setChartOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // A report is saved, new or edited, with one POST: without add it opens read-only
+  const readOnly = !can(SEWING, 'add');
 
   const stageOptions = options('MEASUREMENT_STAGE');
 
@@ -193,77 +196,79 @@ const MeasurementReportForm = () => {
               Upload Measurement Chart
             </Button>
           )}
-          <ActionButton action="save" text="Save Report" loading={saving} onClick={handleSave} />
+          {!readOnly && <ActionButton action="save" text="Save Report" loading={saving} onClick={handleSave} />}
         </Space>
       </PageHeader>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large" wrap align="end">
-          <div>
-            <FieldLabel>Order</FieldLabel>
-            <FormSelect value={report.orderId} style={{ width: 240 }} disabled={isEdit}
-              options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
-              onChange={(v) => {
-                const o = orders.find((x) => x.id === v);
-                selectOrder(o);
-                patch({ orderId: v, size: o?.sizes?.[0], points: [] });
-              }} />
-          </div>
-          <div>
-            <FieldLabel>Stage</FieldLabel>
-            <FormSelect value={report.stage} style={{ width: 180 }} options={stageOptions}
-              onChange={(v) => patch({ stage: v })} />
-          </div>
-          <div>
-            <FieldLabel>Size (from the order&apos;s size run)</FieldLabel>
-            <FormSelect value={report.size} style={{ width: 110 }}
-              options={(order?.sizes || []).map((s) => ({ value: s, label: s }))}
-              onChange={(v) => { patch({ size: v, points: [] }); loadPoints(report.orderId, v); }} />
-          </div>
-          <div>
-            <FieldLabel>Date</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(report.reportDate)}
-              onChange={(d) => patch({ reportDate: d.format('YYYY-MM-DD') })} />
-          </div>
-          <div>
-            <FieldLabel>Inspector (employee master)</FieldLabel>
-            <FormSelect value={report.inspectorId} style={{ width: 220 }} placeholder="Select inspector"
-              options={inspectors.options} loading={inspectors.loading}
-              onSearch={inspectors.onSearch} onOpenChange={inspectors.onOpenChange}
-              onChange={(v) => { inspectors.remember(v); patch({ inspectorId: v ?? null }); }} />
-          </div>
-          {summary.failCount > 0 && <Tag color="red" style={{ fontSize: 13 }}>{summary.failCount} point(s) out of tolerance — QA review</Tag>}
-        </Space>
-      </Card>
+      <ConfigProvider componentDisabled={readOnly}>
+        <Card style={{ marginBottom: 16 }}>
+          <Space size="large" wrap align="end">
+            <div>
+              <FieldLabel>Order</FieldLabel>
+              <FormSelect value={report.orderId} style={{ width: 240 }} disabled={isEdit || readOnly}
+                options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
+                onChange={(v) => {
+                  const o = orders.find((x) => x.id === v);
+                  selectOrder(o);
+                  patch({ orderId: v, size: o?.sizes?.[0], points: [] });
+                }} />
+            </div>
+            <div>
+              <FieldLabel>Stage</FieldLabel>
+              <FormSelect value={report.stage} style={{ width: 180 }} options={stageOptions}
+                onChange={(v) => patch({ stage: v })} />
+            </div>
+            <div>
+              <FieldLabel>Size (from the order&apos;s size run)</FieldLabel>
+              <FormSelect value={report.size} style={{ width: 110 }}
+                options={(order?.sizes || []).map((s) => ({ value: s, label: s }))}
+                onChange={(v) => { patch({ size: v, points: [] }); loadPoints(report.orderId, v); }} />
+            </div>
+            <div>
+              <FieldLabel>Date</FieldLabel>
+              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(report.reportDate)}
+                onChange={(d) => patch({ reportDate: d.format('YYYY-MM-DD') })} />
+            </div>
+            <div>
+              <FieldLabel>Inspector (employee master)</FieldLabel>
+              <FormSelect value={report.inspectorId} style={{ width: 220 }} placeholder="Select inspector"
+                options={inspectors.options} loading={inspectors.loading}
+                onSearch={inspectors.onSearch} onOpenChange={inspectors.onOpenChange}
+                onChange={(v) => { inspectors.remember(v); patch({ inspectorId: v ?? null }); }} />
+            </div>
+            {summary.failCount > 0 && <Tag color="red" style={{ fontSize: 13 }}>{summary.failCount} point(s) out of tolerance — QA review</Tag>}
+          </Space>
+        </Card>
 
-      <Card title={`Measurement Points — ${order?.styleNo || ''} · Size ${report.size || '—'}`}
-        extra={<Tag color={summary.result === 'APPROVED' ? 'green' : summary.result === 'NOT_APPROVED' ? 'red' : 'orange'}>
-          {summary.result.replace('_', ' ')}
-        </Tag>}>
-        {report.points.length === 0 && (
-          <Alert type="warning" showIcon style={{ marginBottom: 12 }}
-            title="No measurement chart for this style and size"
-            description="Upload the buyer's chart above, or add the points by hand below." />
-        )}
-        <Table rowKey={(r) => report.points.indexOf(r)} size="small" columns={columns}
-          dataSource={report.points} pagination={false} scroll={{ x: 920 }} />
-        <Button icon={<PlusOutlined />} size="small" style={{ marginTop: 12 }}
-          onClick={() => patch({ points: [...report.points, { point: '', spec: null, tolerance: 0.5, actual: null, remarks: '', manual: true }] })}>
-          Add Measurement Point
-        </Button>
-      </Card>
+        <Card title={`Measurement Points — ${order?.styleNo || ''} · Size ${report.size || '—'}`}
+          extra={<Tag color={summary.result === 'APPROVED' ? 'green' : summary.result === 'NOT_APPROVED' ? 'red' : 'orange'}>
+            {summary.result.replace('_', ' ')}
+          </Tag>}>
+          {report.points.length === 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+              title="No measurement chart for this style and size"
+              description="Upload the buyer's chart above, or add the points by hand below." />
+          )}
+          <Table rowKey={(r) => report.points.indexOf(r)} size="small" columns={columns}
+            dataSource={report.points} pagination={false} scroll={{ x: 920 }} />
+          <Button icon={<PlusOutlined />} size="small" style={{ marginTop: 12 }}
+            onClick={() => patch({ points: [...report.points, { point: '', spec: null, tolerance: 0.5, actual: null, remarks: '', manual: true }] })}>
+            Add Measurement Point
+          </Button>
+        </Card>
 
-      <Card title="Reference Images (measurement photos / defects)" size="small" style={{ marginTop: 16 }}>
-        <Upload
-          listType="picture-card"
-          accept="image/*"
-          fileList={(report.photos || []).map((p) => ({ uid: p.fileId, name: p.fileName, status: 'done' }))}
-          beforeUpload={handlePhoto}
-          onRemove={(file) => patch({ photos: report.photos.filter((p) => p.fileId !== file.uid) })}
-        >
-          <div><PlusOutlined /><div style={{ marginTop: 6 }}>Add Image</div></div>
-        </Upload>
-      </Card>
+        <Card title="Reference Images (measurement photos / defects)" size="small" style={{ marginTop: 16 }}>
+          <Upload
+            listType="picture-card"
+            accept="image/*"
+            fileList={(report.photos || []).map((p) => ({ uid: p.fileId, name: p.fileName, status: 'done' }))}
+            beforeUpload={handlePhoto}
+            onRemove={(file) => patch({ photos: report.photos.filter((p) => p.fileId !== file.uid) })}
+          >
+            <div><PlusOutlined /><div style={{ marginTop: 6 }}>Add Image</div></div>
+          </Upload>
+        </Card>
+      </ConfigProvider>
 
       <MeasurementChartUpload open={chartOpen} styleNo={order?.styleNo}
         onClose={() => setChartOpen(false)}

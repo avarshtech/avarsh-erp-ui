@@ -8,6 +8,7 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import { listCutReceipts } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import CutPartsReceiptDrawer from './CutPartsReceiptDrawer';
+import { SEWING, can } from '../shared/productionRights';
 
 /** PRD 4.2 — bundles handed over from cutting to a sewing line, with discrepancy detection. */
 const CutPartsReceiptList = () => {
@@ -16,6 +17,7 @@ const CutPartsReceiptList = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const canAdd = can(SEWING, 'add');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,7 +54,7 @@ const CutPartsReceiptList = () => {
         <span style={{ color: 'var(--text-secondary)' }}>
           Receipts start from a Cutting Bundle Issue note; a &gt;{threshold('RECEIPT_DISCREPANCY_PCT', 2)}% quantity difference auto-flags a discrepancy.
         </span>
-        <ActionButton action="create" text="Receive Bundles" onClick={() => setDrawerOpen(true)} />
+        {canAdd && <ActionButton action="create" text="Receive Bundles" onClick={() => setDrawerOpen(true)} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}
         scroll={{ x: 1200 }} pagination={getTablePagination({ pageSize: 10 }, 'receipts')}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Card, Space, DatePicker, InputNumber, Spin, Tag, Alert } from 'antd';
+import { App, Button, Card, ConfigProvider, Space, DatePicker, InputNumber, Spin, Tag, Alert } from 'antd';
 import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
@@ -11,6 +11,7 @@ import {
   listPlans, getPlan, getOperators, getHourlySheet, saveHourlySheet, findHourConflicts, listCutReceipts,
 } from '../../../services/production/sewingService';
 import HourlyGrid from './HourlyGrid';
+import { SEWING, can } from '../shared/productionRights';
 
 const LIGHT_KEY = { GREEN: 'green', YELLOW: 'yellow', RED: 'red' };
 
@@ -36,6 +37,8 @@ const HourlyProductionTab = () => {
   const [dirty, setDirty] = useState(false);
   const [opened, setOpened] = useState(false);
   const [saving, setSaving] = useState(false);
+  // A sheet is saved, new or edited, with one POST: without add it shows read-only (the slot pickers still browse)
+  const readOnly = !can(SEWING, 'add');
   const [loaded, setLoaded] = useState(false);
   const sheetRequest = useRef(0);
   const confirming = useRef(false);
@@ -214,12 +217,12 @@ const HourlyProductionTab = () => {
             <span style={{ color: 'var(--text-secondary)' }}>Manpower:</span>
             <span>planned <strong>{sheet.plannedOperators}</strong></span>
             <span>present</span>
-            <InputNumber size="small" min={0} max={sheet.plannedOperators} value={sheet.presentOperators}
+            <InputNumber size="small" min={0} max={sheet.plannedOperators} value={sheet.presentOperators} disabled={readOnly}
               style={{ width: 64 }} onChange={(v) => editSheet((prev) => ({ ...prev, presentOperators: v ?? 0 }))} />
             {live?.absenteeismPct > (sheet.absenteeismAlertPct ?? 10)
               && <Tag color="red">Absenteeism {live.absenteeismPct}%</Tag>}
           </Space>
-          <ActionButton action="save" text="Save Sheet" loading={saving} onClick={handleSave} />
+          {!readOnly && <ActionButton action="save" text="Save Sheet" loading={saving} onClick={handleSave} />}
         </Space>
         <div style={{ marginTop: 8, color: 'var(--text-secondary)' }}>
           {sheet.sheetNo ? <code>{sheet.sheetNo}</code> : 'Not saved yet'}
@@ -270,8 +273,10 @@ const HourlyProductionTab = () => {
           ))}
       </Card>
 
-      <HourlyGrid sheet={sheet} operators={operators} operations={plan.operations || []}
-        lastOperationId={lastOperationId} targetPerDay={sheet.targetPerDay || 0} onChange={editSheet} />
+      <ConfigProvider componentDisabled={readOnly}>
+        <HourlyGrid sheet={sheet} operators={operators} operations={plan.operations || []}
+          lastOperationId={lastOperationId} targetPerDay={sheet.targetPerDay || 0} onChange={editSheet} />
+      </ConfigProvider>
     </div>
   );
 };

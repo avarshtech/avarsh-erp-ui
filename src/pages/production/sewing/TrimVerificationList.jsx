@@ -9,6 +9,7 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import { listTrimCards, getOrders } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import TrimVerificationDrawer from './TrimVerificationDrawer';
+import { SEWING, can } from '../shared/productionRights';
 
 const FILTERS = ['All', 'Verified', 'Issues found'];
 
@@ -19,6 +20,8 @@ const TrimVerificationList = () => {
   const [rows, setRows] = useState([]);
   const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState('All');
+  // A card is saved, new or edited, with one POST: the server checks add for both
+  const canAdd = can(SEWING, 'add');
   const [loading, setLoading] = useState(true);
   const [drawer, setDrawer] = useState({ open: false, record: null });
 
@@ -65,9 +68,9 @@ const TrimVerificationList = () => {
     { title: 'Outcome', dataIndex: 'outcome', width: 140, render: (v) => <SewingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => setDrawer({ open: true, record: r })} />,
+      render: (_, r) => <ActionButton action={canAdd ? 'edit' : 'view'} size="small" onClick={() => setDrawer({ open: true, record: r })} />,
     },
-  ], [labelOf]);
+  ], [labelOf, canAdd]);
 
   return (
     <Card>
@@ -76,7 +79,7 @@ const TrimVerificationList = () => {
           <span style={{ color: 'var(--text-secondary)' }}>Items load from the order&apos;s BOM — verify each as Correct / Incorrect after a physical check.</span>
           <Segmented options={FILTERS} value={filter} onChange={setFilter} size="small" />
         </Space>
-        <ActionButton action="create" text="New Verification Card" onClick={() => setDrawer({ open: true, record: null })} />
+        {canAdd && <ActionButton action="create" text="New Verification Card" onClick={() => setDrawer({ open: true, record: null })} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={visible} loading={loading}
         scroll={{ x: 1300 }} pagination={getTablePagination({ pageSize: 10 }, 'cards')}

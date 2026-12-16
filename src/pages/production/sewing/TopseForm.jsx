@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Space, Spin, Table, InputNumber, DatePicker, Row, Col, Statistic, Button, Tag } from 'antd';
+import { App, Card, ConfigProvider, Space, Spin, Table, InputNumber, DatePicker, Row, Col, Statistic, Button, Tag } from 'antd';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -12,6 +12,7 @@ import { TOPSE_TRAFFIC_META, CATEGORY_COLORS, topseHourOptions } from '../../../
 import { topseTotals } from '../../../utils/sewingCalc';
 import { getTopse, saveTopse, getOrders } from '../../../services/production/sewingService';
 import useInspectorPicker from './useInspectorPicker';
+import { SEWING, can } from '../shared/productionRights';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -30,6 +31,8 @@ const TopseForm = () => {
   const [report, setReport] = useState(null);
   const [orders, setOrders] = useState([]);
   const [saving, setSaving] = useState(false);
+  // A report is saved, new or edited, with one POST: without add it opens read-only
+  const readOnly = !can(SEWING, 'add');
 
   const greenMax = threshold('TOPSE_GREEN_MAX_DHU', 3);
   const yellowMax = threshold('TOPSE_YELLOW_MAX_DHU', 5);
@@ -155,115 +158,117 @@ const TopseForm = () => {
         backPath="/production/sewing?tab=topse"
         style={{ position: 'sticky', top: 64, zIndex: 10 }}
       >
-        <ActionButton action="save" text="Save Report" loading={saving} onClick={handleSave} />
+        {!readOnly && <ActionButton action="save" text="Save Report" loading={saving} onClick={handleSave} />}
       </PageHeader>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large" wrap align="end">
-          <div>
-            <FieldLabel>Order</FieldLabel>
-            <FormSelect value={report.orderId} style={{ width: 240 }} disabled={isEdit}
-              options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
-              onChange={(v) => {
-                selectOrder(orders.find((o) => o.id === v));
-                patch({ orderId: v });
-              }} />
-          </div>
-          <div>
-            <FieldLabel>Line</FieldLabel>
-            <FormSelect value={report.lineId} style={{ width: 130 }} options={lineOptions}
-              onChange={(v) => patch({ lineId: v })} />
-          </div>
-          <div>
-            <FieldLabel>Date</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(report.reportDate)}
-              onChange={(d) => patch({ reportDate: d.format('YYYY-MM-DD') })} />
-          </div>
-          <div>
-            <FieldLabel>Total Inspected</FieldLabel>
-            <InputNumber aria-label="Total Inspected" min={0} value={report.totalInspected} style={{ width: 110 }} onChange={(v) => patch({ totalInspected: v })} />
-          </div>
-          <div>
-            <FieldLabel>Inspector</FieldLabel>
-            <FormSelect value={report.inspectorId} style={{ width: 200 }} placeholder="Select inspector"
-              options={inspectors.options} loading={inspectors.loading}
-              onSearch={inspectors.onSearch} onOpenChange={inspectors.onOpenChange}
-              onChange={(v) => { inspectors.remember(v); patch({ inspectorId: v ?? null }); }} />
-          </div>
-          <div>
-            <FieldLabel>Traffic Light (GREEN ≤ {greenMax}% · RED &gt; {yellowMax}%)</FieldLabel>
-            <Tag color={lightMeta.color} style={{ fontWeight: 700 }}>{totals.trafficLight} — {lightMeta.label}</Tag>
-          </div>
-        </Space>
-      </Card>
-
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={4}><Card size="small"><Statistic title="Total Defects" value={totals.totalDefects} styles={{ content: { color: totals.totalDefects ? 'var(--error-color)' : undefined } }} /></Card></Col>
-        <Col xs={12} md={4}><Card size="small"><Statistic title="Sent for Rework" value={totals.totalRework} styles={{ content: { color: totals.totalRework ? 'var(--warning-color)' : undefined } }} /></Card></Col>
-        <Col xs={12} md={4}>
-          <Card size="small">
-            <Statistic title="DHU %" value={totals.dhuPct} suffix="%"
-              styles={{ content: { color: `var(--${totals.trafficLight === 'GREEN' ? 'success' : totals.trafficLight === 'YELLOW' ? 'warning' : 'error'}-color)` } }} />
-          </Card>
-        </Col>
-        <Col xs={12} md={4}><Card size="small"><Statistic title="Pass Rate %" value={totals.passRatePct} suffix="%" styles={{ content: { color: totals.passRatePct >= 95 ? 'var(--success-color)' : 'var(--warning-color)' } }} /></Card></Col>
-      </Row>
-
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col xs={24} lg={15}>
-          <Card
-            title="Defects Found (hour-wise)"
-            extra={(
-              <Button icon={<PlusOutlined />} size="small"
-                onClick={() => patch({ defects: [...report.defects, { hour: 1, category: defectCategories[0], defectTypeId: null, count: 1, rework: 0 }] })}>
-                Add Defect
-              </Button>
-            )}
-          >
-            <Table rowKey={(r) => report.defects.indexOf(r)} size="small" columns={columns} dataSource={report.defects} pagination={false}
-              scroll={{ x: 750 }} locale={{ emptyText: 'Log every defect with hour, category, type, count and rework' }} />
-          </Card>
-        </Col>
-        <Col xs={24} lg={9}>
-          <Card title="Top Defects (Pareto)">
-            {totals.pareto.length === 0
-              ? <span style={{ color: 'var(--text-secondary)' }}>No defects logged yet</span>
-              : totals.pareto.map((d) => (
-                <div key={d.defectTypeId} style={{ marginBottom: 10 }}>
-                  <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 2 }}>
-                    <span>{d.defectType} <Tag color={CATEGORY_COLORS[d.category]} style={{ marginInlineStart: 4 }}>{d.category?.replace(' Defects', '')}</Tag></span>
-                    <strong>{d.count} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>({d.sharePct}%)</span></strong>
-                  </Space>
-                  <div style={{ background: 'var(--bg-secondary)', borderRadius: 4, height: 10, overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.round((d.count / totals.paretoMax) * 100)}%`, height: '100%', background: CATEGORY_COLORS[d.category] || 'var(--error-color)', borderRadius: 4 }} />
-                  </div>
-                </div>
-              ))}
-          </Card>
-        </Col>
-      </Row>
-
-      <Card title="Day Summary" size="small">
-        <Space size="large" wrap align="center">
-          <Tag color={lightMeta.color} style={{ fontSize: 14, padding: '4px 12px', fontWeight: 700 }}>{lightMeta.label.toUpperCase()}</Tag>
-          <span>Inspected <strong>{report.totalInspected ?? 0}</strong></span>
-          <span>Defects <strong>{totals.totalDefects}</strong></span>
-          <span>DHU <strong>{totals.dhuPct}%</strong></span>
-          <span>Pass rate <strong>{totals.passRatePct}%</strong></span>
-          <span>Rework <strong>{totals.totalRework}</strong></span>
-          <span>Top defect <strong>{totals.pareto[0]?.defectType || '—'}</strong></span>
-        </Space>
-        <div style={{ marginTop: 12 }}>
-          <FieldLabel>Defects per hour</FieldLabel>
-          <Space wrap>
-            {totals.byHour.map((h) => (
-              <Tag key={h.hour} color={h.peak ? 'red' : h.count ? 'orange' : 'default'}>
-                {h.label}: {h.count}
-              </Tag>
-            ))}
+      <ConfigProvider componentDisabled={readOnly}>
+        <Card style={{ marginBottom: 16 }}>
+          <Space size="large" wrap align="end">
+            <div>
+              <FieldLabel>Order</FieldLabel>
+              <FormSelect value={report.orderId} style={{ width: 240 }} disabled={isEdit || readOnly}
+                options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
+                onChange={(v) => {
+                  selectOrder(orders.find((o) => o.id === v));
+                  patch({ orderId: v });
+                }} />
+            </div>
+            <div>
+              <FieldLabel>Line</FieldLabel>
+              <FormSelect value={report.lineId} style={{ width: 130 }} options={lineOptions}
+                onChange={(v) => patch({ lineId: v })} />
+            </div>
+            <div>
+              <FieldLabel>Date</FieldLabel>
+              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(report.reportDate)}
+                onChange={(d) => patch({ reportDate: d.format('YYYY-MM-DD') })} />
+            </div>
+            <div>
+              <FieldLabel>Total Inspected</FieldLabel>
+              <InputNumber aria-label="Total Inspected" min={0} value={report.totalInspected} style={{ width: 110 }} onChange={(v) => patch({ totalInspected: v })} />
+            </div>
+            <div>
+              <FieldLabel>Inspector</FieldLabel>
+              <FormSelect value={report.inspectorId} style={{ width: 200 }} placeholder="Select inspector"
+                options={inspectors.options} loading={inspectors.loading}
+                onSearch={inspectors.onSearch} onOpenChange={inspectors.onOpenChange}
+                onChange={(v) => { inspectors.remember(v); patch({ inspectorId: v ?? null }); }} />
+            </div>
+            <div>
+              <FieldLabel>Traffic Light (GREEN ≤ {greenMax}% · RED &gt; {yellowMax}%)</FieldLabel>
+              <Tag color={lightMeta.color} style={{ fontWeight: 700 }}>{totals.trafficLight} — {lightMeta.label}</Tag>
+            </div>
           </Space>
-        </div>
-      </Card>
+        </Card>
+
+        <Row gutter={16} style={{ marginBottom: 16 }}>
+          <Col xs={12} md={4}><Card size="small"><Statistic title="Total Defects" value={totals.totalDefects} styles={{ content: { color: totals.totalDefects ? 'var(--error-color)' : undefined } }} /></Card></Col>
+          <Col xs={12} md={4}><Card size="small"><Statistic title="Sent for Rework" value={totals.totalRework} styles={{ content: { color: totals.totalRework ? 'var(--warning-color)' : undefined } }} /></Card></Col>
+          <Col xs={12} md={4}>
+            <Card size="small">
+              <Statistic title="DHU %" value={totals.dhuPct} suffix="%"
+                styles={{ content: { color: `var(--${totals.trafficLight === 'GREEN' ? 'success' : totals.trafficLight === 'YELLOW' ? 'warning' : 'error'}-color)` } }} />
+            </Card>
+          </Col>
+          <Col xs={12} md={4}><Card size="small"><Statistic title="Pass Rate %" value={totals.passRatePct} suffix="%" styles={{ content: { color: totals.passRatePct >= 95 ? 'var(--success-color)' : 'var(--warning-color)' } }} /></Card></Col>
+        </Row>
+
+        <Row gutter={16} style={{ marginBottom: 16 }}>
+          <Col xs={24} lg={15}>
+            <Card
+              title="Defects Found (hour-wise)"
+              extra={(
+                <Button icon={<PlusOutlined />} size="small"
+                  onClick={() => patch({ defects: [...report.defects, { hour: 1, category: defectCategories[0], defectTypeId: null, count: 1, rework: 0 }] })}>
+                  Add Defect
+                </Button>
+              )}
+            >
+              <Table rowKey={(r) => report.defects.indexOf(r)} size="small" columns={columns} dataSource={report.defects} pagination={false}
+                scroll={{ x: 750 }} locale={{ emptyText: 'Log every defect with hour, category, type, count and rework' }} />
+            </Card>
+          </Col>
+          <Col xs={24} lg={9}>
+            <Card title="Top Defects (Pareto)">
+              {totals.pareto.length === 0
+                ? <span style={{ color: 'var(--text-secondary)' }}>No defects logged yet</span>
+                : totals.pareto.map((d) => (
+                  <div key={d.defectTypeId} style={{ marginBottom: 10 }}>
+                    <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 2 }}>
+                      <span>{d.defectType} <Tag color={CATEGORY_COLORS[d.category]} style={{ marginInlineStart: 4 }}>{d.category?.replace(' Defects', '')}</Tag></span>
+                      <strong>{d.count} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>({d.sharePct}%)</span></strong>
+                    </Space>
+                    <div style={{ background: 'var(--bg-secondary)', borderRadius: 4, height: 10, overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.round((d.count / totals.paretoMax) * 100)}%`, height: '100%', background: CATEGORY_COLORS[d.category] || 'var(--error-color)', borderRadius: 4 }} />
+                    </div>
+                  </div>
+                ))}
+            </Card>
+          </Col>
+        </Row>
+
+        <Card title="Day Summary" size="small">
+          <Space size="large" wrap align="center">
+            <Tag color={lightMeta.color} style={{ fontSize: 14, padding: '4px 12px', fontWeight: 700 }}>{lightMeta.label.toUpperCase()}</Tag>
+            <span>Inspected <strong>{report.totalInspected ?? 0}</strong></span>
+            <span>Defects <strong>{totals.totalDefects}</strong></span>
+            <span>DHU <strong>{totals.dhuPct}%</strong></span>
+            <span>Pass rate <strong>{totals.passRatePct}%</strong></span>
+            <span>Rework <strong>{totals.totalRework}</strong></span>
+            <span>Top defect <strong>{totals.pareto[0]?.defectType || '—'}</strong></span>
+          </Space>
+          <div style={{ marginTop: 12 }}>
+            <FieldLabel>Defects per hour</FieldLabel>
+            <Space wrap>
+              {totals.byHour.map((h) => (
+                <Tag key={h.hour} color={h.peak ? 'red' : h.count ? 'orange' : 'default'}>
+                  {h.label}: {h.count}
+                </Tag>
+              ))}
+            </Space>
+          </div>
+        </Card>
+      </ConfigProvider>
     </div>
   );
 };

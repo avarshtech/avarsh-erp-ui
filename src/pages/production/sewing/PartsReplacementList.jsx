@@ -8,6 +8,7 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import { listReplacements, getOrders, setReplacementPartStatus } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import PartsReplacementDrawer from './PartsReplacementDrawer';
+import { SEWING, can } from '../shared/productionRights';
 
 const PART_COLOR = { DELIVERED: 'green', CUT: 'blue', PENDING: 'orange' };
 /** What the cutting room does next to a part in each state. */
@@ -21,6 +22,9 @@ const PartsReplacementList = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const canAdd = can(SEWING, 'add');
+  // Marking a part cut or delivered is an update on the server
+  const canUpdate = can(SEWING, 'update');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -78,19 +82,19 @@ const PartsReplacementList = () => {
           <span style={{ color: 'var(--text-secondary)' }}>bundle {p.serialNo || '—'}</span>
           <span style={{ color: 'var(--text-secondary)' }}>{labelOf('DAMAGE_REASON', p.reason)}</span>
           {p.replacedDate && <span style={{ color: 'var(--success-color)' }}>delivered {dayjs(p.replacedDate).format('DD-MMM')}</span>}
-          {NEXT_STEP[p.status] && (
+          {canUpdate && NEXT_STEP[p.status] && (
             <Button size="small" onClick={() => advance(record, p)}>{NEXT_STEP[p.status].label}</Button>
           )}
         </Space>
       ))}
     </Space>
-  ), [advance, labelOf]);
+  ), [advance, labelOf, canUpdate]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Replacements must go back into the original bundle serial; expand a request to advance each part as cutting re-cuts and delivers it.</span>
-        <ActionButton action="create" text="New Replacement Request" onClick={() => setDrawerOpen(true)} />
+        {canAdd && <ActionButton action="create" text="New Replacement Request" onClick={() => setDrawerOpen(true)} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}
         expandable={{ expandedRowRender }}

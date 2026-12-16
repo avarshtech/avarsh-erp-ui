@@ -8,6 +8,7 @@ import RecordLink from '../../../components/RecordLink';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { listPlans } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
+import { SEWING, can } from '../shared/productionRights';
 
 /** PRD 4.1 — sewing line allocation with SAM-based targets. */
 const SewingPlanList = () => {
@@ -15,6 +16,8 @@ const SewingPlanList = () => {
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const canAdd = can(SEWING, 'add');
+  const canUpdate = can(SEWING, 'update');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,15 +45,16 @@ const SewingPlanList = () => {
     { title: 'Status', dataIndex: 'status', width: 120, render: (v) => <SewingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => navigate(`/production/sewing/plan/${r.id}`)} />,
+      // Without the right to change it, the plan opens read-only
+      render: (_, r) => <ActionButton action={canUpdate ? 'edit' : 'view'} size="small" onClick={() => navigate(`/production/sewing/plan/${r.id}`)} />,
     },
-  ], [navigate]);
+  ], [navigate, canUpdate]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Target/Hour = (Operators × 60) ÷ SAM × Target Efficiency % — recalculates live in the plan.</span>
-        <ActionButton action="create" text="New Production Plan" onClick={() => navigate('/production/sewing/plan/new')} />
+        {canAdd && <ActionButton action="create" text="New Production Plan" onClick={() => navigate('/production/sewing/plan/new')} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}
         scroll={{ x: 1200 }} pagination={getTablePagination({ pageSize: 10 }, 'plans')}
