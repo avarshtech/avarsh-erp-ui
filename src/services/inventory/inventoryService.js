@@ -254,11 +254,13 @@ const buildAccessoriesOffendingLines = (grn) =>
 // and will mis-label any mock GRN whose source type is already 'Accessories' as
 // 'Fabric'. Fixing the adapter risks the GRN list screen, so this is surgical.
 const detectGRNCategory = (g) => {
-  if (Array.isArray(g?.items) && g.items.length > 0) return 'Accessories';
+  // adaptGRN gives every GRN a type and copies its line items into `items`, so `items` cannot tell
+  // the two apart: reading it first labelled every fabric receipt Accessories and checked its lines
+  // against the trims rule. The type decides; roll lines are the fallback for a GRN without one.
+  if (g?.type === 'Fabric' || g?.type === 'Accessories') return g.type;
   const hasRollLines = Array.isArray(g?.lineItems)
-    && g.lineItems.some((li) => li && typeof li === 'object' && Array.isArray(li.rolls));
-  if (hasRollLines) return 'Fabric';
-  return g?.type === 'Accessories' ? 'Accessories' : 'Fabric';
+    && g.lineItems.some((li) => li && typeof li === 'object' && Array.isArray(li.rolls) && li.rolls.length > 0);
+  return hasRollLines ? 'Fabric' : 'Accessories';
 };
 
 const ALLOWANCE_PAGE_SIZE = 100;

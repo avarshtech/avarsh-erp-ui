@@ -45,6 +45,18 @@ describe('getAllowanceExceedGRNs', () => {
     expect(flagged.map((g) => g.id)).toEqual([1, 5]);
   });
 
+  test('a fabric receipt is reported as Fabric and checked by its rolls', async () => {
+    // Two rolls of 60 against a balance of 100 with a 5% allowance: 20% over.
+    const roll = { itemCode: 'FAB', balance: 100, defaultAllowance: 5, receivingQty: 60 };
+    grns = [
+      { id: 7, grnNumber: 'GRN-7', grnType: 'Fabric', status: 'QC_Pending', lineItems: [{ poLineItemId: 7, receivingQty: 120, rolls: [roll, roll] }] },
+      overReceived(8),
+    ];
+    const flagged = await getAllowanceExceedGRNs({ dateStart: '2026-10-01', dateEnd: '2026-10-31' });
+    expect(flagged.map((g) => [g.id, g.type])).toEqual([[7, 'Fabric'], [8, 'Accessories']]);
+    expect(flagged[0].offendingLines).toMatchObject([{ type: 'Fabric', itemCode: 'FAB', receivedQty: 120, excessQty: 20 }]);
+  });
+
   test('asks for nothing without a full range', async () => {
     expect(await getAllowanceExceedGRNs({ dateStart: '2026-10-01' })).toEqual([]);
     expect(requested).toHaveLength(0);
