@@ -145,6 +145,7 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
       onSelectRow={handleSelect}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search code or name..."
       renderForm={() => (
         <div style={{ padding: 24 }}>

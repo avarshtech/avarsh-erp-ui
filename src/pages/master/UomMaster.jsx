@@ -179,6 +179,7 @@ const UomMaster = ({ onDirtyChange }) => {
       onSelectRow={handleSelect}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       renderForm={() => (
           <div style={{ padding: 24 }}>
             <div className="master-form-header" style={{

@@ -151,6 +151,7 @@ const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
       onSelectRow={handleSelect}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       renderForm={() => (
         <div style={{ padding: 24 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, borderBottom: '1px solid var(--border-color, #f0f0f0)', paddingBottom: 16 }}>

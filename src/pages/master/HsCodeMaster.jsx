@@ -149,6 +149,7 @@ const HsCodeMaster = ({ onDirtyChange }) => {
       onSelectRow={openForm}
       onSearch={setSearchText}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search by code or description..."
       renderForm={() => (
         <div style={FORM_PADDING}>

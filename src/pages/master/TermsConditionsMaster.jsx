@@ -248,6 +248,7 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
       onSelectRow={handleSelect}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search terms & conditions..."
       renderForm={() => (
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

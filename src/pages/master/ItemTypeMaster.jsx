@@ -245,6 +245,7 @@ const ItemTypeMaster = ({ onDirtyChange }) => {
       onSelectRow={handleSelect}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       renderForm={() => (
           <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
             <div className="master-form-header" style={{

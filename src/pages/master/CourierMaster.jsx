@@ -159,6 +159,7 @@ const CourierMaster = ({ onDirtyChange }) => {
       onSelectRow={openForm}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search couriers..."
       renderForm={() => (
         <div style={{ padding: 24 }}>

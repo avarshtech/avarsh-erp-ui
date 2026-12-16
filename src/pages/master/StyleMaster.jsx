@@ -353,6 +353,7 @@ const StyleMaster = ({ onDirtyChange }) => {
       onSelectRow={handleSelect}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search by style no, garment or buyer..."
       renderForm={() => (
           <div style={{ height: '100%', overflowY: 'auto' }}>

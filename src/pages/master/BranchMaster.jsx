@@ -164,6 +164,7 @@ const BranchMaster = ({ onDirtyChange }) => {
       onSelectRow={openForm}
       onSearch={handleSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search branches..."
       renderForm={() => (
         <div style={{ padding: 24 }}>
