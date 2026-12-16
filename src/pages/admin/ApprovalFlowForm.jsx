@@ -14,6 +14,7 @@ import FlowSummaryPreview from './components/FlowSummaryPreview';
 import FlowConditionEditor from './components/FlowConditionEditor';
 import FlowLevelPipeline from './components/FlowLevelPipeline';
 import FlowLockedBanner from './components/FlowLockedBanner';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -106,7 +107,8 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
           allowReferBack: l.allowReferBack ?? true,
           allowReject: l.allowReject ?? true,
         })),
-        version: editingFlow?.version,
+        // The version the drawer loaded, not the list row's, which may be older.
+        version: (loadedFlow ?? editingFlow)?.version,
       };
       if (isEditing) {
         await updateApprovalFlow(editingFlow.id, payload);
@@ -118,11 +120,12 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
       onSuccess?.();
     } catch (err) {
       if (err.errorFields) return;
-      message.error(err.response?.data?.message || 'Failed to save approval flow');
+      // The request's own error (a conflict dialog or the server's message) has been shown already.
+      toastUnlessHandled(message, err, 'Failed to save approval flow');
     } finally {
       setSubmitting(false);
     }
-  }, [form, isEditing, editingFlow, onSuccess, message]);
+  }, [form, isEditing, editingFlow, loadedFlow, onSuccess, message]);
 
   return (
     <Drawer
