@@ -16,7 +16,8 @@ const MATCHES = 50;
  * `unitId` and `departmentId` narrow the list, and a change of either asks again: the old unit's rows are not
  * offered while the new ones load. With `needsUnit` the list stays empty until a unit is chosen.
  *
- * Spread `selectProps` onto the Select. Call `pick(id)` from its onChange to keep that employee's list record in
+ * Spread `selectProps` onto the Select (it sets onSelect, so an employee chosen after typing keeps its label once
+ * the typed text clears). Call `pick(id)` from its onChange to keep that employee's list record in
  * `picked`, for details its label does not carry; the rows themselves change as the user types. `refresh()` asks
  * the server again.
  */
@@ -37,15 +38,29 @@ const useEmployeePicker = ({ unitId, departmentId, needsUnit = false, firstPage 
     refresh();
   }, [unitId, departmentId, refresh]);
 
+  // Employees chosen in this picker stay among its options. One found by typing would otherwise leave
+  // the list when the select clears the typed text, and the select would show the bare id.
+  const [chosen, setChosen] = useState(() => new Map());
+  const onSelect = useCallback((id) => {
+    const row = rows.find((e) => e.id === id);
+    if (row) setChosen((prev) => (prev.get(id) === row ? prev : new Map(prev).set(id, row)));
+  }, [rows]);
+  const offered = useMemo(() => {
+    if (!chosen.size) return rows;
+    const ids = new Set(rows.map((e) => e.id));
+    return [...rows, ...[...chosen.values()].filter((e) => !ids.has(e.id))];
+  }, [rows, chosen]);
+
   const [picked, setPicked] = useState(null);
-  const pick = useCallback((id) => setPicked(rows.find((e) => e.id === id) ?? null), [rows]);
+  const pick = useCallback((id) => setPicked(offered.find((e) => e.id === id) ?? null), [offered]);
 
   const selectProps = useMemo(() => ({
-    options: employeeOptions(rows),
+    options: employeeOptions(offered),
     onSearch,
     onOpenChange,
+    onSelect,
     notFoundContent: loading ? 'Loading employees…' : undefined,
-  }), [rows, onSearch, onOpenChange, loading]);
+  }), [offered, onSearch, onOpenChange, onSelect, loading]);
 
   return { selectProps, loading, picked, pick, refresh };
 };
