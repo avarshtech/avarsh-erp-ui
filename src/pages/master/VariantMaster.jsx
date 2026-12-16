@@ -9,14 +9,16 @@ import PermissionGuard from '../../components/PermissionGuard';
 
 const MODULE_ID = 'master-data';
 
-// Data type options for attribute configuration
+// Data type options for attribute configuration. Dropdown and Multi-Select cannot be chosen: the API keeps
+// no option list and Item Master asks for free text, so the options typed here were dropped on save (U295).
+// They stay listed, so an attribute that already has one still shows its type.
 const DATA_TYPES = [
   { value: 'string', label: 'Text' },
   { value: 'number', label: 'Number' },
   { value: 'boolean', label: 'Yes/No' },
   { value: 'date', label: 'Date' },
-  { value: 'select', label: 'Dropdown' },
-  { value: 'multiselect', label: 'Multi-Select' },
+  { value: 'select', label: 'Dropdown', disabled: true },
+  { value: 'multiselect', label: 'Multi-Select', disabled: true },
 ];
 
 const VariantMaster = ({ onDirtyChange }) => {
@@ -67,7 +69,7 @@ const VariantMaster = ({ onDirtyChange }) => {
     setSelectedId(null);
     setIsEditing(true);
     form.resetFields();
-    form.setFieldsValue({ dataType: 'string', values: [] });
+    form.setFieldsValue({ dataType: 'string' });
     markDirty(false);
     setTimeout(() => { skipDirty.current = false; }, 300);
   };
@@ -83,7 +85,6 @@ const VariantMaster = ({ onDirtyChange }) => {
     form.setFieldsValue({
       ...record,
       attributeName: record.attributeName || record.name,
-      values: record.values || [],
     });
     markDirty(false);
     setTimeout(() => { skipDirty.current = false; }, 300);
@@ -179,7 +180,6 @@ const VariantMaster = ({ onDirtyChange }) => {
   };
 
   const isReadOnly = selectedId && !canUpdate;
-  const dataType = Form.useWatch('dataType', form);
 
   return (
     <MasterSplitView orderBy="id"
@@ -257,20 +257,6 @@ const VariantMaster = ({ onDirtyChange }) => {
                   options={DATA_TYPES}
                 />
               </Form.Item>
-              {(dataType === 'select' || dataType === 'multiselect') && (
-                <Form.Item 
-                  name="values" 
-                  label="Dropdown Options"
-                  tooltip="Type and press enter to add values"
-                >
-                  <Select 
-                    mode="tags" 
-                    placeholder="Type and press enter to add values" 
-                    style={{ width: '100%' }} 
-                    tokenSeparators={[',']} 
-                  />
-                </Form.Item>
-              )}
             </Form>
           </div>
       )}
