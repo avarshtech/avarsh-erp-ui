@@ -36,7 +36,7 @@ import {
 import { hasPermission } from '../../utils/permissions';
 import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
-import { EMAIL_REGEX, GSTIN_REGEX, IFSC_REGEX, PAN_REGEX, SWIFT_REGEX } from '../../utils/partyValidation';
+import { EMAIL_REGEX, GSTIN_REGEX, IFSC_REGEX, PAN_REGEX, PARTY_NAME_MESSAGE, PARTY_NAME_REGEX, SWIFT_REGEX } from '../../utils/partyValidation';
 
 const { Text, Title } = Typography;
 
@@ -622,7 +622,7 @@ const SupplierMaster = () => {
                 label="Supplier Name"
                 rules={[
                   { required: true, message: 'Supplier Name is required' },
-                  { pattern: /^[a-zA-Z\s]+$/, message: 'Only letters and spaces allowed' },
+                  { pattern: PARTY_NAME_REGEX, message: PARTY_NAME_MESSAGE },
                 ]}
               >
                 <Input
