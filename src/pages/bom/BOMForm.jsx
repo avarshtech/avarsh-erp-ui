@@ -38,7 +38,7 @@ import { toastUnlessHandled } from '../../utils/apiError';
 import { useTheme } from '../../context/ThemeContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import { hasPermission } from '../../utils/permissions';
-import { createBom, updateBom, getBomById, releaseBom, reopenBom } from '../../services/bom/bomService';
+import { createBom, updateBom, getBomById, getBomByOrderNo, releaseBom, reopenBom } from '../../services/bom/bomService';
 import { getActiveProcesses } from '../../services/master/processService';
 import { getOrderByOrderNo, getRecentOrders } from '../../services/orders/orderService';
 import { searchItems, getItemMetaData, getItemsByIds } from '../../services/master/itemService';
@@ -46,6 +46,7 @@ import { getActiveParts } from '../../services/master/partsService';
 import { uploadFile, deleteFile, downloadFileAsBlob, getFilesByEntity } from '../../services/core/fileService';
 import {
   BOM_STATUS,
+  EDITABLE_STATUSES,
   QTY_CALC_BASIS,
   CONSUMPTION_MODE,
   CONSUMPTION_MODE_OPTIONS,
@@ -533,6 +534,44 @@ const BOMForm = () => {
 
   const ORDER_NO_PATTERN = /^SG\/\d{2}-\d{2}\/\d{4,}$/;
 
+  /** Forgets the looked-up order, so nothing is built against an order the form did not accept. */
+  const clearOrder = () => {
+    setOrderId(null);
+    setOrderNo('');
+    setStyleNo('');
+    setGarmentName('');
+    setMaterial('');
+    setBuyerName('');
+    setColors([]);
+    setOrderLineSummary([]);
+    setOrderQty(null);
+    setSelectedStyleId(null);
+    loadStyleImage(null);
+  };
+
+  /**
+   * An order has one BOM (the API refuses a second at Create). Offers the existing one: opened
+   * for edit when the user may edit it, otherwise found in the BOM list.
+   */
+  const offerExistingBom = (existingOrderNo, bom) => {
+    const canOpen = hasPermission('bom', 'update') && EDITABLE_STATUSES.includes(bom.status);
+    modal.confirm({
+      title: `${existingOrderNo} already has a BOM`,
+      content: `An order can have only one BOM. ${canOpen ? 'Open it and make your changes there?' : 'Find it in the BOM list?'} What you entered on this page is not kept.`,
+      okText: canOpen ? 'Open BOM' : 'Show in BOM list',
+      cancelText: 'Stay here',
+      onOk: () => {
+        // The edit route reuses this form instance: start it clean before it loads the BOM.
+        setLines([createEmptyLine()]);
+        setRemarks('');
+        setIsDirty(false);
+        clearDirty();
+        if (canOpen) navigate(`/bom/edit/${bom.id}`, { replace: true });
+        else navigate(`/bom/list?q=${encodeURIComponent(existingOrderNo)}`);
+      },
+    });
+  };
+
   const handleOrderNoBlur = async (eOrVal) => {
     const val = (typeof eOrVal === 'string' ? eOrVal : eOrVal?.target?.value)?.trim();
     if (!val || val === orderNo) return;
@@ -543,6 +582,14 @@ const BOMForm = () => {
       if (order.status?.toUpperCase() !== 'CONFIRMED') {
         message.error('Order is not confirmed. Only confirmed orders can be used for BOM creation.');
         setOrderLoading(false);
+        return;
+      }
+
+      // A 404 here means the order has no BOM yet, the expected answer: asked silently.
+      const existing = await getBomByOrderNo(order.orderNo, { silent: true }).catch(() => null);
+      if (existing?.id) {
+        clearOrder();
+        offerExistingBom(order.orderNo, existing);
         return;
       }
 
@@ -591,17 +638,7 @@ const BOMForm = () => {
       setIsDirty(true);
     } catch {
       // Error toast is shown by the global interceptor with backend message
-      setOrderId(null);
-      setOrderNo('');
-      setStyleNo('');
-      setGarmentName('');
-      setMaterial('');
-      setBuyerName('');
-      setColors([]);
-      setOrderLineSummary([]);
-      setOrderQty(null);
-      setSelectedStyleId(null);
-      loadStyleImage(null);
+      clearOrder();
     } finally {
       setOrderLoading(false);
     }
