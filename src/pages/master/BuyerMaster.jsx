@@ -190,16 +190,17 @@ const BuyerMaster = () => {
     setUnsavedChanges(false);
   };
 
-  // Handle Delete
+  // Deactivate: the API's delete only sets the buyer inactive (and refuses one with orders); the list
+  // returns active buyers only, so it leaves the list (U290)
   const handleDelete = async (id) => {
     setDeletingId(id);
     try {
       await deleteBuyer(id);
       removeItem('buyers', id);
-      message.success('Buyer deleted successfully');
+      message.success('Buyer deactivated');
     } catch (error) {
       // Error toast already shown by axiosInstance interceptor
-      console.error('Failed to delete buyer:', error);
+      console.error('Failed to deactivate buyer:', error);
     } finally {
       setDeletingId(null);
     }
@@ -220,7 +221,8 @@ const BuyerMaster = () => {
 
       const buyerData = {
         ...values,
-        active: true,
+        // The buyer's own state: a hard-coded true reactivated an inactive buyer on any edit (U290)
+        active: editingBuyer ? editingBuyer.active !== false : true,
         swiftCode: values.swiftCode?.toUpperCase() || null,
         approvedUnits: approvedUnits.filter((u) => u.unitId).map(({ key, ...u }) => u),
         shippingLocations: shippingLocations.map(({ key, ...loc }) => ({
@@ -434,13 +436,15 @@ const BuyerMaster = () => {
           {canUpdate && (
             <ActionButton action="edit" onClick={() => handleEdit(record)} />
           )}
-          {canDelete && (
+          {canDelete && record.active !== false && (
             <DeleteConfirm
-              recordLabel={record.name}
+              title="Deactivate"
+              description={`Deactivate "${record.name}"? It leaves this list and every buyer picker.`}
+              okText="Deactivate"
               onConfirm={() => handleDelete(record.id)}
               loading={deletingId === record.id}
             >
-              <ActionButton action="delete" />
+              <ActionButton action="delete" tooltip="Deactivate" />
             </DeleteConfirm>
           )}
         </Space>

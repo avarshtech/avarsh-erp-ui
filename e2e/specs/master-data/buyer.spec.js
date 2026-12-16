@@ -11,7 +11,7 @@
  *   - Shipping locations sub-list: add / edit / delete rows + sub-modal validation
  *   - Postal-code lookup (api.zippopotam.us) — network-tolerant
  *   - Edit: name locked, Update gated until dirty
- *   - View drawer sections; Delete = soft (POST active:false)
+ *   - View drawer sections; Deactivate = soft delete (DELETE /buyers/{id} sets active:false)
  *
  * Source of truth: e2e/plan/inventory-masters-core.md §1
  */
@@ -20,7 +20,6 @@ import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import {
   antTableWaitForData,
-  antPopconfirmYes,
   antDrawerClose,
 } from '../../helpers/antd-helpers.js';
 import { ensureSessionActive, goToMasterEntity } from '../../helpers/navigation.js';
@@ -391,7 +390,7 @@ test.describe.serial('Buyer — CRUD', () => {
       await antDrawerClose(page);
     });
 
-    test('Delete: soft delete via DELETE /buyers/{id}', async ({ page }) => {
+    test('Deactivate: soft delete via DELETE /buyers/{id}', async ({ page }) => {
       const seed = buyerPayload({ name: `E2E DelBuyer ${STAMP()}` });
       const { response: seedResp } = await api.post('/buyers', seed);
       expect(seedResp.ok()).toBeTruthy();
@@ -401,12 +400,13 @@ test.describe.serial('Buyer — CRUD', () => {
       await searchBuyers(page, seed.name);
       await page.locator('.ant-table-row').filter({ hasText: seed.name }).locator('.anticon-delete').click();
 
+      // The action reads Deactivate: the API's delete only sets the buyer inactive
       const [resp] = await Promise.all([
         page.waitForResponse((r) => /\/buyers\/\d+/.test(r.url()) && r.request().method() === 'DELETE'),
-        antPopconfirmYes(page),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click(),
       ]);
       expect(resp.status()).toBeLessThan(300);
-      await expect(page.locator('.ant-message').getByText(/Buyer deleted successfully/i)).toBeVisible({ timeout: 8000 });
+      await expect(page.locator('.ant-message').getByText(/Buyer deactivated/i)).toBeVisible({ timeout: 8000 });
 
       // soft delete: row disappears from the refreshed list, or remains flagged Inactive
       await antTableWaitForData(page);
