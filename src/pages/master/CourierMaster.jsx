@@ -15,10 +15,12 @@ const MODULE_ID = 'couriers';
  * picks a carrier either way; the flag is what hides the tracking number and
  * freight cost for a walk-over to the buying office.
  */
+/** The list's search: courier name. */
+const matchesSearch = (c, query) => (c.name || '').toLowerCase().includes(query.trim());
+
 const CourierMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -39,7 +41,6 @@ const CourierMaster = ({ onDirtyChange }) => {
       // includeInactive: a retired carrier must stay visible here to be revived
       const { data: list } = await getAllCouriers(true);
       setData(list || []);
-      setFilteredData(list || []);
     } catch (e) {
       toastUnlessHandled(message, e, 'Failed to load couriers');
     } finally {
@@ -137,11 +138,6 @@ const CourierMaster = ({ onDirtyChange }) => {
     });
   }, [modal, selectedId, loadData, handleCancel, message]);
 
-  const handleSearch = useCallback((value) => {
-    const lower = value.trim().toLowerCase();
-    setFilteredData(data.filter((c) => (c.name || '').toLowerCase().includes(lower)));
-  }, [data]);
-
   const isReadOnly = !!selectedId && !canUpdate;
 
   return (
@@ -150,14 +146,14 @@ const CourierMaster = ({ onDirtyChange }) => {
       title="Couriers"
       subtitle="Sampling"
       addLabel="Add Courier"
-      data={filteredData}
+      data={data}
       columns={columns}
       loading={loading}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={openForm}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search couriers..."

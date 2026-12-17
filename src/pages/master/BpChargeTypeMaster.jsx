@@ -8,10 +8,15 @@ import { BP_MASTERS_MODULE_ID } from '../../utils/billPassingConstants';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
 
+/** The list's search: code or name. */
+const matchesSearch = (r, query) => {
+  const q = query.trim();
+  return (r.name || '').toLowerCase().includes(q) || (r.code || '').toLowerCase().includes(q);
+};
+
 const BpChargeTypeMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -31,7 +36,6 @@ const BpChargeTypeMaster = ({ onDirtyChange }) => {
     try {
       const list = await listChargeTypes();
       setData(list);
-      setFilteredData(list);
     } catch (e) {
       message.error(e.message || 'Failed to load charge types');
     } finally {
@@ -123,11 +127,6 @@ const BpChargeTypeMaster = ({ onDirtyChange }) => {
     });
   }, [modal, selectedId, loadData, handleCancel, message]);
 
-  const handleSearch = useCallback((value) => {
-    const lower = value.trim().toLowerCase();
-    setFilteredData(data.filter((r) => (r.name || '').toLowerCase().includes(lower) || (r.code || '').toLowerCase().includes(lower)));
-  }, [data]);
-
   const isReadOnly = !!selectedId && !canAdd;
 
   return (
@@ -136,14 +135,14 @@ const BpChargeTypeMaster = ({ onDirtyChange }) => {
       title="Charge Types"
       subtitle="Bill Passing"
       addLabel="Add Charge Type"
-      data={filteredData}
+      data={data}
       columns={columns}
       loading={loading}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search code or name..."

@@ -12,10 +12,13 @@ import {
 
 const MODULE_ID = 'inventory-qc';
 
+/** The list's search: name or description. */
+const matchesSearch = (item, query) => item.name?.toLowerCase().includes(query)
+  || (item.description && item.description.toLowerCase().includes(query));
+
 const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -37,7 +40,6 @@ const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
     try {
       const list = await getTrimsQCCriteria();
       setData(list);
-      setFilteredData(list);
     } catch {
       message.error('Failed to load criteria');
     } finally {
@@ -86,12 +88,10 @@ const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
         const version = data.find((d) => d.id === selectedId)?.version;
         const updated = await updateTrimsQCCriterion(selectedId, { ...values, version });
         setData((prev) => prev.map((d) => d.id === selectedId ? updated : d));
-        setFilteredData((prev) => prev.map((d) => d.id === selectedId ? updated : d));
         message.success('Criterion updated');
       } else {
         const created = await createTrimsQCCriterion(values);
         setData((prev) => [...prev, created]);
-        setFilteredData((prev) => [...prev, created]);
         message.success('Criterion created');
       }
       markDirty(false);
@@ -131,25 +131,20 @@ const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(data.filter((item) => item.name?.toLowerCase().includes(lower) || (item.description && item.description.toLowerCase().includes(lower))));
-  };
-
   return (
     <MasterSplitView orderBy="id"
       assistant={{ form, markDirty: () => markDirty(true) }}
       title="Trims QC Criteria"
       subtitle="Quality Control"
       addLabel="Add Criterion"
-      data={filteredData}
+      data={data}
       columns={columns}
       loading={loading}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       renderForm={() => (

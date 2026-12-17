@@ -10,10 +10,12 @@ import PermissionGuard from '../../components/PermissionGuard';
 
 const MODULE_ID = 'parts-master';
 
+/** The list's search: part name. */
+const matchesSearch = (item, query) => item.partName?.toLowerCase().includes(query);
+
 const PartsMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -34,7 +36,6 @@ const PartsMaster = ({ onDirtyChange }) => {
       const result = await getAllParts();
       const list = Array.isArray(result) ? result : (result?.data || []);
       setData(list);
-      setFilteredData(list);
     } catch {
       message.error('Failed to load parts');
     } finally {
@@ -145,15 +146,6 @@ const PartsMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(
-      data.filter((item) =>
-        item.partName?.toLowerCase().includes(lower)
-      )
-    );
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -162,14 +154,14 @@ const PartsMaster = ({ onDirtyChange }) => {
       title="Parts"
       subtitle="Manufacturing"
       addLabel="Add Part"
-      data={filteredData}
+      data={data}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       loading={loading}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search parts..."

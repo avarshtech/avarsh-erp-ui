@@ -18,11 +18,18 @@ const MODULE_ID = 'branches';
  * The head office is seeded from the company profile and is where everything
  * lands until a second branch exists.
  */
+/** The list's search: branch code, name or city. */
+const matchesSearch = (b, query) => {
+  const q = query.trim();
+  return (b.branchCode || '').toLowerCase().includes(q)
+    || (b.branchName || '').toLowerCase().includes(q)
+    || (b.city || '').toLowerCase().includes(q);
+};
+
 const BranchMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { refresh: refreshBranches } = useBranch();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -42,7 +49,6 @@ const BranchMaster = ({ onDirtyChange }) => {
     try {
       const { data: list } = await getAllBranches();
       setData(list || []);
-      setFilteredData(list || []);
     } catch (e) {
       toastUnlessHandled(message, e, 'Failed to load branches');
     } finally {
@@ -138,14 +144,6 @@ const BranchMaster = ({ onDirtyChange }) => {
     });
   }, [modal, selectedId, loadData, refreshBranches, handleCancel, message]);
 
-  const handleSearch = useCallback((value) => {
-    const lower = value.trim().toLowerCase();
-    setFilteredData(data.filter((b) =>
-      (b.branchCode || '').toLowerCase().includes(lower)
-      || (b.branchName || '').toLowerCase().includes(lower)
-      || (b.city || '').toLowerCase().includes(lower)));
-  }, [data]);
-
   const isReadOnly = !!selectedId && !canUpdate;
   const selected = data.find((b) => b.id === selectedId);
 
@@ -155,14 +153,14 @@ const BranchMaster = ({ onDirtyChange }) => {
       title="Branches"
       subtitle="Organisation"
       addLabel="Add Branch"
-      data={filteredData}
+      data={data}
       columns={columns}
       loading={loading}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={openForm}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search branches..."

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, InputNumber, Switch, Typography, Row, Col } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -12,10 +12,13 @@ import PermissionGuard from '../../components/PermissionGuard';
 
 const MODULE_ID = 'payment-terms';
 
+/** The list's search: name or description. */
+const matchesSearch = (item, query) => item.name?.toLowerCase().includes(query)
+  || item.description?.toLowerCase().includes(query);
+
 const PaymentTermsMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { paymentTerms, addItem, updateItem, removeItem } = useStore();
-  const [filteredData, setFilteredData] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -28,10 +31,6 @@ const PaymentTermsMaster = ({ onDirtyChange }) => {
   const canUpdate = hasPermission(MODULE_ID, 'update');
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
-
-  useEffect(() => {
-    setFilteredData(paymentTerms);
-  }, [paymentTerms]);
 
   const columns = [
     {
@@ -173,16 +172,6 @@ const PaymentTermsMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(
-      paymentTerms.filter((item) =>
-        item.name?.toLowerCase().includes(lower) ||
-        item.description?.toLowerCase().includes(lower)
-      )
-    );
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -191,13 +180,13 @@ const PaymentTermsMaster = ({ onDirtyChange }) => {
       title="Payment Terms"
       subtitle="Order Entry"
       addLabel="Add Payment Terms"
-      data={filteredData}
+      data={paymentTerms}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search payment terms..."

@@ -17,6 +17,10 @@ const { Text } = Typography;
 
 const MODULE_ID = 'terms-conditions';
 
+/** The list's search: name, or the description's text without its markup. */
+const matchesSearch = (item, query) => item.name?.toLowerCase().includes(query)
+  || (item.description && item.description.replace(/<[^>]+>/g, '').toLowerCase().includes(query));
+
 const TermsConditionsMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const {
@@ -30,7 +34,6 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
     removeItem,
   } = useStore();
 
-  const [filteredData, setFilteredData] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -48,7 +51,6 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
   // Fetch data on mount
   const fetchData = useCallback(async (force = false) => {
     if (!force && isCacheValid('termsConditions') && termsConditions?.length > 0) {
-      setFilteredData(termsConditions);
       return;
     }
 
@@ -61,7 +63,6 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
           ? Array.isArray(response.data) ? response.data : [response.data]
           : response?.content || [];
       setData('termsConditions', data);
-      setFilteredData(data);
     } catch (error) {
       console.error('Failed to fetch terms & conditions:', error);
       message.error('Failed to load terms & conditions');
@@ -73,13 +74,6 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
   useEffect(() => {
     fetchData();
   }, []);
-
-  // Sync local state with store
-  useEffect(() => {
-    if (termsConditions?.length > 0) {
-      setFilteredData(termsConditions);
-    }
-  }, [termsConditions]);
 
   const columns = [
     {
@@ -220,17 +214,6 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(
-      (termsConditions || []).filter(
-        (item) =>
-          item.name?.toLowerCase().includes(lower) ||
-          (item.description && item.description.replace(/<[^>]+>/g, '').toLowerCase().includes(lower))
-      )
-    );
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -239,14 +222,14 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
       title="Terms & Conditions"
       subtitle="Purchase Order"
       addLabel="Add Terms"
-      data={filteredData}
+      data={termsConditions || []}
       columns={columns}
       loading={storeLoading.termsConditions}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search terms & conditions..."

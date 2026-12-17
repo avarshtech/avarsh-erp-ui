@@ -11,10 +11,14 @@ import PermissionGuard from '../../components/PermissionGuard';
 
 const MODULE_ID = 'overhead-master';
 
+/** The list's search: name, description or category. */
+const matchesSearch = (item, query) => item.overheadName?.toLowerCase().includes(query)
+  || item.description?.toLowerCase().includes(query)
+  || item.category?.toLowerCase().includes(query);
+
 const OverheadMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -35,7 +39,6 @@ const OverheadMaster = ({ onDirtyChange }) => {
       const result = await getAllOverheads();
       const list = Array.isArray(result) ? result : (result?.data || []);
       setData(list);
-      setFilteredData(list);
     } catch {
       message.error('Failed to load overheads');
     } finally {
@@ -146,17 +149,6 @@ const OverheadMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(
-      data.filter((item) =>
-        item.overheadName?.toLowerCase().includes(lower) ||
-        item.description?.toLowerCase().includes(lower) ||
-        item.category?.toLowerCase().includes(lower)
-      )
-    );
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -165,14 +157,14 @@ const OverheadMaster = ({ onDirtyChange }) => {
       title="Overheads"
       subtitle="Cost Categories"
       addLabel="Add Overhead"
-      data={filteredData}
+      data={data}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       loading={loading}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search overheads..."

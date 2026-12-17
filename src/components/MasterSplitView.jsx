@@ -23,6 +23,7 @@ const MasterSplitView = ({
   rowKey = "id",
   searchPlaceholder = "Search...",
   onSearch,
+  searchFilter,
   assistant,
   orderBy,
   isDirty = false,
@@ -44,14 +45,25 @@ const MasterSplitView = ({
     });
   };
   const search = (text) => { setSearchText(text); onSearch?.(text); };
+  // Opt-in filtering here: a master that passes `searchFilter(record, query)` (query is the
+  // search text in lower case) hands over all its rows, and the search box's text is applied
+  // to whatever rows it has now. A master that filtered in its own state reset to every row
+  // after a save or delete while the box still showed the search (U300). `onSearch` still
+  // tells a master that filters itself (or on the server) about each change.
   // Opt-in stable order for masters whose API returns rows without an ORDER BY: PostgreSQL
   // writes an updated row elsewhere, so an edit would otherwise move it in the list.
   // orderBy names an immutable numeric key (normally the id); masters that have a defined
   // order of their own (sort order, name, slab ladder) leave it unset.
   const rows = useMemo(() => {
-    if (!orderBy || !Array.isArray(data)) return data;
-    return [...data].sort((a, b) => (a?.[orderBy] ?? 0) - (b?.[orderBy] ?? 0));
-  }, [data, orderBy]);
+    if (!Array.isArray(data)) return data;
+    let out = data;
+    if (searchFilter && searchText) {
+      const query = searchText.toLowerCase();
+      out = out.filter((record) => searchFilter(record, query));
+    }
+    if (!orderBy) return out;
+    return [...out].sort((a, b) => (a?.[orderBy] ?? 0) - (b?.[orderBy] ?? 0));
+  }, [data, searchFilter, searchText, orderBy]);
   // Laya AI on the Master Data page: `assistant` = { form, markDirty, fillable?, refresh? }.
   useMasterAssistant(assistant ? {
     rows, columns, searchText, search,
@@ -122,7 +134,7 @@ const MasterSplitView = ({
         />
       </div>
       <div style={{ padding: '8px 16px', borderTop: `1px solid ${borderColor}`, textAlign: 'right', color: textMutedColor }}>
-         Total: {data.length}
+         Total: {rows.length}
       </div>
     </Card>
   );

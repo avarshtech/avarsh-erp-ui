@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -21,10 +21,12 @@ const DATA_TYPES = [
   { value: 'multiselect', label: 'Multi-Select', disabled: true },
 ];
 
+/** The list's search: attribute name. */
+const matchesSearch = (item, query) => (item.attributeName || item.name || '').toLowerCase().includes(query);
+
 const VariantMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { attributes, addItem, updateItem, removeItem } = useStore();
-  const [filteredData, setFilteredData] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -38,10 +40,6 @@ const VariantMaster = ({ onDirtyChange }) => {
   const canUpdate = hasPermission(MODULE_ID, 'update');
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
-
-  useEffect(() => {
-    setFilteredData(attributes);
-  }, [attributes]);
 
   const columns = [
     { 
@@ -172,13 +170,6 @@ const VariantMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(attributes.filter(item => 
-      (item.attributeName || item.name || '').toLowerCase().includes(lower)
-    ));
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -187,13 +178,13 @@ const VariantMaster = ({ onDirtyChange }) => {
       title="Variants / Attributes"
       subtitle="Item"
       addLabel="Add Attribute"
-      data={filteredData}
+      data={attributes}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       renderForm={() => (

@@ -12,10 +12,13 @@ import {
 
 const MODULE_ID = 'inventory-qc';
 
+/** The list's search: name or description. */
+const matchesSearch = (item, query) => item.name?.toLowerCase().includes(query)
+  || (item.description && item.description.toLowerCase().includes(query));
+
 const DefectTypeMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -37,7 +40,6 @@ const DefectTypeMaster = ({ onDirtyChange }) => {
     try {
       const list = await getDefectTypes();
       setData(list);
-      setFilteredData(list);
     } catch {
       message.error('Failed to load defect types');
     } finally {
@@ -86,12 +88,10 @@ const DefectTypeMaster = ({ onDirtyChange }) => {
         const version = data.find((d) => d.id === selectedId)?.version;
         const updated = await updateDefectType(selectedId, { ...values, version });
         setData((prev) => prev.map((d) => d.id === selectedId ? updated : d));
-        setFilteredData((prev) => prev.map((d) => d.id === selectedId ? updated : d));
         message.success('Defect type updated');
       } else {
         const created = await createDefectType(values);
         setData((prev) => [...prev, created]);
-        setFilteredData((prev) => [...prev, created]);
         message.success('Defect type created');
       }
       markDirty(false);
@@ -131,25 +131,20 @@ const DefectTypeMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(data.filter((item) => item.name?.toLowerCase().includes(lower) || (item.description && item.description.toLowerCase().includes(lower))));
-  };
-
   return (
     <MasterSplitView orderBy="id"
       assistant={{ form, markDirty: () => markDirty(true) }}
       title="Defect Types"
       subtitle="Quality Control"
       addLabel="Add Defect Type"
-      data={filteredData}
+      data={data}
       columns={columns}
       loading={loading}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       renderForm={() => (

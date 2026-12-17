@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select, Switch, Row, Col, Typography } from 'antd';
 const { Text } = Typography;
@@ -17,7 +17,6 @@ const MODULE_ID = 'style-master';
 const StyleMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { styles, buyers, addItem, updateItem, removeItem } = useStore();
-  const [filteredData, setFilteredData] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -38,13 +37,13 @@ const StyleMaster = ({ onDirtyChange }) => {
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
 
-  useEffect(() => {
-    setFilteredData(styles);
-  }, [styles]);
-
   // Build a buyer lookup map for display
   const buyerMap = {};
   buyers.forEach(b => { buyerMap[b.id] = b.name; });
+  // The list's search: style no, garment or buyer
+  const matchesSearch = (item, query) => item.styleNo?.toLowerCase().includes(query)
+    || item.garmentName?.toLowerCase().includes(query)
+    || buyerMap[item.buyerId]?.toLowerCase().includes(query);
 
   const columns = [
     {
@@ -328,15 +327,6 @@ const StyleMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(styles.filter(item =>
-      item.styleNo?.toLowerCase().includes(lower) ||
-      item.garmentName?.toLowerCase().includes(lower) ||
-      buyerMap[item.buyerId]?.toLowerCase().includes(lower)
-    ));
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -345,13 +335,13 @@ const StyleMaster = ({ onDirtyChange }) => {
       title="Styles"
       subtitle="Order Entry, Costing"
       addLabel="Add Style"
-      data={filteredData}
+      data={styles}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       searchPlaceholder="Search by style no, garment or buyer..."

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -9,10 +9,13 @@ import PermissionGuard from '../../components/PermissionGuard';
 
 const MODULE_ID = 'master-data';
 
+/** The list's search: name or description. */
+const matchesSearch = (item, query) => item.name?.toLowerCase().includes(query)
+  || (item.description && item.description.toLowerCase().includes(query));
+
 const CategoryMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { categories, addItem, updateItem, removeItem } = useStore();
-  const [filteredData, setFilteredData] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -26,11 +29,6 @@ const CategoryMaster = ({ onDirtyChange }) => {
   const canUpdate = hasPermission(MODULE_ID, 'update');
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
-
-  // Update filtered data when categories change
-  useEffect(() => {
-    setFilteredData(categories);
-  }, [categories]);
 
   const columns = [
     { 
@@ -156,14 +154,6 @@ const CategoryMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(categories.filter(item => 
-      item.name?.toLowerCase().includes(lower) || 
-      (item.description && item.description.toLowerCase().includes(lower))
-    ));
-  };
-
   // Check if form should be read-only (view mode)
   const isReadOnly = selectedId && !canUpdate;
 
@@ -173,13 +163,13 @@ const CategoryMaster = ({ onDirtyChange }) => {
       title="Categories"
       subtitle="Item"
       addLabel="Add Category"
-      data={filteredData}
+      data={categories}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
       isDirty={unsavedChanges}
       renderForm={() => (
