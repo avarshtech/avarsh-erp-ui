@@ -58,9 +58,9 @@ nested `style={{ }}` is never mistaken for a top-level prop.
   structural rewrite. `suffix` / `prefix` are supported, warning-free, and
   already the convention here — prefer them for units (`%`, `PCS`, `MTR`).
 - **`Timeline` items `children` / `dot`** warn as `items.children` →
-  `items.content` and `items.dot` → `items.icon`. On 2026-10-12 three screens
-  still used them: CostingHistoryModal, POView (activity notes),
-  PoOrderMappingDrawer.
+  `items.content` and `items.dot` → `items.icon`. The last users
+  (CostingHistoryModal, POView activity notes, PoOrderMappingDrawer and the two
+  approval timelines) were renamed on 2026-12-17.
 - **Inline style props fold into `styles`**, not into `style`.
 - **`Divider orientation="left"` warns, but not as a deprecation.** In 6.2.2
   `orientation` means horizontal/vertical; a placement value (`left`, `right`,
