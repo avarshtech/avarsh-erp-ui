@@ -4,7 +4,7 @@
 // pinned too.
 //   npx vitest run src/utils/poAmounts.test.js
 import { describe, test, expect } from 'vitest';
-import { poLineAmount, poLineTax, poTotals } from './poAmounts';
+import { poLineAmount, poLineTax, poTotals, poSavedLine } from './poAmounts';
 
 const PAISA = 0.01;
 /** Within the API's tolerance of its own figure. */
@@ -57,5 +57,26 @@ describe('the PO', () => {
     expect(poTotals([{ qty: 'x', unitPrice: 5, gstPercent: 5 }, { qty: 2, unitPrice: 50, gstPercent: '' }], false))
       .toEqual({ subtotal: 100, sgst: 0, cgst: 0, igst: 0, grandTotal: 100 });
     expect(poTotals([], false)).toEqual({ subtotal: 0, sgst: 0, cgst: 0, igst: 0, grandTotal: 0 });
+  });
+});
+
+describe('a saved PO, as the PO view totals it', () => {
+  // Two ₹10.10 lines at 5%, as the API returns them: rates and each line's tax rounded to paise.
+  const saved = [1, 2].map((id) => ({
+    id, quantity: 1, unitPrice: 10.1, cgst: 2.5, sgst: 2.5, igst: null, cgstValue: 0.25, sgstValue: 0.25, igstValue: null,
+  }));
+
+  test('reads quantity, price and the GST rate from the API line', () => {
+    expect(poSavedLine(saved[0], false)).toEqual({ qty: 1, unitPrice: 10.1, gstPercent: 5 });
+    expect(poSavedLine({ quantity: '4', unitPrice: '25', igst: '18', cgst: null, sgst: null }, true))
+      .toEqual({ qty: '4', unitPrice: '25', gstPercent: 18 });
+    expect(poSavedLine({ quantity: 1, unitPrice: 5 }, false).gstPercent).toBe(0);
+  });
+
+  test("totals the unrounded tax once, like the form and the print, not each line's rounded tax", () => {
+    const t = poTotals(saved.map((li) => poSavedLine(li, false)), false);
+    // The lines' rounded CGST add up to 0.50; the PO's CGST is 0.505 rounded once, as the API
+    // stores it (PoAmounts.totals). The grand total is also rounded once, from the unrounded sums.
+    expect(t).toEqual({ subtotal: 20.2, sgst: 0.51, cgst: 0.51, igst: 0, grandTotal: 21.21 });
   });
 });

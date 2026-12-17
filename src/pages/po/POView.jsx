@@ -82,6 +82,7 @@ import { PO_STATUS, LINE_ITEM_STATUS, getStatusLabel, getLineItemStatusLabel, BO
 import { generatePOPdf } from '../../utils/poPdfGenerator';
 import { openPendingPrintWindow } from '../../utils/printDoc';
 import { toastUnlessHandled } from '../../utils/apiError';
+import { poTotals, poSavedLine } from '../../utils/poAmounts';
 import { uploadFile, deleteFile, getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
 import { ActionButton } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
@@ -663,27 +664,13 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
     return po.lineItems.some((li) => parseFloat(li.igst || li.igstPercent || 0) > 0);
   }, [po]);
 
+  // The form's arithmetic (poTotals: each tax adds the lines' unrounded tax and rounds once), which is
+  // what the API stores in the header and the print shows. Summing each line's rounded tax could be a
+  // paisa off (U210). The per-rate breakup below still adds the lines' own tax values.
   const totals = useMemo(() => {
     if (!po) return { subtotal: 0, sgst: 0, cgst: 0, igst: 0, grandTotal: 0 };
-    const items = po.lineItems || [];
-    const subtotal = items.reduce((sum, item) => sum + (parseFloat(item.quantity || 0)) * (parseFloat(item.unitPrice) || 0), 0);
-    let sgst = 0, cgst = 0, igst = 0;
-    const hasStoredValues = items.some((item) => item.sgstValue != null || item.cgstValue != null || item.igstValue != null);
-    if (hasStoredValues) {
-      items.forEach((item) => { sgst += parseFloat(item.sgstValue || 0); cgst += parseFloat(item.cgstValue || 0); igst += parseFloat(item.igstValue || 0); });
-    } else {
-      items.forEach((item) => {
-        const base = (parseFloat(item.quantity || 0)) * (parseFloat(item.unitPrice) || 0);
-        let gstPercent = 0;
-        if (isIgstApplicable) gstPercent = parseFloat(item.igstPercent ?? item.igst ?? 0) || 0;
-        else gstPercent = (parseFloat(item.sgstPercent ?? item.sgst ?? 0) || 0) + (parseFloat(item.cgstPercent ?? item.cgst ?? 0) || 0);
-        const gstAmount = (base * gstPercent) / 100;
-        if (isIgstApplicable) igst += gstAmount;
-        else { sgst += gstAmount / 2; cgst += gstAmount / 2; }
-      });
-    }
-    const grandTotal = po.grandTotal || (subtotal + sgst + cgst + igst);
-    return { subtotal: parseFloat(subtotal.toFixed(2)), sgst: parseFloat(sgst.toFixed(2)), cgst: parseFloat(cgst.toFixed(2)), igst: parseFloat(igst.toFixed(2)), grandTotal: parseFloat(grandTotal.toFixed(2)) };
+    const computed = poTotals((po.lineItems || []).map((item) => poSavedLine(item, isIgstApplicable)), isIgstApplicable);
+    return { ...computed, grandTotal: po.grandTotal ? parseFloat(Number(po.grandTotal).toFixed(2)) : computed.grandTotal };
   }, [po, isIgstApplicable]);
 
   const gstBreakup = useMemo(() => {
