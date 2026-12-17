@@ -58,6 +58,7 @@ import BranchField from '../../components/branch/BranchField';
 import { getCurrentUser, hasPermission } from '../../utils/permissions';
 import { PO_STATUS, LINE_ITEM_STATUS, PO_TYPE, PO_TYPE_OPTIONS, BOM_UNLOCK_STATUSES } from '../../utils/poStatusConstants';
 import { getBomByOrderNo, updateBomLinePoStatus } from '../../services/bom/bomService';
+import { errorText, toastUnlessHandled } from '../../utils/apiError';
 import { CONSUMPTION_MODE } from '../../utils/bomConstants';
 import { formatNumber } from '../../utils/formatters';
 import { poLineAmount, poLineTax, poTotals } from '../../utils/poAmounts';
@@ -538,8 +539,8 @@ const POForm = () => {
           form.setFieldsValue({ supplierId: matched.id });
         }
       }
-    } catch {
-      message.error('Failed to load master data');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load master data');
     }
   };
 
@@ -676,8 +677,8 @@ const POForm = () => {
       }));
 
       setLineItems(mappedItems.length > 0 ? mappedItems : [createEmptyLineItem()]);
-    } catch {
-      message.error('Failed to load purchase order');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load purchase order');
       navigate(listPath('/purchase-orders/supplier-po/list'));
     } finally {
       // Defer so React paints the form with populated values before hiding the skeleton
@@ -973,7 +974,9 @@ const POForm = () => {
 
     setBomLoading(true);
     try {
-      const bom = await getBomByOrderNo(trimmedOrderNo);
+      // Silent: a 404 (no BOM for this order) is answered below by name, instead of the API's
+      // generic "Resource not found." on top of it
+      const bom = await getBomByOrderNo(trimmedOrderNo, { silent: true });
       if (!bom || !bom.lines || bom.lines.length === 0) {
         message.error('No BOM found for order ' + trimmedOrderNo + ', or BOM has no lines');
         return;
@@ -1022,7 +1025,7 @@ const POForm = () => {
       if (err?.response?.status === 404) {
         message.error('No BOM found for order ' + trimmedOrderNo);
       } else {
-        message.error('Failed to fetch BOM');
+        message.error(errorText(err, 'Failed to fetch BOM'));
         console.error('BOM fetch error:', err);
       }
     } finally {
@@ -1541,8 +1544,8 @@ const POForm = () => {
       try {
         const payload = buildPayload(PO_STATUS.DRAFT);
         saved = isEditMode ? await updatePurchaseOrder(id, payload) : await createPurchaseOrder(payload);
-      } catch {
-        message.error('Failed to save purchase order');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to save purchase order');
         return;
       }
       if (saved?.version != null) setEntityVersion(saved.version);
@@ -1662,8 +1665,8 @@ const POForm = () => {
         } else {
           result = await createPurchaseOrder(buildPayload(PO_STATUS.PENDING_APPROVAL));
         }
-      } catch {
-        message.error('Failed to submit purchase order');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to submit purchase order');
         return;
       }
       if (result?.version != null) setEntityVersion(result.version);

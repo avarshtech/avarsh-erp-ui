@@ -17,6 +17,7 @@ import { hasPermission } from '../../utils/permissions';
 import { PO_STATUS, getStatusLabel } from '../../utils/poStatusConstants';
 import { PO_STATUS_CONFIG } from '../../utils/statusConfig';
 import { formatDate } from '../../utils/formatters';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { getTablePagination } from '../../utils/paginationConfig';
 import useServerList from '../../hooks/useServerList';
 import PageHeader from '../../components/PageHeader';
@@ -265,7 +266,7 @@ const POList = () => {
                     message.success(`${record.poNumber} deleted successfully`);
                     reload();
                   })
-                  .catch(() => message.error('Failed to delete purchase order'))
+                  .catch((e) => toastUnlessHandled(message, e, 'Failed to delete purchase order'))
                   .finally(() => setDeletingId(null));
               }}
               loading={deletingId === record.id}

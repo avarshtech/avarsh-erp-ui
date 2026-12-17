@@ -81,6 +81,7 @@ import {
 import { PO_STATUS, LINE_ITEM_STATUS, getStatusLabel, getLineItemStatusLabel, BOM_UNLOCK_STATUSES, getEffectiveDeliveryDate } from '../../utils/poStatusConstants';
 import { generatePOPdf } from '../../utils/poPdfGenerator';
 import { openPendingPrintWindow } from '../../utils/printDoc';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { uploadFile, deleteFile, getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
 import { ActionButton } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
@@ -312,8 +313,8 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       } catch { files = []; }
       if (seq !== loadSeq.current) return;
       setPoFiles(files || []);
-    } catch {
-      if (seq === loadSeq.current) message.error('Failed to load PO details');
+    } catch (e) {
+      if (seq === loadSeq.current) toastUnlessHandled(message, e, 'Failed to load PO details');
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
@@ -340,9 +341,20 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       }]);
       setNewNote('');
       message.success('Note added');
-    } catch { message.error('Failed to add note'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to add note'); }
     finally { setAddingNote(false); }
   };
+
+  // The activity entry written after an action that has already succeeded (an upload, a stage
+  // change). Its failure is toasted by the API and is never reported as the action's own.
+  const appendActivity = useCallback(async (comment, userName) => {
+    try {
+      const actRes = await createActivity(po.id, { comment, status: po.status ?? null, isSystemGenerated: false, name: userName });
+      setNotes((prev) => [...prev, { id: actRes.id, text: actRes.comment || comment, isSystemGenerated: false, status: actRes.status ?? null, timestamp: actRes.createdAt || new Date().toISOString(), user: actRes.userName || actRes.name || userName, edited: false }]);
+    } catch {
+      // Already shown by the API's error toast; the action itself stands.
+    }
+  }, [po]);
 
   // ========================
   // File Handlers
@@ -383,11 +395,9 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       const userName = currentUser?.name || '';
       const result = await uploadFile(file, { module: 'PURCHASE_ORDER', entity: 'PO', entityId: po.id, fileCategory: 'DOCUMENT' }, (percent) => setUploadProgress(percent));
       setPoFiles((prev) => [...prev, result]);
-      const actComment = JSON.stringify({ type: 'file_upload', fileName: result.originalFilename || file.name, fileId: result.fileId, by: userName });
-      const actRes = await createActivity(po.id, { comment: actComment, status: po.status ?? null, isSystemGenerated: false, name: userName });
-      setNotes((prev) => [...prev, { id: actRes.id, text: actRes.comment || actComment, isSystemGenerated: false, status: actRes.status ?? null, timestamp: actRes.createdAt || new Date().toISOString(), user: actRes.userName || actRes.name || userName, edited: false }]);
+      await appendActivity(JSON.stringify({ type: 'file_upload', fileName: result.originalFilename || file.name, fileId: result.fileId, by: userName }), userName);
       message.success(`"${result.originalFilename || file.name}" uploaded`);
-    } catch { message.error('Failed to upload file'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to upload file'); }
     finally { setUploadingFile(false); setUploadProgress(0); }
   };
 
@@ -415,7 +425,7 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       const a = document.createElement('a');
       a.href = url; a.download = fileRecord.originalFilename || 'download'; a.click();
       URL.revokeObjectURL(url);
-    } catch { message.error('Failed to download file'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to download file'); }
     finally { setDownloadingFileId(null); }
   };
 
@@ -428,11 +438,9 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       const fileName = fileRecord.originalFilename || 'file';
       await deleteFile(fileRecord.fileId);
       setPoFiles((prev) => prev.filter((f) => f.fileId !== fileRecord.fileId));
-      const actComment = JSON.stringify({ type: 'file_delete', fileName, by: userName });
-      const actRes = await createActivity(po.id, { comment: actComment, status: po.status ?? null, isSystemGenerated: false, name: userName });
-      setNotes((prev) => [...prev, { id: actRes.id, text: actRes.comment || actComment, isSystemGenerated: false, status: actRes.status ?? null, timestamp: actRes.createdAt || new Date().toISOString(), user: actRes.userName || actRes.name || userName, edited: false }]);
+      await appendActivity(JSON.stringify({ type: 'file_delete', fileName, by: userName }), userName);
       message.success(`"${fileName}" removed`);
-    } catch { message.error('Failed to delete file'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to delete file'); }
     finally { setDeletingFileId(null); }
   };
 
@@ -534,7 +542,8 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       if (onStatusChange) onStatusChange();
       onClose();
     } catch (err) {
-      message.error(err?.response?.data?.message || `Failed to ${action.label.toLowerCase()} purchase order`);
+      // The API's toast (or its conflict dialog) already names the failure
+      toastUnlessHandled(message, err, `Failed to ${action.label.toLowerCase()} purchase order`);
     }
     finally { setActiveAction(null); }
   };
@@ -591,29 +600,15 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
         actualDate: actualDate || null,
         by: userName,
       });
-      const actRes = await createActivity(po.id, {
-        comment: activityComment,
-        status: po.status ?? null,
-        isSystemGenerated: false,
-        name: userName,
-      });
-      setNotes((prev) => [...prev, {
-        id: actRes.id,
-        text: actRes.comment || activityComment,
-        isSystemGenerated: false,
-        status: actRes.status ?? null,
-        timestamp: actRes.createdAt || new Date().toISOString(),
-        user: actRes.userName || actRes.name || userName,
-        edited: false,
-      }]);
+      await appendActivity(activityComment, userName);
 
       message.success(completed ? 'Stage marked as completed' : 'Stage completion reverted');
-    } catch {
-      message.error('Failed to update stage');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to update stage');
     } finally {
       setStageUpdating(null);
     }
-  }, [message, po]);
+  }, [message, po, appendActivity]);
 
   // ========================
   // Add Stages to line item
@@ -648,30 +643,16 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
         stageNames: newStages.map((s) => s.stageName).join(', '),
         by: userName,
       });
-      const actRes = await createActivity(po.id, {
-        comment: activityComment,
-        status: po.status ?? null,
-        isSystemGenerated: false,
-        name: userName,
-      });
-      setNotes((prev) => [...prev, {
-        id: actRes.id,
-        text: actRes.comment || activityComment,
-        isSystemGenerated: false,
-        status: actRes.status ?? null,
-        timestamp: actRes.createdAt || new Date().toISOString(),
-        user: actRes.userName || actRes.name || userName,
-        edited: false,
-      }]);
+      await appendActivity(activityComment, userName);
 
       message.success(`${newStages.length} stage(s) added successfully`);
-    } catch {
-      message.error('Failed to add stages');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to add stages');
     } finally {
       setStageUpdating(null);
       setAddStagesDialog({ open: false, lineItem: null });
     }
-  }, [message, po, addStagesDialog.lineItem]);
+  }, [message, addStagesDialog.lineItem, appendActivity]);
 
   // ========================
   // Computed values
@@ -895,9 +876,9 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
           })
       );
       await generatePOPdf(po, { variantImages, printWindow });
-    } catch {
+    } catch (e) {
       printWindow.close();
-      message.error('Failed to generate PO PDF');
+      toastUnlessHandled(message, e, 'Failed to generate PO PDF');
     }
     finally { setPrintLoading(false); }
   };
