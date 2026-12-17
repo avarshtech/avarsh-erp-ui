@@ -37,11 +37,6 @@
       "count": 1
     }
   },
-  "src/components/PermissionGuard.jsx": {
-    "react-refresh/only-export-components": {
-      "count": 2
-    }
-  },
   "src/components/PwaInstallPrompt.jsx": {
     "no-console": {
       "count": 1
@@ -113,27 +108,9 @@
       "count": 2
     }
   },
-  "src/pages/admin/AdminDashboard.jsx": {
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/pages/admin/ApprovalFlowForm.jsx": {
-    "no-console": {
-      "count": 2
-    }
-  },
-  "src/pages/admin/ApprovalFlowList.jsx": {
-    "no-console": {
-      "count": 1
-    }
-  },
   "src/pages/admin/UserManagement.jsx": {
     "max-lines": {
       "count": 1
-    },
-    "no-console": {
-      "count": 2
     }
   },
   "src/pages/bom/BOMForm.jsx": {
@@ -185,7 +162,7 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 10
+      "count": 9
     }
   },
   "src/pages/costing/CostingList.jsx": {
@@ -501,14 +478,6 @@
       "count": 1
     }
   },
-  "src/pages/po/EwayBillGenerateDialog.jsx": {
-    "max-lines": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    }
-  },
   "src/pages/po/FabricStagesDialog.jsx": {
     "max-lines": {
       "count": 1
@@ -535,9 +504,6 @@
     "no-console": {
       "count": 1
     },
-    "no-restricted-syntax": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -555,11 +521,6 @@
   "src/pages/po/finishing/FinishingPoForm.jsx": {
     "no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "src/pages/po/order-mapping/PoOrderMappingDrawer.jsx": {
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/pages/production/packing/CartonGroupEditor.jsx": {
@@ -602,11 +563,6 @@
       "count": 1
     }
   },
-  "src/services/admin/organisationService.js": {
-    "no-console": {
-      "count": 1
-    }
-  },
   "src/services/auth/authService.js": {
     "no-console": {
       "count": 1
@@ -624,12 +580,6 @@
   },
   "src/services/inventory/inventoryService.js": {
     "max-lines": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -668,10 +618,7 @@
       "count": 1
     },
     "no-console": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 1
+      "count": 2
     }
   },
   "src/utils/grnPdfGenerator.js": {
@@ -679,10 +626,7 @@
       "count": 1
     },
     "no-console": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 1
+      "count": 2
     }
   },
   "src/utils/issueSlipPdfGenerator.js": {
@@ -690,10 +634,7 @@
       "count": 1
     },
     "no-console": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 1
+      "count": 2
     }
   },
   "src/utils/orderPdfGenerator.js": {
@@ -736,10 +677,7 @@
   },
   "src/utils/returnToSupplierPdfGenerator.js": {
     "no-console": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 1
+      "count": 2
     }
   },
   "src/utils/swRegistration.js": {
@@ -748,14 +686,8 @@
     }
   },
   "src/utils/trimsQCPdfGenerator.js": {
-    "max-lines": {
-      "count": 1
-    },
     "no-console": {
-      "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 1
+      "count": 2
     }
   },
   "src/utils/workOrderPdfGenerator.js": {
