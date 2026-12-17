@@ -9,6 +9,13 @@ export const CPR_PROCESS_CATEGORY = 'Cut Panel';
 export const OTHER_PROCESS_NAME = 'Other';
 export const NO_PROCESS_LABEL = 'No cut-panel process';
 
+/** The question "Recalculate from Order Qty" asks first, in the grid toolbar and beside "Order revised". */
+export const CPR_RECALC_CONFIRM = {
+  title: 'Recalculate every line from the order quantity?',
+  description: 'All manual quantity edits are replaced.',
+  okText: 'Recalculate',
+};
+
 /** A single "+ Add to Grid" above this many lines asks first (PRD §20). */
 export const EXPANSION_WARN_LIMIT = 200;
 

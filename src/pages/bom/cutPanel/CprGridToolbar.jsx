@@ -2,6 +2,7 @@ import { memo, useState } from 'react';
 import { App, Button, Input, InputNumber, Popconfirm, Space, Tag, Typography } from 'antd';
 import { CalculatorOutlined, DeleteOutlined, EditOutlined, PercentageOutlined } from '@ant-design/icons';
 import usePaintedWork from '../../../hooks/usePaintedWork';
+import { CPR_RECALC_CONFIRM } from '../../../utils/cutPanelConstants';
 
 const { Text } = Typography;
 
@@ -65,7 +66,7 @@ const CprGridToolbar = memo(function CprGridToolbar({
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
       <Space wrap>
-        <Popconfirm title="Recalculate every line from the order quantity?" description="All manual quantity edits are replaced." okText="Recalculate" onConfirm={() => runGrid(onRecalcAll)}>
+        <Popconfirm {...CPR_RECALC_CONFIRM} onConfirm={() => runGrid(onRecalcAll)}>
           <Button icon={<CalculatorOutlined />}>Recalculate from Order Qty</Button>
         </Popconfirm>
         <Space.Compact>

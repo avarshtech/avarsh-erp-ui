@@ -1,12 +1,12 @@
 import { memo } from 'react';
-import { Alert, Button, Card, Col, Form, Row, Space, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Form, Popconfirm, Row, Space, Tag, Tooltip, Typography } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import RequirementOrderSelect from '../shared/RequirementOrderSelect';
 import { getCprEligibleOrders } from '../../../services/bom/cutPanel/cutPanelService';
 import StatusTag from '../../../components/StatusTag';
 import { REQUIREMENT_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { getRequirementStatusLabel } from '../../../utils/requirementStatus';
-import { CPR_VAL, CPR_WRN } from '../../../utils/cutPanelConstants';
+import { CPR_RECALC_CONFIRM, CPR_VAL, CPR_WRN } from '../../../utils/cutPanelConstants';
 import { hasApprovedBom } from '../../../utils/cutPanelCalc';
 import { REQUIREMENT_STATUS } from '../../../utils/requirementStatus';
 import CprOrderFacts from './CprOrderFacts';
@@ -62,7 +62,12 @@ const CprHeaderSection = memo(function CprHeaderSection({
                 <StatusTag status={doc.status} config={REQUIREMENT_STATUS_CONFIG} getLabel={getRequirementStatusLabel} />
                 {bomRevised && <Tooltip title={CPR_WRN.WRN_05}><Tag color="warning" icon={<WarningOutlined />}>BOM revised</Tag></Tooltip>}
                 {orderRevised && <Tooltip title={CPR_WRN.WRN_06}><Tag color="warning" icon={<WarningOutlined />}>Order revised</Tag></Tooltip>}
-                {orderRevised && editable && <Button size="small" loading={recalculating} onClick={() => runRecalc(onRecalculate)}>Recalculate</Button>}
+                {/* It replaces every manual quantity edit, so it asks first, as the grid toolbar's does */}
+                {orderRevised && editable && (
+                  <Popconfirm {...CPR_RECALC_CONFIRM} onConfirm={() => runRecalc(onRecalculate)}>
+                    <Button size="small" loading={recalculating}>Recalculate</Button>
+                  </Popconfirm>
+                )}
               </Space>
             </Form.Item>
           </Col>
