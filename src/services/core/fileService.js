@@ -26,9 +26,10 @@ const ENDPOINTS = {
  * @param {string} params.fileCategory - File category (IMAGE, DOCUMENT, PHOTO, etc.)
  * @param {string} [params.description] - Optional description
  * @param {Function} [onProgress] - Upload progress callback (percent: number)
+ * @param {Object} [config] - Request options; { silent: true } for a caller that reports a failure itself
  * @returns {Promise<Object>} FileStorageDTO
  */
-export const uploadFile = async (file, params, onProgress = null) => {
+export const uploadFile = async (file, params, onProgress = null, config = {}) => {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('module', params.module);
@@ -37,16 +38,17 @@ export const uploadFile = async (file, params, onProgress = null) => {
   formData.append('fileCategory', params.fileCategory);
   if (params.description) formData.append('description', params.description);
 
-  return upload(ENDPOINTS.UPLOAD, formData, onProgress);
+  return upload(ENDPOINTS.UPLOAD, formData, onProgress, config);
 };
 
 /**
  * Soft-delete a file by its UUID.
  * @param {string} fileId - File UUID
+ * @param {Object} [config] - Request options; { silent: true } for a caller that reports a failure itself
  * @returns {Promise<Object>} { success, message, fileId }
  */
-export const deleteFile = async (fileId) => {
-  const response = await axiosInstance.delete(`${ENDPOINTS.FILES}/${fileId}`);
+export const deleteFile = async (fileId, config = {}) => {
+  const response = await axiosInstance.delete(`${ENDPOINTS.FILES}/${fileId}`, config);
   return response.data;
 };
 

@@ -8,7 +8,7 @@ import { FormSelect, FormDatePicker, FormSection } from '../../../components/for
 import { numericInputProps } from '../../../utils/inputHelpers';
 import useBusyAction from '../../../hooks/useBusyAction';
 import useFormValuesWhenReady from '../../../hooks/useFormValuesWhenReady';
-import { toastUnlessHandled } from '../../../utils/apiError';
+import { toastUnlessHandled, errorText } from '../../../utils/apiError';
 import { listPath } from '../../../utils/listMemory';
 import SizeColorMatrix from '../SizeColorMatrix';
 import ProcessingUnitSelector from '../components/ProcessingUnitSelector';
@@ -28,6 +28,8 @@ import {
   getCuttingPo, createCuttingPo, updateCuttingPo, changeCuttingPoStatus, getCuttingPoCoverage,
 } from '../../../services/po/production/cuttingPoService';
 import { getOrderAllocations } from '../../../services/orders/orderAllocationService';
+import { downloadStoredFile } from '../../../services/core/fileService';
+import { loadMarkerFile, syncMarkerFile } from './markerFile';
 import { useBranch } from '../../../context/BranchContext';
 
 const { Text } = Typography;
@@ -56,6 +58,8 @@ const CuttingPoForm = () => {
   const [hasShortage, setHasShortage] = useState(false);
   const [bulkRate, setBulkRate] = useState(null);
   const [booting, setBooting] = useState(isEdit);
+  // The CAD marker in file storage (U150): the stored file, a newly picked one waiting for Save, or a removal
+  const [marker, setMarker] = useState({ stored: null, staged: null, removed: false });
   // An edit shows the form only once the PO has loaded; its values go in after the form mounts
   const setLoadedValues = useFormValuesWhenReady(form, !booting);
   // The PO in hand — the one being edited, or the one a first save created — for its refer-back notice, and so
@@ -122,6 +126,7 @@ const CuttingPoForm = () => {
         processingUnitType: po.processingUnitType, processingUnitId: po.processingUnitId, processingUnitName: po.processingUnitName,
         markerFileUrl: po.markerFileUrl, markerEfficiency: po.markerEfficiency, remarks: po.remarks,
       });
+      loadMarkerFile(po.id).then((stored) => setMarker((m) => ({ ...m, stored })));
     }).finally(() => setBooting(false));
   }, [id, isEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -225,9 +230,22 @@ const CuttingPoForm = () => {
         ? await updateCuttingPo(saved.id, { ...payload, version: saved.version })
         : await createCuttingPo(payload);
       setSaved(record);
+      // The marker file goes into storage against the saved PO; a failure leaves the PO saved and says so
+      let markerWarned = false;
+      if (marker.staged || marker.removed) {
+        const synced = await syncMarkerFile({ poId: record.id, ...marker });
+        if (synced.error) {
+          markerWarned = true;
+          message.warning(`${record.cuttingPoNo} saved, but the CAD marker file was not ${marker.staged ? 'uploaded' : 'removed'}: `
+            + `${errorText(synced.error, 'the file service did not answer')}. Edit the PO to try again.`, 8);
+        } else {
+          setMarker({ stored: synced.stored, staged: null, removed: false });
+        }
+      }
       // Submitted by its own command, with the version the save answered
       if (submit) await changeCuttingPoStatus(record.id, PO_ACTION.SUBMIT, { version: record.version });
-      message.success(`${record.cuttingPoNo} ${submit ? 'submitted' : 'saved'}`);
+      // The marker warning already says the PO was saved; a submit is still news
+      if (submit || !markerWarned) message.success(`${record.cuttingPoNo} ${submit ? 'submitted' : 'saved'}`);
       if (record.warnings?.length) {
         // The buyer has an approved-unit list and this unit is not on it: warn, never block
         notification.warning({ title: 'Buyer approval', description: record.warnings.join(' '), duration: 10 });
@@ -237,6 +255,9 @@ const CuttingPoForm = () => {
       toastUnlessHandled(message, e, 'Save failed');
     } finally { setBusy(null); }
   };
+
+  const downloadMarker = () => downloadStoredFile(marker.stored)
+    .catch((e) => toastUnlessHandled(message, e, 'Could not download the CAD marker'));
 
   if (booting) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
   const ppApproved = isPpApproved(ppStatus);
@@ -315,7 +336,13 @@ const CuttingPoForm = () => {
     // (U130: saving without opening the tab wiped the marker efficiency and file).
     { key: 'consumption', label: 'Consumption & Marker', disabled: !order, forceRender: true, children: (
       <>
-        <Card size="small" style={{ marginBottom: 16 }}><MarkerUploadCard /></Card>
+        <Card size="small" style={{ marginBottom: 16 }}>
+          <MarkerUploadCard
+            onPick={(file) => setMarker((m) => ({ ...m, staged: file, removed: false }))}
+            onClear={() => setMarker((m) => ({ ...m, staged: null, removed: true }))}
+            onDownload={marker.stored && !marker.staged && !marker.removed ? downloadMarker : undefined}
+          />
+        </Card>
         <ConsumptionComparisonPanel rows={consumption} mode="editable" onChange={refreshStock} cadMainFabricOnly />
       </>
     ) },

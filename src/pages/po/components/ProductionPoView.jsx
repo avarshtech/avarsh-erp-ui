@@ -26,6 +26,8 @@ import { legacyHistoryOf } from './productionHistory';
 import { generateProductionPoPdf } from '../../../utils/productionPoPdfGenerator';
 import { printWorkOrder } from '../../../utils/workOrderPdfGenerator';
 import { useBranch } from '../../../context/BranchContext';
+import { downloadStoredFile } from '../../../services/core/fileService';
+import { loadMarkerFile } from '../cutting/markerFile';
 
 const { Text } = Typography;
 const KIND = { CUTTING: 'fabric', WORK_ORDER: 'trim', FINISHING: 'packing' };
@@ -44,6 +46,8 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
   const [printing, setPrinting] = useState(false);
   const [ppStatus, setPpStatus] = useState(null);
   const [full, setFull] = useState(null);
+  // A Cutting PO's CAD marker as stored in file storage (U150); older POs hold only its name
+  const [markerFile, setMarkerFile] = useState(null);
   const { isMultiBranch, branchName } = useBranch();
   const meta = PO_TYPE_META[poType];
 
@@ -58,6 +62,14 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
     getPpApprovalStatus(record.orderId).then((s) => active && setPpStatus(s));
     return () => { active = false; };
   }, [open, record, poType]);
+
+  useEffect(() => {
+    setMarkerFile(null);
+    if (!open || poType !== PO_TYPE.CUTTING || !record?.id) return undefined;
+    let active = true;
+    loadMarkerFile(record.id).then((f) => active && setMarkerFile(f));
+    return () => { active = false; };
+  }, [open, record?.id, poType]);
 
   useEffect(() => {
     if (!open || !record?.id) return undefined;
@@ -144,7 +156,17 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
           <Tag color={hasShortage ? 'red' : 'green'}>{hasShortage ? 'Shortage' : 'Stock OK'}</Tag>
         </Descriptions.Item>
         <Descriptions.Item label="PO Value">₹ {money(grandTotal)}</Descriptions.Item>
-        {record.markerFileUrl && <Descriptions.Item label="CAD Marker">{record.markerFileUrl}</Descriptions.Item>}
+        {(markerFile || record.markerFileUrl) && (
+          <Descriptions.Item label="CAD Marker">
+            {markerFile ? (
+              <Typography.Link
+                onClick={() => downloadStoredFile(markerFile).catch((e) => toastUnlessHandled(message, e, 'Could not download the CAD marker'))}
+              >
+                {markerFile.originalFilename || record.markerFileUrl}
+              </Typography.Link>
+            ) : record.markerFileUrl}
+          </Descriptions.Item>
+        )}
         {record.remarks && <Descriptions.Item label="Remarks" span={2}>{record.remarks}</Descriptions.Item>}
       </Descriptions>
     </>

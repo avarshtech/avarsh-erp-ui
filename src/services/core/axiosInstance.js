@@ -233,8 +233,10 @@ axiosInstance.interceptors.response.use(
 /**
  * File upload wrapper (multipart/form-data)
  */
-export const upload = async (url, formData, onProgress = null) => {
+export const upload = async (url, formData, onProgress = null, extra = {}) => {
+  // `extra` carries request options such as `silent`, for a caller that reports the failure itself
   const config = {
+    ...extra,
     headers: { 'Content-Type': 'multipart/form-data' },
   };
 
