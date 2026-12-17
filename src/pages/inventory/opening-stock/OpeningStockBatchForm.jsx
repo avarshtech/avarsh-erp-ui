@@ -22,6 +22,7 @@ import OpeningStockAccessoriesItemTable from './OpeningStockAccessoriesItemTable
 import { BatchFormSkeleton } from './OpeningStockSkeletons';
 import BranchField from '../../../components/branch/BranchField';
 import { useBranch } from '../../../context/BranchContext';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { TextArea } = Input;
 
@@ -86,7 +87,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
         });
         setRows(linesOf(b, batchType));
       } catch (err) {
-        message.error(err?.response?.data?.message || 'Failed to load batch');
+        toastUnlessHandled(message, err, 'Failed to load batch');
       } finally {
         setLoading(false);
       }
@@ -181,7 +182,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
         navigate(`/inventory/opening-stock/${batchType.toLowerCase()}/${saved.id}`, { replace: true });
       }
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to save draft');
+      toastUnlessHandled(message, err, 'Failed to save draft');
     } finally {
       setSaving(false);
     }
@@ -219,7 +220,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
           setRows(linesOf(posted, batchType));
           message.success(`Batch ${posted.batchNumber} posted — ${posted.totalRows} row(s) added to stock`);
         } catch (err) {
-          message.error(err?.response?.data?.message || 'Failed to post batch');
+          toastUnlessHandled(message, err, 'Failed to post batch');
         } finally {
           setPosting(false);
         }
@@ -235,7 +236,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
       markSaved();
       message.success(`Batch ${cancelled.batchNumber} cancelled`);
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to cancel batch');
+      toastUnlessHandled(message, err, 'Failed to cancel batch');
     }
   };
 

@@ -7,6 +7,7 @@ import { getDashboardStats } from '../../../services/inventory/inventoryService'
 import { formatNumber } from '../../../utils/formatters';
 import DashboardKPICards from './DashboardKPICards';
 import DashboardAlerts from './DashboardAlerts';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -34,8 +35,8 @@ const InventoryDashboard = () => {
     try {
       const data = await getDashboardStats();
       setStats(data || {});
-    } catch {
-      message.error('Failed to load dashboard stats');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load dashboard stats');
     } finally {
       setLoading(false);
     }

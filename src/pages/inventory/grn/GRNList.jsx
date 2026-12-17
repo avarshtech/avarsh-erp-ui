@@ -15,6 +15,7 @@ import { getGRNList, deleteDraftGRN, getFabricGRN } from '../../../services/inve
 import getGRNListColumns from './GRNListColumns';
 import GRNViewModal from './GRNViewModal';
 import CancelGRNModal from './CancelGRNModal';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { RangePicker } = DatePicker;
 
@@ -73,7 +74,7 @@ const GRNList = () => {
     if (!viewId) return;
     getFabricGRN(viewId)
       .then((grn) => setViewDrawer({ open: true, grn }))
-      .catch(() => message.error('GRN not found'));
+      .catch((e) => toastUnlessHandled(message, e, 'GRN not found'));
     searchParams.delete('viewId');
     setSearchParams(searchParams, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,7 +94,7 @@ const GRNList = () => {
         message.success(`${record.grnNumber} deleted`);
         loadData();
       } catch (e) {
-        message.error(e.message || 'Failed to delete GRN');
+        toastUnlessHandled(message, e, 'Failed to delete GRN');
       }
     },
     [message, loadData],

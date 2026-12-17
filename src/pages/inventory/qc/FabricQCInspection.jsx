@@ -26,6 +26,7 @@ import FabricQCRollInspectionTable from './FabricQCRollInspectionTable';
 import FabricQCDefectAnalysis from './FabricQCDefectAnalysis';
 import FabricQCResultPanel from './FabricQCResultPanel';
 import useInspectedLines, { lineOption } from './useInspectedLines';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 // The roll's specification (the PO variant's width and GSM) is `width` / `gsm` to the API and
 // `stdWidth` / `stdGsm` on this screen; sending the screen's names saved nothing (U216).
@@ -85,8 +86,8 @@ const FabricQCInspection = () => {
 
   // ─── Load reference data ───────────────────────────────────────────────────
   useEffect(() => {
-    getSubmittedGRNsForQC('Fabric').then(setGrns).catch(() => message.error('Failed to load GRNs'));
-    getActiveDefectTypes().then(setDefectTypes).catch(() => message.error('Failed to load defect types'));
+    getSubmittedGRNsForQC('Fabric').then(setGrns).catch((e) => toastUnlessHandled(message, e, 'Failed to load GRNs'));
+    getActiveDefectTypes().then(setDefectTypes).catch((e) => toastUnlessHandled(message, e, 'Failed to load defect types'));
   }, [message]);
 
   // ─── Load existing QC record (edit / view) ────────────────────────────────
@@ -114,7 +115,7 @@ const FabricQCInspection = () => {
           remarks: data.remarks || '',
         });
       })
-      .catch(() => message.error('Failed to load QC inspection'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load QC inspection'))
       .finally(() => setLoading(false));
   }, [id, isNew, form, message]);
 
@@ -310,8 +311,8 @@ const FabricQCInspection = () => {
       message.success('Draft saved');
       clearDirty();
       navigate('/inventory/qc');
-    } catch {
-      message.error('Failed to save draft');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to save draft');
       setSavingDraft(false);
     }
   };
@@ -330,8 +331,8 @@ const FabricQCInspection = () => {
       message.success('QC submitted for approval');
       clearDirty();
       navigate('/inventory/qc');
-    } catch {
-      message.error('Failed to submit QC');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to submit QC');
       setSubmittingForm(false);
     }
   };

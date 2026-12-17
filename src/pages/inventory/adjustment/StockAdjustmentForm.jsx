@@ -16,6 +16,7 @@ import {
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import AdjustmentFilterCard from './AdjustmentFilterCard';
 import AdjustmentCountTable from './AdjustmentCountTable';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -65,7 +66,7 @@ const StockAdjustmentForm = () => {
     setMetaLoading(true);
     getAdjustmentMetaData()
       .then(setMetaData)
-      .catch(() => message.error('Failed to load categories'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load categories'))
       .finally(() => setMetaLoading(false));
   }, [message]);
 
@@ -79,8 +80,8 @@ const StockAdjustmentForm = () => {
         if (!adj) return;
         setRecord(adj);
         setItems(adj.items || []);
-      } catch {
-        message.error('Failed to load adjustment');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to load adjustment');
       } finally {
         setLoadingEdit(false);
       }
@@ -98,8 +99,8 @@ const StockAdjustmentForm = () => {
       const rows = await getAdjustableVariants({ ...next, branchId });
       setItems(rows);
       setIsDirty(true);
-    } catch {
-      message.error('Failed to load items');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load items');
     } finally {
       setItemsLoading(false);
     }
@@ -154,8 +155,8 @@ const StockAdjustmentForm = () => {
       clearDirty();
       message.success('Adjustment saved');
       navigate('/inventory/adjustment');
-    } catch {
-      message.error('Failed to save adjustment');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save adjustment');
     } finally {
       setSaving(false);
     }

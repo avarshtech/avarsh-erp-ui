@@ -17,6 +17,7 @@ import {
   getBillReason,
 } from '../../../utils/billPassingConstants';
 import { printBillPassingVoucher } from '../../../utils/billPassingVoucherPrint';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -56,7 +57,7 @@ const BillPassingViewModal = ({ open, onClose, onEdit, billId }) => {
         const data = await getBill(billId);
         if (!cancelled) setBill(data);
       } catch (e) {
-        if (!cancelled) { setBill(null); message.error(e.message || 'Failed to load the bill'); }
+        if (!cancelled) { setBill(null); toastUnlessHandled(message, e, 'Failed to load the bill'); }
       } finally {
         if (!cancelled) setLoading(false);
       }

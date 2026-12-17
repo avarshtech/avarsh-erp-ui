@@ -23,6 +23,7 @@ import { formatNumber, formatDate } from '../../../utils/formatters';
 import { generateGRNPdf } from '../../../utils/grnPdfGenerator';
 import GRNApprovalActions from './GRNApprovalActions';
 import ApprovalHistoryPanel from '../../../components/approval/ApprovalHistoryPanel';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text, Title } = Typography;
 
@@ -124,7 +125,7 @@ const GRNViewModal = ({ open, onClose, grn: initialGrn, onUpdated }) => {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       console.error('Failed to download file:', err);
-      message.error('Failed to download file');
+      toastUnlessHandled(message, err, 'Failed to download file');
     }
   };
 

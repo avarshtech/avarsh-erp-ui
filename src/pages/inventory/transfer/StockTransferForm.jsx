@@ -18,10 +18,9 @@ import { formatNumber } from '../../../utils/formatters';
 import AdjustmentFilterCard from '../adjustment/AdjustmentFilterCard';
 import { TRANSFER_STATUS, TRANSFER_STATUS_CONFIG, getTransferStatusLabel } from './transferConstants';
 import { savedLineRowId } from './transferLines';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
-
-const errMsg = (e, fallback) => e?.response?.data?.message || e?.message || fallback;
 
 /** A count-sheet row becomes a transfer line: a roll for fabric, a variant aggregate for accessories. */
 const toLine = (row, qty) => ({
@@ -105,7 +104,7 @@ const StockTransferForm = () => {
     if (isNew) return;
     getTransfer(id)
       .then(hydrate)
-      .catch((e) => { message.error(errMsg(e, 'Stock transfer not found')); navigate('/inventory/transfer'); })
+      .catch((e) => { toastUnlessHandled(message, e, 'Stock transfer not found'); navigate('/inventory/transfer'); })
       .finally(() => setBooting(false));
   }, [id, isNew, hydrate, message, navigate]);
 
@@ -118,7 +117,7 @@ const StockTransferForm = () => {
 
   useEffect(() => {
     if (!editable) return;
-    getAdjustmentMetaData().then(setMetaData).catch(() => message.error('Failed to load categories'));
+    getAdjustmentMetaData().then(setMetaData).catch((e) => toastUnlessHandled(message, e, 'Failed to load categories'));
   }, [editable, message]);
 
   const loadCandidates = useCallback(async (next) => {
@@ -128,7 +127,7 @@ const StockTransferForm = () => {
     try {
       setCandidates(await getTransferableItems({ ...next, branchId: fromBranchId }));
     } catch (e) {
-      message.error(errMsg(e, 'Failed to load stock'));
+      toastUnlessHandled(message, e, 'Failed to load stock');
     } finally {
       setCandidatesLoading(false);
     }
@@ -193,7 +192,7 @@ const StockTransferForm = () => {
       hydrate(saved);
       if (created) navigate(`/inventory/transfer/${saved.id}`, { replace: true });
     } catch (e) {
-      if (!e?.errorFields) message.error(errMsg(e, 'Save failed'));
+      if (!e?.errorFields) toastUnlessHandled(message, e, 'Save failed');
     } finally { setBusy(null); }
   };
 
@@ -207,7 +206,7 @@ const StockTransferForm = () => {
           hydrate(saved);
           message.success(`${saved.transferNo} ${done}`);
         } catch (e) {
-          message.error(errMsg(e, `${title} failed`));
+          toastUnlessHandled(message, e, `${title} failed`);
         } finally { setBusy(null); }
       },
     });
@@ -239,7 +238,7 @@ const StockTransferForm = () => {
           hydrate(saved);
           message.success(`${saved.transferNo} cancelled`);
         } catch (e) {
-          message.error(errMsg(e, 'Cancel failed'));
+          toastUnlessHandled(message, e, 'Cancel failed');
         } finally { setBusy(null); }
       },
     });

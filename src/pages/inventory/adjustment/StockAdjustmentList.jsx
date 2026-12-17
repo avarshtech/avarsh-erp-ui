@@ -19,6 +19,7 @@ import VarianceByUnit from './VarianceByUnit';
 import { varianceByUnit, absVarianceByUnit } from './adjustmentVariance';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { RangePicker } = DatePicker;
 
@@ -55,8 +56,8 @@ const StockAdjustmentList = () => {
     try {
       const listRes = await getAdjustmentList();
       setData(listRes.content || []);
-    } catch {
-      message.error('Failed to load adjustments');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load adjustments');
     } finally {
       setLoading(false);
     }

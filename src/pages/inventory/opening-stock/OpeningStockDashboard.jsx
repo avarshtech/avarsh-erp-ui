@@ -19,6 +19,7 @@ import {
 import { hasPermission } from '../../../utils/permissions';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -55,7 +56,7 @@ const OpeningStockDashboard = () => {
     try {
       setStatus(await getOpeningStockStatus());
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to load status');
+      toastUnlessHandled(message, err, 'Failed to load status');
     } finally {
       setLoadingStatus(false);
     }
@@ -72,7 +73,7 @@ const OpeningStockDashboard = () => {
       setBatches(res.content || []);
       setTotal(res.totalElements || 0);
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to load batches');
+      toastUnlessHandled(message, err, 'Failed to load batches');
     } finally {
       setLoadingBatches(false);
     }

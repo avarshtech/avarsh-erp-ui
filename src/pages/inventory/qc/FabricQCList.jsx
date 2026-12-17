@@ -22,6 +22,7 @@ import { QC_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { getFabricQCList, deleteFabricQCDraft } from '../../../services/inventory/inventoryService';
 import { formatDate } from '../../../utils/formatters';
 import QCViewModal from './QCViewModal';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 // Statuses whose records are still editable by the creator. Not Rejected: a rejection queues the goods
 // for return to the supplier and frees the GRN line for a new QC, and the form opens it read-only (U227).
@@ -91,7 +92,7 @@ const FabricQCList = ({ embedded = false, refreshToken = 0 }) => {
           message.success(`${record.qcNumber} deleted`);
           loadData();
         } catch (err) {
-          message.error(err?.message || 'Failed to delete QC');
+          toastUnlessHandled(message, err, 'Failed to delete QC');
         }
       },
     });

@@ -10,6 +10,7 @@ import {
   RETURN_STATUS_COLOR,
   RETURN_TYPE_LABEL,
 } from '../../../utils/returnToSupplierConstants';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const qtyWithUom = (qty, uom) => `${Number(qty || 0).toFixed(3)}${uom ? ` ${uom}` : ''}`;
 
@@ -26,7 +27,7 @@ const ReturnToSupplierDetailDrawer = ({ returnId, open, onClose }) => {
       // A blocked pop-up is said, not left to look like nothing happened (U247)
       if ((await generateReturnDcPdf(data)) === false) message.warning('Allow pop-ups to print the Return DC');
     } catch (e) {
-      message.error(e?.message || 'Failed to print Return DC');
+      toastUnlessHandled(message, e, 'Failed to print Return DC');
     } finally {
       setPrinting(false);
     }
@@ -41,7 +42,7 @@ const ReturnToSupplierDetailDrawer = ({ returnId, open, onClose }) => {
         const r = await getReturnById(returnId);
         if (!cancelled) setData(r);
       } catch (e) {
-        if (!cancelled) message.error(e?.response?.data?.message || 'Failed to load return');
+        if (!cancelled) toastUnlessHandled(message, e, 'Failed to load return');
       } finally {
         if (!cancelled) setLoading(false);
       }

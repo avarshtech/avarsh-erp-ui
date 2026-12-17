@@ -13,6 +13,7 @@ import {
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import { formatNumber } from '../../../utils/formatters';
 import AccessoriesIssueItemTable from './AccessoriesIssueItemTable';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -38,7 +39,7 @@ const AccessoriesIssueForm = () => {
   useEffect(() => {
     getIssueWorkOrders()
       .then((res) => setWorkOrders(res.content || []))
-      .catch(() => message.error('Failed to load approved Work Orders'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load approved Work Orders'));
   }, [message]);
 
   const handleWOChange = useCallback((woId) => {
@@ -91,7 +92,7 @@ const AccessoriesIssueForm = () => {
         clearDirty();
         navigate('/inventory/issue');
       } catch (e) {
-        message.error(e.errorMessage || e.message || 'Failed to save issue');
+        toastUnlessHandled(message, e, 'Failed to save issue');
       } finally {
         setSaving(false);
       }

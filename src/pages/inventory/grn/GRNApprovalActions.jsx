@@ -19,6 +19,7 @@ import {
   canRequestGRNReversal,
   canApproveGRNReversal,
 } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * GRN approval action buttons — renders in the GRN view modal footer.
@@ -63,7 +64,7 @@ const GRNApprovalActions = ({ grn, onUpdated }) => {
       onUpdated?.(updated);
       closeAction();
     } catch (err) {
-      message.error(err?.response?.data?.message || err?.message || 'Action failed');
+      toastUnlessHandled(message, err, 'Action failed');
     } finally { setBusy(false); }
   };
 

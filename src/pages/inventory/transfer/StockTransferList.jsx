@@ -14,6 +14,7 @@ import { useBranch } from '../../../context/BranchContext';
 import { searchTransfers } from '../../../services/inventory/stockTransferService';
 import { formatNumber } from '../../../utils/formatters';
 import { TRANSFER_STATUS, TRANSFER_STATUS_CONFIG, TRANSFER_STATUS_OPTIONS, getTransferStatusLabel } from './transferConstants';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -50,7 +51,7 @@ const StockTransferList = () => {
       });
       setData(res || EMPTY_PAGE);
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to load stock transfers');
+      toastUnlessHandled(message, e, 'Failed to load stock transfers');
     } finally {
       setLoading(false);
     }

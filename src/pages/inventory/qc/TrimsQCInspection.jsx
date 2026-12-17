@@ -17,7 +17,7 @@ import dayjs from 'dayjs';
 import PageHeader from '../../../components/PageHeader';
 import { ActionButton } from '../../../components/buttons';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
-import { errorText } from '../../../utils/apiError';
+import { errorText, toastUnlessHandled } from '../../../utils/apiError';
 import {
   getTrimsQCById,
   getSubmittedGRNsForQC,
@@ -109,8 +109,8 @@ const TrimsQCInspection = () => {
   const isReferredBack = qcData?.status === QC_STATUS.REFERRED_BACK;
 
   useEffect(() => {
-    getSubmittedGRNsForQC('Accessories').then(setGrns).catch(() => message.error('Failed to load GRNs'));
-    getActiveTrimsQCCriteria().then(setCriteriaMaster).catch(() => message.error('Failed to load criteria master'));
+    getSubmittedGRNsForQC('Accessories').then(setGrns).catch((e) => toastUnlessHandled(message, e, 'Failed to load GRNs'));
+    getActiveTrimsQCCriteria().then(setCriteriaMaster).catch((e) => toastUnlessHandled(message, e, 'Failed to load criteria master'));
   }, [message]);
 
   // A failed load shows an error instead of an empty form that looks new and would save a new QC (U233)
@@ -294,8 +294,8 @@ const TrimsQCInspection = () => {
       message.success('Draft saved');
       clearDirty();
       navigate('/inventory/qc');
-    } catch {
-      message.error('Failed to save draft');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to save draft');
       setSavingDraft(false);
     }
   };
@@ -311,8 +311,8 @@ const TrimsQCInspection = () => {
       message.success('QC submitted for approval');
       clearDirty();
       navigate('/inventory/qc');
-    } catch {
-      message.error('Failed to submit QC');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to submit QC');
       setSubmittingForm(false);
     }
   };

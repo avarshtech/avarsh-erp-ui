@@ -15,6 +15,7 @@ import { formatNumber } from '../../../utils/formatters';
 import { sameUom } from '../../../utils/uomConversions';
 import FabricIssueRollPicker from './FabricIssueRollPicker';
 import FabricIssueSummaryPanel from './FabricIssueSummaryPanel';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -41,7 +42,7 @@ const FabricIssueForm = () => {
   useEffect(() => {
     getIssueCuttingPos()
       .then((res) => setCuttingPOs(res.content || []))
-      .catch(() => message.error('Failed to load approved Cutting POs'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load approved Cutting POs'));
   }, [message]);
 
   const poOptions = useMemo(
@@ -63,8 +64,8 @@ const FabricIssueForm = () => {
       // qty at the cutting PO's branch; order-earmarked rolls first, free stock after.
       const rolls = await getIssuableRolls(line.orderNumber, line.fabricCode, selectedPO?.branchId);
       setAvailableRolls(rolls);
-    } catch {
-      message.error('Failed to load available rolls');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load available rolls');
     }
   }, [message, selectedPO?.branchId]);
 
@@ -193,7 +194,7 @@ const FabricIssueForm = () => {
         clearDirty();
         navigate('/inventory/issue');
       } catch (e) {
-        message.error(e.errorMessage || e.message || 'Failed to save issue');
+        toastUnlessHandled(message, e, 'Failed to save issue');
       } finally {
         setSaving(false);
       }

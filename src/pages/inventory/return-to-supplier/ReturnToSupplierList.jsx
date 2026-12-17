@@ -7,6 +7,7 @@ import ReturnToSupplierDetailDrawer from './ReturnToSupplierDetailDrawer';
 import { formatCurrency } from '../../../utils/formatters';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
 import { useBranch } from '../../../context/BranchContext';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { RangePicker } = DatePicker;
 
@@ -36,7 +37,7 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
       const res = await searchReturns(params);
       setData(res);
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to load returns');
+      toastUnlessHandled(message, e, 'Failed to load returns');
     } finally {
       setLoading(false);
     }

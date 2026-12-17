@@ -6,6 +6,7 @@ import EmptyState from '../../../components/EmptyState';
 import { formatDate, formatNumber, formatCurrency } from '../../../utils/formatters';
 import { getAllowanceExceedGRNs } from '../../../services/inventory/inventoryService';
 import AllowanceDocket from './AllowanceDocket';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
@@ -36,8 +37,8 @@ const AllowancePage = () => {
     try {
       const res = await getAllowanceExceedGRNs({ dateStart: startIso, dateEnd: endIso });
       setRawGrns(res);
-    } catch {
-      message.error('Failed to load GRN allowance exceptions');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load GRN allowance exceptions');
       setRawGrns([]);
     } finally {
       setLoading(false);

@@ -29,6 +29,7 @@ import AccessoriesGRNCartonTable from './AccessoriesGRNCartonTable';
 import AccessoriesGRNSummaryPanel from './AccessoriesGRNSummaryPanel';
 import BranchField from '../../../components/branch/BranchField';
 import { useBranch } from '../../../context/BranchContext';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Title } = Typography;
 const { TextArea } = Input;
@@ -75,7 +76,7 @@ const AccessoriesGRNForm = () => {
   useEffect(() => {
     getPurchaseOrdersForGRN()
       .then((pos) => setPurchaseOrders(pos.filter((p) => (p.items || []).some((li) => matchesGrnCategory(li.categoryName, PO_CATEGORY)))))
-      .catch(() => message.error('Failed to load purchase orders'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load purchase orders'));
   }, [message]);
 
   useEffect(() => {
@@ -125,8 +126,8 @@ const AccessoriesGRNForm = () => {
         } catch (err) {
           console.warn('Failed to load GRN attachments:', err);
         }
-      } catch {
-        if (!cancelled) message.error('Failed to load GRN');
+      } catch (e) {
+        if (!cancelled) toastUnlessHandled(message, e, 'Failed to load GRN');
       } finally {
         if (!cancelled) setEditLoading(false);
       }
@@ -288,7 +289,7 @@ const AccessoriesGRNForm = () => {
       clearDirty();
       navigate('/inventory/grn/list');
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to save draft');
+      toastUnlessHandled(message, err, 'Failed to save draft');
       setSavingDraft(false);
     }
   };
@@ -306,7 +307,7 @@ const AccessoriesGRNForm = () => {
       clearDirty();
       navigate('/inventory/grn/list');
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to submit GRN');
+      toastUnlessHandled(message, err, 'Failed to submit GRN');
       setSubmittingForm(false);
     }
   };

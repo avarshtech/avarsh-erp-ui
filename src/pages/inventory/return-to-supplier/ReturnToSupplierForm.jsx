@@ -15,6 +15,7 @@ import { generateReturnDcPdf } from '../../../utils/returnToSupplierPdfGenerator
 import { formatCurrency } from '../../../utils/formatters';
 import { RETURN_TYPE, RETURN_TYPE_LABEL } from '../../../utils/returnToSupplierConstants';
 import ReturnItemsTable from './ReturnItemsTable';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -46,7 +47,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
         const data = await listPOsWithPendingReturns(returnType);
         if (!cancelled) setPos(data);
       } catch (e) {
-        if (!cancelled) message.error(e?.response?.data?.message || 'Failed to load POs');
+        if (!cancelled) toastUnlessHandled(message, e, 'Failed to load POs');
       } finally {
         if (!cancelled) setLoadingPOs(false);
       }
@@ -65,7 +66,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
       const allKeys = data.map((row) => rowKey(row, returnType));
       setSelectedRowKeys(allKeys);
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to load rejected items');
+      toastUnlessHandled(message, e, 'Failed to load rejected items');
     } finally {
       setLoadingItems(false);
     }
@@ -123,7 +124,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
         // A blocked pop-up is said, not left to look like nothing happened (U247)
         onOk: () => generateReturnDcPdf(result)
           .then((printed) => { if (printed === false) message.warning('Allow pop-ups to print the Return DC'); })
-          .catch(() => message.error('Failed to print Return DC')),
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to print Return DC')),
       });
 
       // Reset form + bubble up for history refresh
@@ -133,7 +134,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
       setRemarks('');
       onSaved?.();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save return');
+      toastUnlessHandled(message, e, 'Failed to save return');
     } finally {
       setSaving(false);
     }
