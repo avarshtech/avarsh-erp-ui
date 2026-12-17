@@ -212,7 +212,8 @@ const BOMView = ({ open, bomData, onClose }) => {
   const renderLineCard = (line, idx, wrap = true) => {
     const fabric = isFabricLine(line);
     const cMode = line.consumptionMode || 'SIMPLE';
-    const isMatrix = !fabric && (cMode === 'SIZE_WISE' || cMode === 'VARIANT_PER_SIZE');
+    // Fabric lines can be Size-wise or Variant/size too; the form clears their single consumption then.
+    const isMatrix = cMode === 'SIZE_WISE' || cMode === 'VARIANT_PER_SIZE';
     // VARIANT_PER_SIZE lines span many variants — no single variant identity, so show the parent item.
     const isPerSize = cMode === 'VARIANT_PER_SIZE';
     const lineName = isPerSize ? (line.itemName || '-') : (line.variantName || '-');
@@ -251,7 +252,7 @@ const BOMView = ({ open, bomData, onClose }) => {
                 <Tag style={{ margin: 0, fontSize: 10 }}>{line.categoryName || '-'}</Tag>
                 <Tag style={{ margin: 0, fontSize: 10 }}>{line.subCategoryName || '-'}</Tag>
                 {fabric && <Tag color="purple" style={{ margin: 0, fontSize: 10 }}>Fabric</Tag>}
-                {!fabric && (
+                {(!fabric || isMatrix) && (
                   <Tag color="cyan" style={{ margin: 0, fontSize: 10 }}>
                     {cMode === 'SIZE_WISE' ? 'Size-wise' : cMode === 'VARIANT_PER_SIZE' ? 'Variant/size' : 'Simple'}
                   </Tag>
