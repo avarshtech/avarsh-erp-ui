@@ -15,14 +15,21 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
   const [selectedBom, setSelectedBom] = useState(null);
 
   useEffect(() => {
-    if (open && styleId) {
-      setLoading(true);
-      setSelectedBom(null);
-      getBomsByStyleId(styleId)
-        .then((data) => setBoms(data || []))
-        .catch(() => message.error('Failed to load BOMs'))
-        .finally(() => setLoading(false));
-    }
+    if (!open || !styleId) return undefined;
+    // A late answer for an earlier style is dropped, and a failed load lists no BOMs: the
+    // previous style's stayed listed and importable.
+    let ignore = false;
+    setLoading(true);
+    setSelectedBom(null);
+    getBomsByStyleId(styleId)
+      .then((data) => { if (!ignore) setBoms(data || []); })
+      .catch(() => {
+        if (ignore) return;
+        setBoms([]);
+        message.error('Failed to load BOMs');
+      })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
   }, [open, styleId]);
 
   const [applying, setApplying] = useState(false);

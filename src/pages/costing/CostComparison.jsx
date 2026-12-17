@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   App,
   Card,
@@ -51,25 +51,30 @@ const CostComparison = () => {
     }
   };
 
+  // Only the latest compare lands: a Clear while one loads drops its answer
+  const compareSeq = useRef(0);
   const handleCompare = async () => {
     if (selectedIds.length < 2) {
       message.warning('Please select at least 2 cost sheets to compare');
       return;
     }
+    const seq = ++compareSeq.current;
     setLoading(true);
     try {
       const sheets = await Promise.all(
         selectedIds.map((id) => getCostSheetById(id))
       );
-      setComparisonData(sheets);
+      if (seq === compareSeq.current) setComparisonData(sheets);
     } catch {
-      message.error('Failed to load comparison data');
+      if (seq === compareSeq.current) message.error('Failed to load comparison data');
     } finally {
-      setLoading(false);
+      if (seq === compareSeq.current) setLoading(false);
     }
   };
 
   const handleClear = () => {
+    compareSeq.current += 1;
+    setLoading(false);
     setSelectedIds([]);
     setComparisonData([]);
   };

@@ -85,24 +85,27 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
   const [selectedVersion, setSelectedVersion] = useState(null);
 
   useEffect(() => {
-    if (open && recordId) {
-      loadHistory();
-    }
+    if (!open || !recordId) return undefined;
+    // A late answer for the sheet opened before this one is dropped
+    let ignore = false;
+    loadHistory(() => ignore);
+    return () => { ignore = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, recordId]);
 
-  const loadHistory = async () => {
+  const loadHistory = async (stale) => {
     setLoading(true);
     try {
       const data = await getCostSheetHistory(recordId);
+      if (stale()) return;
       setHistory(data);
       if (data.length > 0) {
         setSelectedVersion(data[data.length - 1]);
       }
     } catch {
-      setHistory([]);
+      if (!stale()) setHistory([]);
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   };
 

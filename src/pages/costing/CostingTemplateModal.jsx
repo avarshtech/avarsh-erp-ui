@@ -20,13 +20,19 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open && mode === 'load') {
-      setLoading(true);
-      getTemplates()
-        .then(setTemplates)
-        .catch(() => message.error('Failed to load templates'))
-        .finally(() => setLoading(false));
-    }
+    if (!open || mode !== 'load') return undefined;
+    // A late answer for an earlier opening is dropped; a failed load lists no templates.
+    let ignore = false;
+    setLoading(true);
+    getTemplates()
+      .then((list) => { if (!ignore) setTemplates(list); })
+      .catch(() => {
+        if (ignore) return;
+        setTemplates([]);
+        message.error('Failed to load templates');
+      })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
   }, [open, mode]);
 
   // The sheet reports the result itself (including how many rates it refreshed).

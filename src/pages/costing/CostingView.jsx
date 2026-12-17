@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   App,
   Card,
@@ -118,16 +118,21 @@ const CostingView = () => {
     loadData();
   }, [id]);
 
+  // Only the latest load lands: moving from /costing/A to /costing/B before A answers must not
+  // show A under B's URL, where the actions would use B's id.
+  const loadSeq = useRef(0);
   const loadData = async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
       const cs = await getCostSheetById(id);
-      setData(cs);
+      if (seq === loadSeq.current) setData(cs);
     } catch {
+      if (seq !== loadSeq.current) return;
       message.error('Failed to load cost sheet');
       navigate(listPath('/costing/list'));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 

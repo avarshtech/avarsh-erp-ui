@@ -13,13 +13,20 @@ const BuyerPriceTrendModal = ({ open, onClose, buyerId, buyerName }) => {
   const [data, setData] = useState([]);
 
   useEffect(() => {
-    if (open && buyerId) {
-      setLoading(true);
-      getBuyerPriceTrend(buyerId)
-        .then(setData)
-        .catch(() => message.error('Failed to load price trend'))
-        .finally(() => setLoading(false));
-    }
+    if (!open || !buyerId) return undefined;
+    // A late answer for an earlier opening (another buyer, maybe) is dropped; a failed load
+    // shows nothing rather than the last buyer's trend.
+    let ignore = false;
+    setLoading(true);
+    getBuyerPriceTrend(buyerId)
+      .then((rows) => { if (!ignore) setData(rows); })
+      .catch(() => {
+        if (ignore) return;
+        setData([]);
+        message.error('Failed to load price trend');
+      })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
   }, [open, buyerId]);
 
   // In USD per piece once the trend carries each sheet's pricing unit; until then, as sent.
