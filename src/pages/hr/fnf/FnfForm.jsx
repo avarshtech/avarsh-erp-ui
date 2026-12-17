@@ -12,6 +12,7 @@ import { employeeOptions } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import { formatRupees } from '../../../utils/formatters';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * Amounts the calculation always sets to nothing, so a figure in one of them was entered by hand.
@@ -220,7 +221,8 @@ const FnfForm = () => {
       message.success('Settlement saved');
       return saved;
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to save the settlement');
+      // A 409 already raised the conflict dialog; anything else the interceptor toasted.
+      toastUnlessHandled(message, err, 'Failed to save the settlement');
       return null;
     } finally {
       setLoading(false);

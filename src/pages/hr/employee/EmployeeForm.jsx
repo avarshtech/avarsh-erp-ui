@@ -29,6 +29,7 @@ import EmployeePhoto from '../../../components/EmployeePhoto';
 import { unitOptions } from '../../../utils/hrLabels';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import useFormValuesWhenReady from '../../../hooks/useFormValuesWhenReady';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { TextArea } = Input;
 
@@ -288,7 +289,7 @@ const EmployeeForm = () => {
         setNominees(emp.nominees || []);
         setDocuments(emp.documents || []);
       })
-      .catch(() => message.error('Failed to load employee'))
+      .catch((err) => toastUnlessHandled(message, err, 'Failed to load employee'))
       .finally(() => setLoading(false));
   }, [id, setLoadedValues, message]);
 
@@ -456,7 +457,7 @@ const EmployeeForm = () => {
         message.error(tab ? `${reason} (${TAB_LABEL[tab]} tab)` : reason);
         return;
       }
-      message.error(err?.response?.data?.message || 'Failed to save employee');
+      toastUnlessHandled(message, err, 'Failed to save employee');
     } finally {
       setSaving(false);
     }

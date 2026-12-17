@@ -9,6 +9,7 @@ import { unitOptions } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import { formatRupees } from '../../../utils/formatters';
 import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const BonusWizard = () => {
   const { message } = App.useApp();
@@ -36,7 +37,7 @@ const BonusWizard = () => {
   const [records, setRecords] = useState([]);
 
   useEffect(() => {
-    getActiveUnits(activeBranchId || undefined).then(setUnits).catch(() => message.error('Failed to load units'));
+    getActiveUnits(activeBranchId || undefined).then(setUnits).catch((err) => toastUnlessHandled(message, err, 'Failed to load units'));
   }, [message, activeBranchId]);
 
   // Step 1 - Calculate Bonus

@@ -13,6 +13,7 @@ import { ATTENDANCE_STATUS } from '../../../utils/hrConstants';
 import { unitOptions } from '../../../utils/hrLabels';
 import useEmployeePicker from '../useEmployeePicker';
 import PageHeader from '../../../components/PageHeader';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -172,7 +173,7 @@ const AttendanceCalendar = () => {
       if (mine === summarySeq.current) setSummary(data);
     } catch (err) {
       if (mine !== summarySeq.current) return;
-      message.error(err?.response?.data?.message || 'Failed to load attendance summary');
+      toastUnlessHandled(message, err, 'Failed to load attendance summary');
       setSummary(null);
     } finally {
       if (mine === summarySeq.current) setSummaryLoading(false);

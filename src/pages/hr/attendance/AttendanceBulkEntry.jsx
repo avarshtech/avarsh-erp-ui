@@ -16,6 +16,7 @@ import { ATTENDANCE_STATUS } from '../../../utils/hrConstants';
 import { unitOptions } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const statusOptions = ATTENDANCE_STATUS.map((s) => ({ value: s.value, label: s.label }));
 
@@ -117,8 +118,7 @@ const AttendanceBulkEntry = () => {
           fetchLock();
           fetchData();
         } catch (err) {
-          message.error(err?.response?.data?.message
-            || `Could not ${locked ? 'reopen' : 'lock'} the period`);
+          toastUnlessHandled(message, err, `Could not ${locked ? 'reopen' : 'lock'} the period`);
         }
       },
     });
