@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import { App, Card, Row, Col, Table, Progress, Alert, Space, Tag, Spin } from 'antd';
+import { App, Button, Card, Row, Col, Table, Progress, Alert, Space, Tag, Spin } from 'antd';
 import { ScissorOutlined, PercentageOutlined, RedoOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import StatCard from '../../../components/StatCard';
 import EmptyState from '../../../components/EmptyState';
@@ -10,6 +10,19 @@ import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getDashboard, getReconciliation, getCutPos } from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
+
+/** The relaxation queue's columns: static, so they are not rebuilt on every render. */
+const RELAXATION_COLUMNS = [
+  { title: 'Relaxation #', dataIndex: 'relaxationNo', width: 160, render: (v) => <code>{v}</code> },
+  { title: 'Cut PO', dataIndex: 'cuttingPoNo', width: 150 },
+  { title: 'Fabric', dataIndex: 'fabricType', width: 130 },
+  { title: 'Min Hours', dataIndex: 'minRelaxHours', width: 90, align: 'center' },
+  { title: 'Ready At', dataIndex: 'readyAt', width: 140, render: (v) => (v ? dayjs(v).format('DD-MMM HH:mm') : '—') },
+  {
+    title: 'Remaining', dataIndex: 'remainingHours', width: 110, align: 'center',
+    render: (v) => (v <= 0 ? <Tag color="green">Ready</Tag> : <Tag color="blue">{v} h</Tag>),
+  },
+];
 
 /** ENH-04 — cutting room overview: KPIs, 30-day and style-wise output, order progress, relaxation queue, alerts. */
 const CuttingDashboard = ({ onNavigateTab }) => {
@@ -99,21 +112,11 @@ const CuttingDashboard = ({ onNavigateTab }) => {
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={12}>
           <Card title="Fabric in Relaxation" size="small"
-            extra={<a onClick={() => onNavigateTab?.('fabric-in')}>Fabric In →</a>}>
+            extra={<Button type="link" size="small" style={{ padding: 0 }} onClick={() => onNavigateTab?.('fabric-in')}>Fabric In →</Button>}>
             <Table
               rowKey="id" size="small" pagination={false}
               dataSource={data.pendingRelaxations}
-              columns={[
-                { title: 'Relaxation #', dataIndex: 'relaxationNo', width: 160, render: (v) => <code>{v}</code> },
-                { title: 'Cut PO', dataIndex: 'cuttingPoNo', width: 150 },
-                { title: 'Fabric', dataIndex: 'fabricType', width: 130 },
-                { title: 'Min Hours', dataIndex: 'minRelaxHours', width: 90, align: 'center' },
-                { title: 'Ready At', dataIndex: 'readyAt', width: 140, render: (v) => (v ? dayjs(v).format('DD-MMM HH:mm') : '—') },
-                {
-                  title: 'Remaining', dataIndex: 'remainingHours', width: 110, align: 'center',
-                  render: (v) => (v <= 0 ? <Tag color="green">Ready</Tag> : <Tag color="blue">{v} h</Tag>),
-                },
-              ]}
+              columns={RELAXATION_COLUMNS}
               locale={{ emptyText: <EmptyState title="Nothing relaxing right now" description="All received fabric is ready for laying" /> }}
             />
           </Card>

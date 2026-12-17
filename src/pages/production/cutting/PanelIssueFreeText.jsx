@@ -32,7 +32,8 @@ const PanelIssueFreeText = ({ po, value, onChange }) => {
     return next;
   })), [po, setLines]);
 
-  const columns = [
+  const sizeOptions = useMemo(() => (po.sizes || []).map((s) => ({ value: s, label: s })), [po.sizes]);
+  const columns = useMemo(() => [
     {
       title: 'Panel', dataIndex: 'panel', width: 130,
       render: (v, _, idx) => (
@@ -43,7 +44,7 @@ const PanelIssueFreeText = ({ po, value, onChange }) => {
       title: 'Size', dataIndex: 'size', width: 100,
       render: (v, _, idx) => (
         <FormSelect size="small" value={v} style={{ width: 84 }} placeholder="Size"
-          options={(po.sizes || []).map((s) => ({ value: s, label: s }))} onChange={(val) => setLine(idx, 'size', val)} />
+          options={sizeOptions} onChange={(val) => setLine(idx, 'size', val)} />
       ),
     },
     { title: 'Ord Qty', dataIndex: 'orderQty', width: 90, align: 'right', render: (v) => v ?? '—' },
@@ -61,7 +62,7 @@ const PanelIssueFreeText = ({ po, value, onChange }) => {
           onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))} />
       ),
     },
-  ];
+  ], [partOptions, sizeOptions, setLine, setLines]);
 
   return (
     <>

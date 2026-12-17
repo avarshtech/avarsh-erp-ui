@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, InputNumber, Space, Table } from 'antd';
 import { FormSelect } from '../../../components/form';
 import { listIssuableCutPanelPos } from '../../../services/production/cuttingService';
@@ -20,10 +20,10 @@ const PanelIssueFromPo = ({ cutPo, value, onChange }) => {
   }, [cutPo.id]);
 
   const po = useMemo(() => pos?.find((p) => p.id === value.jobWorkPoId) || null, [pos, value.jobWorkPoId]);
-  const setQty = (id, q) => onChange({ ...value, qty: { ...value.qty, [id]: q } });
+  const setQty = useCallback((id, q) => onChange({ ...value, qty: { ...value.qty, [id]: q } }), [value, onChange]);
   const fillBalance = () => onChange({ ...value, qty: Object.fromEntries(po.lines.map((l) => [l.id, Number(l.balance)])) });
 
-  const columns = [
+  const columns = useMemo(() => [
     { title: 'Colour', dataIndex: 'color', width: 110, ellipsis: true },
     { title: 'Fabric', dataIndex: 'fabricName', width: 120, ellipsis: true },
     { title: 'Panel', dataIndex: 'panel', width: 110, ellipsis: true },
@@ -38,7 +38,7 @@ const PanelIssueFromPo = ({ cutPo, value, onChange }) => {
           value={value.qty[l.id]} disabled={!(Number(l.balance) > 0)} onChange={(q) => setQty(l.id, q)} />
       ),
     },
-  ];
+  ], [value.qty, setQty]);
 
   if (pos && !pos.length) {
     return (

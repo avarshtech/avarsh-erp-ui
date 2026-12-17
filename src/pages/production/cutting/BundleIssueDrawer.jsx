@@ -7,6 +7,14 @@ import { getApprovedWorkOrders } from '../../../services/po/production/workOrder
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { PRINT_BLOCKED, openSavePrintWindow, printSaved } from './printSaved';
 
+/** The bundle list's columns: static, so they are not rebuilt on every selection in the drawer. */
+const BUNDLE_COLUMNS = [
+  { title: 'Bundle #', dataIndex: 'bundleNo', width: 90, align: 'center', render: (v) => <strong>B-{v}</strong> },
+  { title: 'Size', dataIndex: 'size', width: 80, align: 'center' },
+  { title: 'Pieces', dataIndex: 'qty', width: 80, align: 'center' },
+  { title: 'Serial Range', dataIndex: 'range', width: 120, align: 'center', render: (v) => <code>{v}</code> },
+];
+
 /**
  * FR-07 — hand bundled cut parts over to a sewing line (partial issue allowed), on the approved Work
  * Order raised on the Cut PO; the server refuses any other. The drawer reads the chosen Cut PO's bundles
@@ -119,12 +127,7 @@ const BundleIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
       <Table
         rowKey="id" size="small" pagination={false} dataSource={available} loading={open && !!cutPoId && !bundlesIn}
         rowSelection={{ selectedRowKeys: selectedIds, onChange: setSelectedIds }}
-        columns={[
-          { title: 'Bundle #', dataIndex: 'bundleNo', width: 90, align: 'center', render: (v) => <strong>B-{v}</strong> },
-          { title: 'Size', dataIndex: 'size', width: 80, align: 'center' },
-          { title: 'Pieces', dataIndex: 'qty', width: 80, align: 'center' },
-          { title: 'Serial Range', dataIndex: 'range', width: 120, align: 'center', render: (v) => <code>{v}</code> },
-        ]}
+        columns={BUNDLE_COLUMNS}
         locale={{ emptyText: 'No bundles in BUNDLED status for this selection' }}
       />
     </Drawer>

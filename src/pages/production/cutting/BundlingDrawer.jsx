@@ -9,6 +9,13 @@ import {
 import { laysAwaitingTmb } from './tmbUtils';
 import { toastUnlessHandled } from '../../../utils/apiError';
 
+/** The bundle preview's columns: static, so they are not rebuilt on every keystroke in the drawer. */
+const PREVIEW_COLUMNS = [
+  { title: 'Size', dataIndex: 'size', width: 80, align: 'center' },
+  { title: 'Pieces to Bundle', dataIndex: 'qty', width: 130, align: 'right' },
+  { title: '# Bundles', dataIndex: 'bundles', width: 100, align: 'right', render: (v) => <strong>{v}</strong> },
+];
+
 /**
  * FR-06 — split cut quantities into bundles. #Bundles = CEIL(cut / bundle size);
  * numbering continues across sizes. Blocked until every lay on the Cut PO's cutting
@@ -115,11 +122,7 @@ const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
           </Space>
         </div>
         <Table rowKey="size" size="small" pagination={false} dataSource={previewRows}
-          columns={[
-            { title: 'Size', dataIndex: 'size', width: 80, align: 'center' },
-            { title: 'Pieces to Bundle', dataIndex: 'qty', width: 130, align: 'right' },
-            { title: '# Bundles', dataIndex: 'bundles', width: 100, align: 'right', render: (v) => <strong>{v}</strong> },
-          ]}
+          columns={PREVIEW_COLUMNS}
           locale={{ emptyText: 'Select a Cut PO with un-bundled cut pieces' }}
           footer={() => `Bundle numbers continue sequentially across sizes; each bundle gets a QR ticket on save.`} />
       </Space>
