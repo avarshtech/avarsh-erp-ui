@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   App, Card, Table, Tag, Button, Space, Typography, Row, Col, Statistic, Alert, Tabs,
@@ -86,7 +86,7 @@ const OpeningStockDashboard = () => {
   // all ops via the isAdminRole() bypass in permissions.js.
   const canAddBatch = hasPermission('opening-stock', 'add');
 
-  const columns = [
+  const columns = useMemo(() => [
     { title: 'Batch #', dataIndex: 'batchNumber', width: 140, render: (v) => <Text strong>{v}</Text> },
     { title: 'Type', dataIndex: 'batchType', width: 120,
       render: (v) => <Tag color={v === 'FABRIC' ? 'blue' : 'purple'}>{v}</Tag> },
@@ -104,7 +104,7 @@ const OpeningStockDashboard = () => {
       render: (v) => v ? dayjs(v).format('DD-MMM-YYYY HH:mm') : '—' },
     { title: 'By', dataIndex: 'createdByName', width: 120,
       render: (v) => v || '—' },
-  ];
+  ], [branchColumn]);
 
   return (
     <div className="animate-fade-in-up">

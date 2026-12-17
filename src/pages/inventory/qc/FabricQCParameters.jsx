@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { Card, InputNumber, Rate, Tag, Typography, Table, Empty } from 'antd';
 import {
   FABRIC_QC_PARAMETERS,
@@ -51,12 +51,14 @@ const FabricQCParameters = memo(function FabricQCParameters({
   readOnly = false,
 }) {
   // Accept legacy nested-object shape OR new row-array — new is the canonical.
-  const rows = Array.isArray(parameters) ? parameters : [];
-  const rowLookup = useMemo(() => buildRowLookup(rows), [rows]);
+  const rowLookup = useMemo(() => buildRowLookup(Array.isArray(parameters) ? parameters : []), [parameters]);
 
-  const updateRow = (key, patch) => {
+  // Takes the table row, which carries the saved row it was built from, so the columns below do not
+  // depend on the rows and are not rebuilt on every keystroke (U252)
+  const updateRow = useCallback((tableRow, patch) => {
     if (!onParameterChange) return;
-    const existing = rowLookup.get(key) || { key };
+    const { key } = tableRow;
+    const existing = tableRow.saved || { key };
     const definition = FABRIC_QC_PARAMETERS.find((p) => p.key === key) || {};
     const next = {
       key,
@@ -70,22 +72,23 @@ const FabricQCParameters = memo(function FabricQCParameters({
       next.result = computeResult(definition.type, next.standard, next.actual);
     }
     onParameterChange(key, next);
-  };
+  }, [onParameterChange]);
 
-  const dataSource = FABRIC_QC_PARAMETERS.map((def) => {
-    const row = rowLookup.get(def.key) || {};
+  const dataSource = useMemo(() => FABRIC_QC_PARAMETERS.map((def) => {
+    const row = rowLookup.get(def.key);
     return {
       key: def.key,
       label: def.label,
       unit: def.unit,
       type: def.type,
-      standard: row.standard ?? null,
-      actual: row.actual ?? null,
-      result: row.result ?? computeResult(def.type, row.standard, row.actual),
+      standard: row?.standard ?? null,
+      actual: row?.actual ?? null,
+      result: row?.result ?? computeResult(def.type, row?.standard, row?.actual),
+      saved: row,
     };
-  });
+  }), [rowLookup]);
 
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Parameter',
       dataIndex: 'label',
@@ -114,7 +117,7 @@ const FabricQCParameters = memo(function FabricQCParameters({
             style={{ width: '100%' }}
             value={val}
             controls={false}
-            onChange={(v) => updateRow(row.key, { standard: v })}
+            onChange={(v) => updateRow(row, { standard: v })}
             {...numericInputProps}
           />
         );
@@ -132,7 +135,7 @@ const FabricQCParameters = memo(function FabricQCParameters({
             <Rate
               value={typeof val === 'number' ? val : 0}
               disabled={readOnly}
-              onChange={(v) => updateRow(row.key, { actual: v })}
+              onChange={(v) => updateRow(row, { actual: v })}
               style={{ fontSize: 16, color: 'var(--warning-color)' }}
               className="qc-rate-themed"
             />
@@ -145,7 +148,7 @@ const FabricQCParameters = memo(function FabricQCParameters({
             style={{ width: '100%' }}
             value={val}
             controls={false}
-            onChange={(v) => updateRow(row.key, { actual: v })}
+            onChange={(v) => updateRow(row, { actual: v })}
             {...numericInputProps}
           />
         );
@@ -162,7 +165,7 @@ const FabricQCParameters = memo(function FabricQCParameters({
         return <Tag color={val === 'Pass' ? 'green' : 'red'}>{val}</Tag>;
       },
     },
-  ];
+  ], [readOnly, updateRow]);
 
   return (
     <Card title="QC Parameters" size="small">

@@ -82,6 +82,7 @@ const AccessoriesStockViewDrawer = ({ open, onClose, record }) => {
     }
     return buildVariantsFromMatrix(record?.sizeColorMatrix);
   }, [record]);
+  const columns = useMemo(() => variantColumns(record?.uom), [record?.uom]);
 
   if (!record) return null;
 
@@ -159,7 +160,7 @@ const AccessoriesStockViewDrawer = ({ open, onClose, record }) => {
         <div style={SECTION_HEADING}>{`Variants (${variants.length})`}</div>
         <Table
           rowKey="id"
-          columns={variantColumns(record.uom)}
+          columns={columns}
           dataSource={variants}
           pagination={false}
           size="small"

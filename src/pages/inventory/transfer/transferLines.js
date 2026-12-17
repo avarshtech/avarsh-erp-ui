@@ -12,3 +12,14 @@ const variantPart = (v) => (v == null || String(v).trim() === '' ? '' : v);
 export const savedLineRowId = (line) => (line.lineType === 'FABRIC'
   ? `F-${line.fabricStockId}`
   : `A-${line.itemId}-${variantPart(line.size)}-${variantPart(line.color)}`);
+
+/**
+ * The picker's rows: each count-sheet row with the quantity typed for it (`pickQty`, absent when none)
+ * and whether it is already on the transfer (`picked`). A row with neither is returned as it is, so
+ * the table re-renders only the rows an edit touched (U252).
+ */
+export const pickerRows = (candidates, pickQty, pickedKeys) => candidates.map((c) => {
+  const typed = pickQty[c.rowId];
+  const picked = pickedKeys.has(c.rowId);
+  return typed === undefined && !picked ? c : { ...c, pickQty: typed, picked };
+});

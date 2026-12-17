@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { App, Drawer, Descriptions, Table, Tabs, Tag, Skeleton, Empty, Button } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -13,6 +13,43 @@ import {
 import { toastUnlessHandled } from '../../../utils/apiError';
 
 const qtyWithUom = (qty, uom) => `${Number(qty || 0).toFixed(3)}${uom ? ` ${uom}` : ''}`;
+
+// The tables' columns depend on nothing in the drawer, so they are built once (U252)
+const NOWRAP_CELL = { style: { whiteSpace: 'nowrap' } };
+const styleCols = (cols) =>
+  cols.map((c) => ({
+    align: 'center',
+    ellipsis: false,
+    ...c,
+    onCell: () => NOWRAP_CELL,
+    onHeaderCell: () => NOWRAP_CELL,
+  }));
+
+const ITEM_COLUMNS = styleCols([
+  { title: 'Item Code', dataIndex: 'itemCode', width: 140, render: (v, r) => r.variantCode || v || '—' },
+  { title: 'Description', dataIndex: 'description', width: 220 },
+  { title: 'Roll/Size', render: (_, r) => r.rollNumber || r.size || '—', width: 120 },
+  { title: 'GRN #', dataIndex: 'grnNumber', width: 150 },
+  { title: 'QC #', dataIndex: 'qcNumber', width: 150 },
+  { title: 'Qty', dataIndex: 'rejectedQty', width: 130, render: (v, r) => qtyWithUom(v, r.uom) },
+  { title: 'Unit Price', dataIndex: 'unitPrice', width: 130, render: (v) => formatCurrency(v) },
+  { title: 'Line Value', dataIndex: 'lineValue', width: 140, render: (v) => formatCurrency(v) },
+  { title: 'Tax', dataIndex: 'taxValue', width: 120, render: (v) => formatCurrency(v) },
+  { title: 'Total', dataIndex: 'totalAmount', width: 140, render: (v) => formatCurrency(v) },
+]);
+
+const DEBIT_COLUMNS = styleCols([
+  { title: 'Item Code', dataIndex: 'itemCode', width: 140, render: (v, r) => r.variantCode || v || '—' },
+  { title: 'Description', dataIndex: 'description', width: 220 },
+  { title: 'Roll/Size', render: (_, r) => r.rollNumber || r.size || '—', width: 120 },
+  { title: 'Qty', dataIndex: 'qty', width: 130, render: (v, r) => qtyWithUom(v, r.uom) },
+  { title: 'Unit Price', dataIndex: 'unitPrice', width: 130, render: (v) => formatCurrency(v) },
+  { title: 'Line Value', dataIndex: 'lineValue', width: 140, render: (v) => formatCurrency(v) },
+  { title: 'Tax', dataIndex: 'taxValue', width: 120, render: (v) => formatCurrency(v) },
+  { title: 'Total', dataIndex: 'totalAmount', width: 140, render: (v) => formatCurrency(v) },
+]);
+
+const withKeys = (items) => (items || []).map((i) => ({ ...i, key: i.id }));
 
 const ReturnToSupplierDetailDrawer = ({ returnId, open, onClose }) => {
   const { message } = App.useApp();
@@ -50,30 +87,9 @@ const ReturnToSupplierDetailDrawer = ({ returnId, open, onClose }) => {
     return () => { cancelled = true; };
   }, [open, returnId, message]);
 
-  const NOWRAP_CELL = { style: { whiteSpace: 'nowrap' } };
-  const styleCols = (cols) =>
-    cols.map((c) => ({
-      align: 'center',
-      ellipsis: false,
-      ...c,
-      onCell: () => NOWRAP_CELL,
-      onHeaderCell: () => NOWRAP_CELL,
-    }));
-
-  const itemColumns = styleCols([
-    { title: 'Item Code', dataIndex: 'itemCode', width: 140, render: (v, r) => r.variantCode || v || '—' },
-    { title: 'Description', dataIndex: 'description', width: 220 },
-    { title: 'Roll/Size', render: (_, r) => r.rollNumber || r.size || '—', width: 120 },
-    { title: 'GRN #', dataIndex: 'grnNumber', width: 150 },
-    { title: 'QC #', dataIndex: 'qcNumber', width: 150 },
-    { title: 'Qty', dataIndex: 'rejectedQty', width: 130, render: (v, r) => qtyWithUom(v, r.uom) },
-    { title: 'Unit Price', dataIndex: 'unitPrice', width: 130, render: (v) => formatCurrency(v) },
-    { title: 'Line Value', dataIndex: 'lineValue', width: 140, render: (v) => formatCurrency(v) },
-    { title: 'Tax', dataIndex: 'taxValue', width: 120, render: (v) => formatCurrency(v) },
-    { title: 'Total', dataIndex: 'totalAmount', width: 140, render: (v) => formatCurrency(v) },
-  ]);
-
   const debitNote = data?.debitNote;
+  const itemRows = useMemo(() => withKeys(data?.items), [data]);
+  const debitRows = useMemo(() => withKeys(debitNote?.items), [debitNote]);
 
   const renderReturnTab = () => (
     <>
@@ -101,8 +117,8 @@ const ReturnToSupplierDetailDrawer = ({ returnId, open, onClose }) => {
 
       <Table
         size="small"
-        columns={itemColumns}
-        dataSource={(data?.items || []).map((i) => ({ ...i, key: i.id }))}
+        columns={ITEM_COLUMNS}
+        dataSource={itemRows}
         pagination={false}
         scroll={{ x: 'max-content' }}
       />
@@ -133,17 +149,8 @@ const ReturnToSupplierDetailDrawer = ({ returnId, open, onClose }) => {
 
         <Table
           size="small"
-          columns={styleCols([
-            { title: 'Item Code', dataIndex: 'itemCode', width: 140, render: (v, r) => r.variantCode || v || '—' },
-            { title: 'Description', dataIndex: 'description', width: 220 },
-            { title: 'Roll/Size', render: (_, r) => r.rollNumber || r.size || '—', width: 120 },
-            { title: 'Qty', dataIndex: 'qty', width: 130, render: (v, r) => qtyWithUom(v, r.uom) },
-            { title: 'Unit Price', dataIndex: 'unitPrice', width: 130, render: (v) => formatCurrency(v) },
-            { title: 'Line Value', dataIndex: 'lineValue', width: 140, render: (v) => formatCurrency(v) },
-            { title: 'Tax', dataIndex: 'taxValue', width: 120, render: (v) => formatCurrency(v) },
-            { title: 'Total', dataIndex: 'totalAmount', width: 140, render: (v) => formatCurrency(v) },
-          ])}
-          dataSource={(debitNote.items || []).map((i) => ({ ...i, key: i.id }))}
+          columns={DEBIT_COLUMNS}
+          dataSource={debitRows}
           pagination={false}
           scroll={{ x: 'max-content' }}
         />
