@@ -739,8 +739,13 @@ const BOMForm = () => {
     }
   }, [lineHasData]);
 
+  // Per line, a count of its hierarchy changes: an item lookup still running when the line's
+  // Category, Sub Category or Item Type changes again is outdated, and its answer is dropped.
+  const itemLookupRef = useRef({});
+
   /** Applies a hierarchy change to the line and clears everything downstream of the item (resetItemFields). */
   const resetLineItem = useCallback((lineKey, fields) => {
+    itemLookupRef.current[lineKey] = (itemLookupRef.current[lineKey] || 0) + 1;
     setLines((prev) => prev.map((l) => (l.key === lineKey ? { ...l, ...resetItemFields(l), ...fields } : l)));
     setIsDirty(true);
   }, []);
@@ -792,10 +797,13 @@ const BOMForm = () => {
         const sub = (cat?.subCategories || []).find((sc) => sc.id === subCategoryId);
         const it = (sub?.itemTypes || []).find((t) => t.id === itemTypeId);
         resetLineItem(lineKey, { itemTypeId, itemTypeName: it?.name || '' });
+        const lookup = itemLookupRef.current[lineKey];
         // The Category + Sub-Category + Item Type combination uniquely identifies one item.
         // Resolve it and load its variants into the Variant dropdown.
         try {
           const res = await searchItems({ categoryId, subCategoryId, itemTypeId, page: 0, size: 1, isActive: true });
+          // The line's hierarchy changed while this ran: the newer choice's lookup decides.
+          if (itemLookupRef.current[lineKey] !== lookup) return;
           const payload = res?.data || res || {};
           const item = Array.isArray(payload) ? payload[0] : payload?.content?.[0];
           if (item) {
@@ -804,6 +812,7 @@ const BOMForm = () => {
             message.warning('No item exists for this Category / Sub-Category / Item Type. Create it in Item Master first.');
           }
         } catch {
+          if (itemLookupRef.current[lineKey] !== lookup) return;
           message.error('Failed to load the item for the selected classifiers.');
         }
       };
