@@ -82,6 +82,11 @@ const FeedbackCapture = ({ sr, onChanged, onClose, onDirtyChange, onSaved, canUp
     markDirty();
   }, [markDirty]);
 
+  // A discarded import takes back the very file it staged; a same-named file attached by hand stays
+  const unstageSourceFile = useCallback((file) => {
+    setPendingFiles((prev) => prev.filter((f) => f !== file));
+  }, []);
+
   // Attachments picked or removed before the save that uploads them
   const stagePendingFiles = useCallback((updater) => {
     setPendingFiles(updater);
@@ -109,7 +114,12 @@ const FeedbackCapture = ({ sr, onChanged, onClose, onDirtyChange, onSaved, canUp
         </Tag>
       </div>
 
-      <FeedbackImportPanel srId={sr.id} onApply={handleApply} onSourceFile={stageSourceFile} />
+      <FeedbackImportPanel
+        srId={sr.id}
+        onApply={handleApply}
+        onSourceFile={stageSourceFile}
+        onDiscardSource={unstageSourceFile}
+      />
 
       {/* ── Manual form (either route reaches the same fields) ── */}
       <Form form={form} layout="vertical" onValuesChange={markDirty}>

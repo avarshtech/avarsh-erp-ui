@@ -22,11 +22,13 @@ const usable = (r, ticked) => ticked[r.key] && r.targetField && r.confidence !==
  * reaches the record without someone having agreed to it. Low-confidence and
  * unmapped rows arrive unticked for the same reason.
  */
-const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
+const FeedbackImportPanel = ({ srId, onApply, onSourceFile, onDiscardSource }) => {
   const { message } = App.useApp();
   const [step, setStep] = useState(0);
   const [parsing, setParsing] = useState(false);
   const [parsed, setParsed] = useState(null);
+  // The sheet behind `parsed`, staged as an attachment when it was read
+  const [sourceFile, setSourceFile] = useState(null);
   const [ticked, setTicked] = useState({});
   const [unavailable, setUnavailable] = useState(null);
 
@@ -46,6 +48,7 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
       setStep(1);
       setUnavailable(null);
       // The source of record is the file, never the parse — it attaches either way
+      setSourceFile(file);
       onSourceFile?.(file);
     } catch (e) {
       // Nothing to retry against when the extractor is not configured, so it is
@@ -73,6 +76,14 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
       .map((r) => ({ label: r.label, value: Array.isArray(r.value) ? r.value.join(', ') : String(r.value), sourceRef: r.sourceRef })));
     setStep(0);
     message.success(`Applied ${Object.keys(patch).length} field(s) from ${parsed.fileName} — review below, nothing is saved yet`);
+  };
+
+  // A discarded reading takes its sheet back off the attachments: the wrong sheet is never saved with the record
+  const discard = () => {
+    if (sourceFile) onDiscardSource?.(sourceFile);
+    setSourceFile(null);
+    setParsed(null);
+    setStep(0);
   };
 
   return (
@@ -109,7 +120,7 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
           </Text>
           <Space>
             <Button onClick={() => setStep(0)}>← Back</Button>
-            <Button onClick={() => { setParsed(null); setStep(0); }}>Discard extraction</Button>
+            <Button onClick={discard}>Discard extraction</Button>
             <Button type="primary" onClick={apply}>
               Apply {parsed.rows.filter((r) => usable(r, ticked)).length} fields to form ↓
             </Button>

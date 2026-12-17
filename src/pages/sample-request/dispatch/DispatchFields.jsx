@@ -10,6 +10,10 @@ import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { TextArea } = Input;
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
+// A PDF or a photo, of the types file storage accepts (FileStorageService.ALLOWED_EXTENSIONS). The picker's
+// accept list is only a hint, so a file of any other type is refused here rather than failing after the save.
+const DOC_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'heic', 'heif'];
+const extOf = (name) => String(name || '').split('.').pop().toLowerCase();
 
 /**
  * The day a parcel left cannot be after today. The order's dispatch date is moved by the sample's
@@ -100,6 +104,10 @@ const DispatchFields = ({
   }, [couriers, form]);
 
   const beforeUpload = useCallback((file) => {
+    if (!DOC_EXTENSIONS.includes(extOf(file.name))) {
+      message.error(`${file.name}: attach a PDF or an image (PNG, JPG, WEBP or HEIC)`);
+      return Upload.LIST_IGNORE;
+    }
     if (file.size > MAX_DOC_BYTES) {
       message.error(`${file.name} exceeds 5 MB`);
       return Upload.LIST_IGNORE;
