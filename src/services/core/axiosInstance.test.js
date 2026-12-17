@@ -95,3 +95,35 @@ describe('a failed refresh settles every waiting call and releases the lock', ()
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('a file download that fails toasts the server reason, not a generic one', () => {
+  /** A download answered `status` with `body` as a Blob of `type`, as axios hands it over for responseType 'blob'. */
+  const blobFailure = (status, body, type) => (config) => {
+    const response = { data: new Blob([body], { type }), status, statusText: String(status), headers: {}, config, request: {} };
+    return Promise.reject(new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', config, {}, response));
+  };
+
+  test.each([
+    [400, 'This file was replaced by a newer revision.'],
+    [403, 'You may not open files of another branch.'],
+    [404, 'File 7 has no stored bytes.'],
+  ])('%i with a JSON body', async (status, reason) => {
+    const { emitMessage } = await import('../../components/GlobalMessageEmitter');
+    api.defaults.adapter = blobFailure(status, JSON.stringify({ message: reason }), 'application/json');
+
+    const error = await api.get('/files/download/7', { responseType: 'blob' }).catch((e) => e);
+
+    expect(error.errorMessage).toBe(reason);
+    expect(error.response.data).toEqual({ message: reason });
+    expect(emitMessage).toHaveBeenLastCalledWith('error', reason);
+  });
+
+  test('a body that is not JSON keeps the status message and the Blob', async () => {
+    api.defaults.adapter = blobFailure(404, '<html>gone</html>', 'text/html');
+
+    const error = await api.get('/files/download/7', { responseType: 'blob' }).catch((e) => e);
+
+    expect(error.errorMessage).toBe('Resource not found.');
+    expect(error.response.data).toBeInstanceOf(Blob);
+  });
+});

@@ -70,6 +70,18 @@ const onTokenRefreshFailed = () => {
   refreshSubscribers = [];
 };
 
+/** A JSON error body that arrived as a Blob, because the request asked for responseType 'blob'. */
+const isJsonBlob = (data) => typeof Blob !== 'undefined' && data instanceof Blob && /json/i.test(data.type);
+
+/** The parsed body, or the Blob itself when it does not parse. */
+const parseJsonBlob = async (blob) => {
+  try {
+    return JSON.parse(await blob.text());
+  } catch {
+    return blob;
+  }
+};
+
 // Response interceptor for error handling
 // Return full response object so service callers can access status, headers, and data
 axiosInstance.interceptors.response.use(
@@ -79,6 +91,12 @@ axiosInstance.interceptors.response.use(
     const originalRequest = error.config;
 
     if (error.response) {
+      // A file download's error body is a Blob, so data.message would be undefined and the
+      // toast generic ("Resource not found.", "An unexpected error occurred"). Read the server's
+      // JSON out of it first; callers then see it as error.response.data like any other error.
+      if (isJsonBlob(error.response.data)) {
+        error.response.data = await parseJsonBlob(error.response.data);
+      }
       const { status, data } = error.response;
 
       // Optimistic locking conflict — show global dialog, skip default toast
