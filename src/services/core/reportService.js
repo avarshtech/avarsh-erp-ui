@@ -33,9 +33,9 @@ export const deleteReportDefinition = async (id) => {
   return response.data;
 };
 
-// Report Execution
-export const executeReport = async (params) => {
-  const response = await axiosInstance.post('/reports/execute', params);
+// Report Execution. `config` takes axios request options, e.g. `{ silent: true }` for a caller that reports the failure itself.
+export const executeReport = async (params, config = {}) => {
+  const response = await axiosInstance.post('/reports/execute', params, config);
   return response.data;
 };
 
