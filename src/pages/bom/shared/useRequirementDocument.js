@@ -44,15 +44,23 @@ const useRequirementDocument = (id, { reducer, initialState, newDoc, api, noun }
     .then(async (doc) => dispatch({ type: 'LOADED', doc, order: doc.orderId ? await api.orderContext(doc.orderId) : null }))
     .catch((e) => toastUnlessHandled(message, e, `Could not reload the ${noun}`)), [id, api, message, noun]);
 
+  // The order picked last wins: picking A then B before A's details arrive must not end on A.
+  const [orderLoading, setOrderLoading] = useState(false);
+  const orderRequest = useRef(0);
   const selectOrder = useCallback(async (nextOrderId) => {
+    const mine = ++orderRequest.current;
+    setOrderLoading(true);
     try {
-      dispatch({ type: 'ORDER_SELECTED', order: await api.orderContext(nextOrderId) });
+      const order = await api.orderContext(nextOrderId);
+      if (mine === orderRequest.current) dispatch({ type: 'ORDER_SELECTED', order });
     } catch (e) {
-      toastUnlessHandled(message, e, 'Could not load the order');
+      if (mine === orderRequest.current) toastUnlessHandled(message, e, 'Could not load the order');
+    } finally {
+      if (mine === orderRequest.current) setOrderLoading(false);
     }
   }, [api, message]);
 
-  return { ...state, dispatch, loading, orders, siblings, selectOrder, reload };
+  return { ...state, dispatch, loading, orders, siblings, selectOrder, orderLoading, reload };
 };
 
 export default useRequirementDocument;

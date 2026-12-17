@@ -41,7 +41,7 @@ const CutPanelForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { message } = App.useApp();
-  const { doc, order, dirty, dispatch, loading, orders, siblings, selectOrder, reload } = useCutPanelRequirement(id);
+  const { doc, order, dirty, dispatch, loading, orders, siblings, selectOrder, orderLoading, reload } = useCutPanelRequirement(id);
   const { clearDirty } = useUnsavedChanges(dirty);
   const isSaved = Boolean(doc?.id);
   const can = useMemo(() => ({
@@ -103,7 +103,7 @@ const CutPanelForm = () => {
       <div inert={locked} aria-busy={locked}>
         <CprHeaderSection
           doc={doc} order={order} orders={orders} siblings={siblings} editable={editable}
-          onSelectOrder={selectOrder}
+          onSelectOrder={selectOrder} orderLoading={orderLoading}
           onRecalculate={gridHandlers.onRecalcAll}
         />
         {editable && order && (

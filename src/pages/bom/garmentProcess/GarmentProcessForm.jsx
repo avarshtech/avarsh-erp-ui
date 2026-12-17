@@ -38,7 +38,9 @@ const LIST_PATH = '/bom/garment-process/list';
 const GarmentProcessForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { doc, order, activeKey, dirty, dispatch, loading, orders, siblings, selectOrder, reload } = useGarmentProcessRequirement(id);
+  const {
+    doc, order, activeKey, dirty, dispatch, loading, orders, siblings, selectOrder, orderLoading, reload,
+  } = useGarmentProcessRequirement(id);
   const { clearDirty } = useUnsavedChanges(dirty);
   const canEdit = hasPermission(GPR_MODULE_ID, doc?.id ? 'update' : 'add');
   const mode = useRequirementEditMode({ id, doc, loading, dirty, canEdit, clearDirty, reload, docNo: doc?.requirementNo });
@@ -85,7 +87,10 @@ const GarmentProcessForm = () => {
       <RequirementStatusBanner doc={doc} />
 
       <div inert={locked} aria-busy={locked}>
-        <GprOrderSection doc={doc} order={order} orders={orders} siblings={siblings} editable={editable && !mode.editing} onSelectOrder={selectOrder} />
+        <GprOrderSection
+          doc={doc} order={order} orders={orders} siblings={siblings} editable={editable && !mode.editing}
+          onSelectOrder={selectOrder} orderLoading={orderLoading}
+        />
 
         {order && doc.lines.length > 0 && (
           <Row gutter={16}>

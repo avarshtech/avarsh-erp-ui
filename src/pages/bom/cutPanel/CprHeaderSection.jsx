@@ -19,7 +19,7 @@ const { Text } = Typography;
  * order, shown by number). The order locks once the first line is added; everything else is read-only.
  */
 const CprHeaderSection = memo(function CprHeaderSection({
-  doc, order, orders, siblings, editable, onSelectOrder, onRecalculate,
+  doc, order, orders, siblings, editable, onSelectOrder, orderLoading, onRecalculate,
 }) {
   const locked = !editable || doc.lines.length > 0 || Boolean(doc.id);
   // WRN-05: the BOM changed after this requirement last read it (its version is snapshotted on every save)
@@ -38,7 +38,7 @@ const CprHeaderSection = memo(function CprHeaderSection({
                 : (
                   <RequirementOrderSelect
                     id="cpr-order" orders={orders} search={getCprEligibleOrders} selected={order}
-                    value={doc.orderId ?? undefined} onChange={onSelectOrder} disabled={locked}
+                    value={doc.orderId ?? undefined} onChange={onSelectOrder} disabled={locked} loading={orderLoading}
                   />
                 )}
             </Form.Item>
