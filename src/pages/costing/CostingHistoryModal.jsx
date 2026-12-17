@@ -467,6 +467,12 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
                   children: (
                     <div
                       onClick={() => setSelectedVersion(entry)}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVersion(entry); }
+                      }}
                       style={{
                         cursor: 'pointer',
                         padding: '8px 12px',

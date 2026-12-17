@@ -110,8 +110,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Part Name',
       dataIndex: 'partName',
       width: 150,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <Input
+          name="partName"
+          aria-label={`Part name, part ${index + 1}`}
           value={val}
           placeholder="e.g. Top, Sleeve"
           onChange={(e) => handleFieldChange(record.key, 'partName', e.target.value)}
@@ -123,8 +125,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Length (cm)',
       dataIndex: 'length',
       width: 100,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="length"
+          aria-label={`Length (cm), part ${index + 1}`}
           value={val}
           min={0}
           placeholder="L"
@@ -139,8 +143,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Width (cm)',
       dataIndex: 'width',
       width: 100,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="width"
+          aria-label={`Width (cm), part ${index + 1}`}
           value={val}
           min={0}
           placeholder="W"
@@ -155,8 +161,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'No. of Parts',
       dataIndex: 'nop',
       width: 95,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="nop"
+          aria-label={`No. of parts, part ${index + 1}`}
           value={val}
           min={1}
           placeholder="NOP"
@@ -171,8 +179,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'GSM',
       dataIndex: 'gsm',
       width: 90,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="gsm"
+          aria-label={`GSM, part ${index + 1}`}
           value={val}
           min={0}
           placeholder="GSM"
@@ -187,8 +197,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Grams/Part',
       dataIndex: 'gramsPerPart',
       width: 105,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="gramsPerPart"
+          aria-label={`Grams per part, part ${index + 1}`}
           value={val}
           min={0}
           step={0.01}

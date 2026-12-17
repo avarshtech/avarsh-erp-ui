@@ -181,6 +181,8 @@ const CostComparison = () => {
         <Row gutter={16} align="middle">
           <Col flex="auto">
             <Select
+              id="compareCostSheets"
+              aria-label="Cost sheets to compare"
               mode="multiple"
               placeholder="Search and select 2-4 cost sheets to compare..."
               style={{ width: '100%' }}

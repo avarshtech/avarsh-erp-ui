@@ -752,6 +752,8 @@ const CostingView = () => {
                     </Text>
                   </div>
                   <Input.TextArea
+                    name="reviseReason"
+                    aria-label="Revision reason"
                     rows={4}
                     placeholder="Describe what changes or corrections are needed. Be specific about pricing, materials, or other concerns that need revision..."
                     value={reviseReason}
@@ -833,6 +835,8 @@ const CostingView = () => {
           Please provide a reason for rejecting this cost sheet.
         </Text>
         <Input.TextArea
+          name="rejectReason"
+          aria-label="Rejection reason"
           rows={3}
           placeholder="Reason for rejection..."
           value={rejectReason}

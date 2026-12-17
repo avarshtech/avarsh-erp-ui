@@ -68,31 +68,31 @@ const WovenConsumptionModal = ({ open, onApply, onCancel }) => {
       <Row gutter={16}>
         <Col span={12}>
           <Text strong style={{ fontSize: 12 }}>Garment Length (cm)</Text>
-          <InputNumber value={garmentLength} min={0} placeholder="e.g. 72" onChange={setGarmentLength} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
+          <InputNumber name="garmentLength" aria-label="Garment length (cm)" value={garmentLength} min={0} placeholder="e.g. 72" onChange={setGarmentLength} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
         </Col>
         <Col span={12}>
           <Text strong style={{ fontSize: 12 }}>Garment Width (cm)</Text>
-          <InputNumber value={garmentWidth} min={0} placeholder="e.g. 54" onChange={setGarmentWidth} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
+          <InputNumber name="garmentWidth" aria-label="Garment width (cm)" value={garmentWidth} min={0} placeholder="e.g. 54" onChange={setGarmentWidth} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
         </Col>
       </Row>
       <Row gutter={16} style={{ marginTop: 12 }}>
         <Col span={8}>
           <Text strong style={{ fontSize: 12 }}>No. of Panels</Text>
-          <InputNumber value={panels} min={1} onChange={setPanels} style={{ width: '100%', marginTop: 4 }} />
+          <InputNumber name="panels" aria-label="No. of panels" value={panels} min={1} onChange={setPanels} style={{ width: '100%', marginTop: 4 }} />
         </Col>
         <Col span={8}>
           <Text strong style={{ fontSize: 12 }}>Fabric Width (cm)</Text>
-          <InputNumber value={fabricWidth} min={1} placeholder="150" onChange={setFabricWidth} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
+          <InputNumber name="fabricWidth" aria-label="Fabric width (cm)" value={fabricWidth} min={1} placeholder="150" onChange={setFabricWidth} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
         </Col>
         <Col span={8}>
           <Text strong style={{ fontSize: 12 }}>Marker Eff. %</Text>
-          <InputNumber value={markerEfficiency} min={1} max={100} suffix="%" onChange={setMarkerEfficiency} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
+          <InputNumber name="markerEfficiency" aria-label="Marker efficiency %" value={markerEfficiency} min={1} max={100} suffix="%" onChange={setMarkerEfficiency} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
         </Col>
       </Row>
       <Row gutter={16} style={{ marginTop: 12 }}>
         <Col span={8}>
           <Text strong style={{ fontSize: 12 }}>Wastage %</Text>
-          <InputNumber value={wastage} min={0} max={100} suffix="%" onChange={setWastage} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
+          <InputNumber name="wastage" aria-label="Wastage %" value={wastage} min={0} max={100} suffix="%" onChange={setWastage} style={{ width: '100%', marginTop: 4 }} {...numericInputProps} />
         </Col>
       </Row>
 

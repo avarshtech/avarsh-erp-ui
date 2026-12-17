@@ -130,6 +130,12 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
                 color={selectedBom?.id === bom.id ? 'blue' : 'default'}
                 style={{ cursor: 'pointer', padding: '4px 12px', fontSize: 13 }}
                 onClick={() => setSelectedBom(bom)}
+                role="button"
+                tabIndex={0}
+                aria-pressed={selectedBom?.id === bom.id}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedBom(bom); }
+                }}
               >
                 {bom.orderNo || `BOM #${bom.id}`} — {bom.lineCount || 0} lines
               </Tag>

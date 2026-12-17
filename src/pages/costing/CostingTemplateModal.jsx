@@ -103,15 +103,15 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
       >
         <div style={{ marginBottom: 12 }}>
           <Text strong style={{ fontSize: 12 }}>Template Name *</Text>
-          <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="e.g. Standard T-Shirt Trims" maxLength={200} style={{ marginTop: 4 }} />
+          <Input name="templateName" aria-label="Template name" value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="e.g. Standard T-Shirt Trims" maxLength={200} style={{ marginTop: 4 }} />
         </div>
         <div style={{ marginBottom: 12 }}>
           <Text strong style={{ fontSize: 12 }}>Garment Type</Text>
-          <Input value={saveGarmentType} onChange={(e) => setSaveGarmentType(e.target.value)} placeholder="e.g. T-Shirt, Polo, Hoodie" maxLength={100} style={{ marginTop: 4 }} />
+          <Input name="garmentType" aria-label="Garment type" value={saveGarmentType} onChange={(e) => setSaveGarmentType(e.target.value)} placeholder="e.g. T-Shirt, Polo, Hoodie" maxLength={100} style={{ marginTop: 4 }} />
         </div>
         <div>
           <Text strong style={{ fontSize: 12 }}>Description</Text>
-          <Input.TextArea value={saveDescription} onChange={(e) => setSaveDescription(e.target.value)} placeholder="Optional description" maxLength={500} rows={2} style={{ marginTop: 4 }} />
+          <Input.TextArea name="templateDescription" aria-label="Template description" value={saveDescription} onChange={(e) => setSaveDescription(e.target.value)} placeholder="Optional description" maxLength={500} rows={2} style={{ marginTop: 4 }} />
         </div>
       </Modal>
     );
