@@ -7,6 +7,8 @@ import StatusTag from '../../../components/StatusTag';
 import { REQUIREMENT_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { getRequirementStatusLabel } from '../../../utils/requirementStatus';
 import { CPR_VAL, CPR_WRN } from '../../../utils/cutPanelConstants';
+import { hasApprovedBom } from '../../../utils/cutPanelCalc';
+import { REQUIREMENT_STATUS } from '../../../utils/requirementStatus';
 import CprOrderFacts from './CprOrderFacts';
 import usePaintedWork from '../../../hooks/usePaintedWork';
 
@@ -66,7 +68,10 @@ const CprHeaderSection = memo(function CprHeaderSection({
           </Col>
         </Row>
       </Form>
-      {order && !order.bomId && <Alert type="error" showIcon title={CPR_VAL.VAL_02} style={{ marginBottom: 12 }} />}
+      {/* VAL-02 on a draft: an unreleased BOM does not count. A submitted requirement keeps the BOM it was submitted with. */}
+      {order && doc.status === REQUIREMENT_STATUS.DRAFT && !hasApprovedBom(order) && (
+        <Alert type="error" showIcon title={CPR_VAL.VAL_02} style={{ marginBottom: 12 }} />
+      )}
       {siblings.length > 0 && (
         <Alert
           type="info"

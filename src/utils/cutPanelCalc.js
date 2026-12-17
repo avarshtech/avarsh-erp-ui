@@ -14,6 +14,7 @@
  * twice the order. `panelsPerGarment` stays on the line as the Parts master's fact, it no longer counts.
  */
 import { CPR_VAL, OTHER_PROCESS_NAME } from './cutPanelConstants';
+import { BOM_STATUS } from './bomConstants';
 
 /** Strips float noise first so 100 x 1.1 (= 110.00000000000001) does not round up to 111. */
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
@@ -202,10 +203,16 @@ export const cprTotals = (lines, sizes = []) => ({
 export const hasInvalidNumbers = (line) => Number.isNaN(Number(line.allowancePct)) || Number(line.allowancePct) < 0
   || Object.values(line.sizes).some((c) => Number.isNaN(Number(c.requiredQty)) || Number(c.requiredQty) < 0);
 
+/**
+ * VAL-02: the order's BOM is released (approved). The order context names the order's latest BOM even when it is
+ * not released, with its `bomStatus`, so only a released one counts.
+ */
+export const hasApprovedBom = (order) => Boolean(order?.bomId) && order.bomStatus === BOM_STATUS.CREATED;
+
 /** Save Draft checks only what would corrupt the draft: an order with an approved BOM, sane numbers. */
 export const draftSaveErrors = (doc, order) => {
   if (!doc?.orderId || !order) return [CPR_VAL.VAL_01];
-  if (!order.bomId) return [CPR_VAL.VAL_02];
+  if (!hasApprovedBom(order)) return [CPR_VAL.VAL_02];
   return doc.lines.some(hasInvalidNumbers) ? [CPR_VAL.VAL_07] : [];
 };
 

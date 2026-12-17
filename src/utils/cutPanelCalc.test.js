@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { calcRequiredQty, expandSelection, recalcLine } from './cutPanelCalc';
+import { calcRequiredQty, draftSaveErrors, expandSelection, hasApprovedBom, recalcLine } from './cutPanelCalc';
+import { CPR_VAL } from './cutPanelConstants';
 
 // A Cut Panel Requirement asks for the order's garment quantity plus the allowance. A panel's
 // panels-per-garment (Parts master) does not multiply it: a body cut in two panels was asked for
@@ -40,5 +41,25 @@ describe('a panel cut twice per garment', () => {
     const again = recalcLine({ ...added, allowancePct: 2.5 }, order);
     expect(again.sizes.M.calculatedQty).toBe(205);
     expect(again.sizes.L.calculatedQty).toBe(104);
+  });
+});
+
+// The order context names the order's latest BOM even when it is not released (U067).
+describe('an order with an approved BOM (VAL-02)', () => {
+  const draft = { orderId: 9, lines: [] };
+
+  it('is one whose BOM is released', () => {
+    expect(hasApprovedBom({ bomId: 4, bomStatus: 'CREATED' })).toBe(true);
+  });
+
+  it('is not one whose latest BOM is a draft, or one with no BOM', () => {
+    expect(hasApprovedBom({ bomId: 4, bomStatus: 'DRAFT' })).toBe(false);
+    expect(hasApprovedBom({ bomId: null, bomStatus: null })).toBe(false);
+    expect(hasApprovedBom(null)).toBe(false);
+  });
+
+  it('blocks Save Draft until the BOM is released', () => {
+    expect(draftSaveErrors(draft, { ...order, bomId: 4, bomStatus: 'DRAFT' })).toEqual([CPR_VAL.VAL_02]);
+    expect(draftSaveErrors(draft, { ...order, bomId: 4, bomStatus: 'CREATED' })).toEqual([]);
   });
 });

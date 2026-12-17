@@ -3,8 +3,8 @@ import { App } from 'antd';
 import {
   getCpr, saveCpr, submitCpr, reviseCpr, closeCpr, deleteCpr,
 } from '../../../services/bom/cutPanel/cutPanelService';
-import { draftSaveErrors, runPreSubmitChecks } from '../../../utils/cutPanelCalc';
-import { NO_PROCESS_LABEL } from '../../../utils/cutPanelConstants';
+import { draftSaveErrors, hasApprovedBom, runPreSubmitChecks } from '../../../utils/cutPanelCalc';
+import { CPR_VAL, NO_PROCESS_LABEL } from '../../../utils/cutPanelConstants';
 import useRequirementActions from '../shared/useRequirementActions';
 
 const CPR_API = { get: getCpr, save: saveCpr, submit: submitCpr, revise: reviseCpr, close: closeCpr, remove: deleteCpr };
@@ -41,9 +41,11 @@ const useCprActions = ({ doc, dirty, order, dispatch, clearDirty, reload, onRevi
     });
   }, [doc, order, modal]);
 
-  const submit = useCallback(() => checked(
-    () => run('submit', persist(true), 'Submitted — the requirement is now available to the PO module'), 'Submit',
-  ), [checked, run, persist]);
+  // A draft is submitted on the order's approved BOM (VAL-02), as it is saved; a revision keeps the BOM it was submitted with.
+  const submit = useCallback(() => {
+    if (!hasApprovedBom(order)) { setErrors([CPR_VAL.VAL_02]); return; }
+    checked(() => run('submit', persist(true), 'Submitted — the requirement is now available to the PO module'), 'Submit');
+  }, [order, checked, run, persist]);
 
   const saveChanges = useCallback(() => checked(revise, 'Save changes'), [checked, revise]);
 
