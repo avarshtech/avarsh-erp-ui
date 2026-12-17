@@ -26,8 +26,8 @@ const ProductionApprovalTimeline = ({ history = [] }) => {
     const meta = ACTION_META[h.action] || ACTION_META.CREATED;
     return {
       color: meta.color,
-      dot: meta.icon,
-      children: (
+      icon: meta.icon,
+      content: (
         <div>
           <Text strong>{meta.label}</Text>
           <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>{fmt(h.at)}</Text>

@@ -32,8 +32,8 @@ const ApprovalHistoryTimeline = ({ requests = [] }) => {
       out.push({
         key: `req-${req.id}`,
         color: 'blue',
-        dot: <ClockCircleOutlined />,
-        children: (
+        icon: <ClockCircleOutlined />,
+        content: (
           <div>
             <Text strong>Submitted for approval</Text>{' '}
             <Tag color={statusCfg.color}>{statusCfg.label || req.status}</Tag>
@@ -52,8 +52,8 @@ const ApprovalHistoryTimeline = ({ requests = [] }) => {
         out.push({
           key: `act-${action.id}`,
           color: meta.color || 'gray',
-          dot: meta.icon,
-          children: (
+          icon: meta.icon,
+          content: (
             <div>
               <Text strong>{meta.label || action.actionType}</Text>{' '}
               <Text type="secondary" style={{ fontSize: 12 }}>

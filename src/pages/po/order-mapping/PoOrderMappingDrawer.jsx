@@ -134,7 +134,7 @@ const PoOrderMappingDrawer = ({ open, poId, summary, canEdit, onClose, onChanged
               items={po.history.map((h) => ({
                 key: h.id,
                 color: h.action === 'Unmapped' ? 'red' : h.action.startsWith('Marked') ? 'orange' : 'green',
-                children: (
+                content: (
                   <Space orientation="vertical" size={0}>
                     <Text><Text strong>{h.action}</Text> — {h.details}</Text>
                     <Text type="secondary" style={{ fontSize: 12 }}>{h.by} · {formatDate(h.at, 'DD-MMM-YYYY HH:mm')}</Text>

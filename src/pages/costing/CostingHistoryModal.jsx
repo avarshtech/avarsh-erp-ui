@@ -464,7 +464,7 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
 
                 return {
                   color: isSelected ? 'var(--warning-color)' : (statusEntry.color === 'default' ? 'gray' : statusEntry.color || 'blue'),
-                  children: (
+                  content: (
                     <div
                       onClick={() => setSelectedVersion(entry)}
                       role="button"

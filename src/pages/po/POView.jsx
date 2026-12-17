@@ -1510,8 +1510,8 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
                               style={{ paddingTop: 8, maxHeight: 320, overflowY: 'auto' }}
                               items={notes.map((note) => ({
                                 color: note.isSystemGenerated ? 'blue' : 'green',
-                                dot: note.isSystemGenerated ? <SettingOutlined style={{ fontSize: 14 }} /> : <UserOutlined style={{ fontSize: 14 }} />,
-                                children: (
+                                icon: note.isSystemGenerated ? <SettingOutlined style={{ fontSize: 14 }} /> : <UserOutlined style={{ fontSize: 14 }} />,
+                                content: (
                                   <div>
                                     <div style={{ marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                       <Text type="secondary" style={{ fontSize: 11 }}>{dayjs(note.timestamp).format('DD MMM YYYY, HH:mm')}</Text>
