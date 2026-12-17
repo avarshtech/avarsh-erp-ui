@@ -405,8 +405,9 @@ const AccessoriesGRNForm = () => {
                   <Col xs={24} md={12}><BranchField label="Received At (Branch)" disabled={readOnly} /></Col>
                 ) : <BranchField />}
                 <Col xs={24} md={12}>
+                  {/* A saved GRN stays on its PO: the API refuses a move, and its lines and rolls were built for it (U248) */}
                   <Form.Item name="poId" label="Purchase Order" rules={[{ required: true, message: 'Select a PO' }]}>
-                    <Select placeholder="Select PO" options={poOptions} onChange={handlePOChange} showSearch optionFilterProp="label" disabled={readOnly} />
+                    <Select placeholder="Select PO" options={poOptions} onChange={handlePOChange} showSearch={{ optionFilterProp: 'label' }} disabled={readOnly || Boolean(grnRecord?.id)} />
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
