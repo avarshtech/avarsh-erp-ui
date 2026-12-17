@@ -1,3 +1,5 @@
+import { formatAmount } from './formatters';
+
 /**
  * Garment-industry UOM conversions.
  *
@@ -61,7 +63,7 @@ export const convertToPrimary = (qtySecondary, factor) => {
 /** Full-word sentence for confirmation UI: "1 Gross = 144 Pieces". */
 export const formatConversionLabel = (primaryName, secondaryName, factor) => {
   if (!primaryName || !secondaryName || !(Number(factor) > 0)) return '';
-  const f = Number(factor).toLocaleString(undefined, { maximumFractionDigits: 6 });
+  const f = formatAmount(Number(factor), { maxDecimals: 6 });
   return `1 ${primaryName} = ${f} ${secondaryName}`;
 };
 
