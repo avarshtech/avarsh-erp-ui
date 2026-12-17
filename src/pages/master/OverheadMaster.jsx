@@ -8,6 +8,7 @@ const { Text } = Typography;
 import { getAllOverheads, createOverhead, updateOverhead, deleteOverhead } from '../../services/master/overheadService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'overhead-master';
 
@@ -39,8 +40,8 @@ const OverheadMaster = ({ onDirtyChange }) => {
       const result = await getAllOverheads();
       const list = Array.isArray(result) ? result : (result?.data || []);
       setData(list);
-    } catch {
-      message.error('Failed to load overheads');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load overheads');
     } finally {
       setLoading(false);
     }

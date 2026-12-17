@@ -9,6 +9,7 @@ import {
   updateDefectType,
   deleteDefectType,
 } from '../../services/master/defectTypeService';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'inventory-qc';
 
@@ -40,8 +41,8 @@ const DefectTypeMaster = ({ onDirtyChange }) => {
     try {
       const list = await getDefectTypes();
       setData(list);
-    } catch {
-      message.error('Failed to load defect types');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load defect types');
     } finally {
       setLoading(false);
     }
@@ -97,8 +98,8 @@ const DefectTypeMaster = ({ onDirtyChange }) => {
       markDirty(false);
       setIsEditing(false);
       setSelectedId(null);
-    } catch {
-      message.error('Failed to save defect type');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save defect type');
     } finally {
       setSubmitting(false);
     }
@@ -117,8 +118,8 @@ const DefectTypeMaster = ({ onDirtyChange }) => {
           await loadData();
           message.success('Defect type deleted');
           handleCancel();
-        } catch {
-          message.error('Failed to delete defect type');
+        } catch (e) {
+          toastUnlessHandled(message, e, 'Failed to delete defect type');
         }
       },
     });

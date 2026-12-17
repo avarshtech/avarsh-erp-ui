@@ -10,6 +10,7 @@ const { Text } = Typography;
 import { getAllProcesses, createProcess, updateProcess, deleteProcess } from '../../services/master/processService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'process-master';
 
@@ -82,8 +83,8 @@ const ProcessMaster = ({ onDirtyChange }) => {
       const result = await getAllProcesses();
       const list = Array.isArray(result) ? result : (result?.data || []);
       setData(list);
-    } catch {
-      message.error('Failed to load processes');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load processes');
     } finally {
       setLoading(false);
     }

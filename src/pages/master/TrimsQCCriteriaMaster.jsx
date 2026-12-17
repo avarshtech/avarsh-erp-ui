@@ -9,6 +9,7 @@ import {
   updateTrimsQCCriterion,
   deleteTrimsQCCriterion,
 } from '../../services/master/trimsQCCriteriaService';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'inventory-qc';
 
@@ -40,8 +41,8 @@ const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
     try {
       const list = await getTrimsQCCriteria();
       setData(list);
-    } catch {
-      message.error('Failed to load criteria');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load criteria');
     } finally {
       setLoading(false);
     }
@@ -97,8 +98,8 @@ const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
       markDirty(false);
       setIsEditing(false);
       setSelectedId(null);
-    } catch {
-      message.error('Failed to save criterion');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save criterion');
     } finally {
       setSubmitting(false);
     }
@@ -117,8 +118,8 @@ const TrimsQCCriteriaMaster = ({ onDirtyChange }) => {
           await loadData();
           message.success('Criterion deleted');
           handleCancel();
-        } catch {
-          message.error('Failed to delete criterion');
+        } catch (e) {
+          toastUnlessHandled(message, e, 'Failed to delete criterion');
         }
       },
     });

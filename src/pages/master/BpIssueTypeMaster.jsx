@@ -7,6 +7,7 @@ import { listIssueTypes, saveIssueType, deleteIssueType } from '../../services/i
 import { BP_MASTERS_MODULE_ID } from '../../utils/billPassingConstants';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 /** The list's search: code or name. */
 const matchesSearch = (r, query) => {
@@ -37,7 +38,7 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
       const list = await listIssueTypes();
       setData(list);
     } catch (e) {
-      message.error(e.message || 'Failed to load issue types');
+      toastUnlessHandled(message, e, 'Failed to load issue types');
     } finally {
       setLoading(false);
     }
@@ -100,7 +101,7 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
       await loadData();
       handleCancel();
     } catch (e) {
-      message.error(e.message || 'Failed to save issue type');
+      toastUnlessHandled(message, e, 'Failed to save issue type');
     } finally {
       setSubmitting(false);
     }
@@ -121,7 +122,7 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
           await loadData();
           handleCancel();
         } catch (e) {
-          message.error(e.message || 'Failed to delete issue type');
+          toastUnlessHandled(message, e, 'Failed to delete issue type');
         }
       },
     });

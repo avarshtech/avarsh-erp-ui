@@ -7,6 +7,7 @@ import { listDebitTypes, saveDebitType, deleteDebitType } from '../../services/i
 import { BP_MASTERS_MODULE_ID } from '../../utils/billPassingConstants';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 /** The list's search: code or name. */
 const matchesSearch = (r, query) => {
@@ -37,7 +38,7 @@ const BpDebitTypeMaster = ({ onDirtyChange }) => {
       const list = await listDebitTypes();
       setData(list);
     } catch (e) {
-      message.error(e.message || 'Failed to load debit types');
+      toastUnlessHandled(message, e, 'Failed to load debit types');
     } finally {
       setLoading(false);
     }
@@ -101,7 +102,7 @@ const BpDebitTypeMaster = ({ onDirtyChange }) => {
       await loadData();
       handleCancel();
     } catch (e) {
-      message.error(e.message || 'Failed to save debit type');
+      toastUnlessHandled(message, e, 'Failed to save debit type');
     } finally {
       setSubmitting(false);
     }
@@ -122,7 +123,7 @@ const BpDebitTypeMaster = ({ onDirtyChange }) => {
           await loadData();
           handleCancel();
         } catch (e) {
-          message.error(e.message || 'Failed to delete debit type');
+          toastUnlessHandled(message, e, 'Failed to delete debit type');
         }
       },
     });

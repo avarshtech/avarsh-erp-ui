@@ -7,6 +7,7 @@ import { listChargeTypes, saveChargeType, deleteChargeType } from '../../service
 import { BP_MASTERS_MODULE_ID } from '../../utils/billPassingConstants';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 /** The list's search: code or name. */
 const matchesSearch = (r, query) => {
@@ -37,7 +38,7 @@ const BpChargeTypeMaster = ({ onDirtyChange }) => {
       const list = await listChargeTypes();
       setData(list);
     } catch (e) {
-      message.error(e.message || 'Failed to load charge types');
+      toastUnlessHandled(message, e, 'Failed to load charge types');
     } finally {
       setLoading(false);
     }
@@ -100,7 +101,7 @@ const BpChargeTypeMaster = ({ onDirtyChange }) => {
       await loadData();
       handleCancel();
     } catch (e) {
-      message.error(e.message || 'Failed to save charge type');
+      toastUnlessHandled(message, e, 'Failed to save charge type');
     } finally {
       setSubmitting(false);
     }
@@ -121,7 +122,7 @@ const BpChargeTypeMaster = ({ onDirtyChange }) => {
           await loadData();
           handleCancel();
         } catch (e) {
-          message.error(e.message || 'Failed to delete charge type');
+          toastUnlessHandled(message, e, 'Failed to delete charge type');
         }
       },
     });

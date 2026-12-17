@@ -7,6 +7,7 @@ const { Text } = Typography;
 import { getAllParts, createPart, updatePart, deletePart } from '../../services/master/partsService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'parts-master';
 
@@ -36,8 +37,8 @@ const PartsMaster = ({ onDirtyChange }) => {
       const result = await getAllParts();
       const list = Array.isArray(result) ? result : (result?.data || []);
       setData(list);
-    } catch {
-      message.error('Failed to load parts');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load parts');
     } finally {
       setLoading(false);
     }

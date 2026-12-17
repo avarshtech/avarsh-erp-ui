@@ -11,6 +11,7 @@ import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
 import HsCodeSelect from '../../components/hscode/HsCodeSelect';
 import { SEASON_CODES, SEASON_YEARS } from '../../utils/costingConstants';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'style-master';
 
@@ -144,8 +145,8 @@ const StyleMaster = ({ onDirtyChange }) => {
         // style's other fields — do NOT mark the form dirty (that would wrongly
         // enable "Save changes" for a change that is already saved).
         message.success('Style image uploaded');
-      } catch {
-        message.error('Image upload failed. Please try again.');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Image upload failed. Please try again.');
         URL.revokeObjectURL(previewUrl);
         setImagePreviewUrl(existingImage ? imagePreviewUrl : null);
         setImageUploading(false);
@@ -176,8 +177,8 @@ const StyleMaster = ({ onDirtyChange }) => {
         // Removal is already persisted server-side and independent of the
         // style's other fields — do NOT mark the form dirty.
         message.success('Image removed');
-      } catch {
-        message.error('Failed to remove image. Please try again.');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to remove image. Please try again.');
         setExistingImage(prevImage);
         setImageUploading(false);
       }

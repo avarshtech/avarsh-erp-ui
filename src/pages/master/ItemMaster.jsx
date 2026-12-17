@@ -30,6 +30,7 @@ import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
 import UsageDetails from './UsageDetails';
 import { removeVariant } from './item/itemVariants';
+import { toastUnlessHandled } from '../../utils/apiError';
 const { Text } = Typography;
 
 const MODULE_ID = 'items';
@@ -377,7 +378,7 @@ const ItemMaster = () => {
         message.success('Image uploaded successfully');
       } catch (err) {
         console.error('Failed to upload variant image:', err);
-        message.error('Image upload failed. Please try again.');
+        toastUnlessHandled(message, err, 'Image upload failed. Please try again.');
         // Revert the preview
         URL.revokeObjectURL(previewUrl);
         setVariants((prev) => {
@@ -446,7 +447,7 @@ const ItemMaster = () => {
         message.success('Image removed successfully');
       } catch (err) {
         console.error('Failed to delete variant image:', err);
-        message.error('Failed to remove image. Please try again.');
+        toastUnlessHandled(message, err, 'Failed to remove image. Please try again.');
         // Revert — re-download will be needed but at least restore the metadata
         setVariants((prev) => {
           const updated = [...prev];
@@ -587,7 +588,7 @@ const ItemMaster = () => {
       return data;
     } catch (error) {
       console.error('Failed to fetch item metadata:', error);
-      message.error('Failed to load form data');
+      toastUnlessHandled(message, error, 'Failed to load form data');
       return [];
     } finally {
       setMetaDataLoading(false);

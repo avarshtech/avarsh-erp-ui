@@ -37,6 +37,7 @@ import { hasPermission } from '../../utils/permissions';
 import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
 import { EMAIL_REGEX, GSTIN_REGEX, IFSC_REGEX, PAN_REGEX, PARTY_NAME_MESSAGE, PARTY_NAME_REGEX, SWIFT_REGEX } from '../../utils/partyValidation';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text, Title } = Typography;
 
@@ -92,8 +93,8 @@ const SupplierMaster = () => {
       }
       setSuppliers(data);
       setData('suppliers', data);
-    } catch {
-      message.error('Failed to load suppliers');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load suppliers');
       setSuppliers([]);
     } finally {
       setLoading(false);

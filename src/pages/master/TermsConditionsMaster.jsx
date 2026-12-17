@@ -12,6 +12,7 @@ import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
 import RichTextEditor from '../../components/RichTextEditor';
 import MasterSplitView from '../../components/MasterSplitView';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -65,7 +66,7 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
       setData('termsConditions', data);
     } catch (error) {
       console.error('Failed to fetch terms & conditions:', error);
-      message.error('Failed to load terms & conditions');
+      toastUnlessHandled(message, error, 'Failed to load terms & conditions');
     } finally {
       setStoreLoading('termsConditions', false);
     }

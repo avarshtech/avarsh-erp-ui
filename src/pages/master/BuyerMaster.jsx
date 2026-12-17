@@ -46,6 +46,7 @@ import { useMasterAssistant } from './genie/masterGenieContext';
 import { COUNTRIES, getCountryISO2 } from '../../utils/countries';
 import { lookupPostalCode } from '../../services/master/locationService';
 import { findOpenOrders, describeOrders } from './buyerOpenOrders';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text, Title } = Typography;
 
@@ -125,8 +126,8 @@ const BuyerMaster = () => {
       const data = sortNewestFirst(Array.isArray(list) ? list : []);
       setBuyers(data);
       setData('buyers', data.filter(isActiveBuyer));
-    } catch {
-      message.error('Failed to load buyers');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load buyers');
       setBuyers([]);
     } finally {
       setLoading(false);

@@ -13,6 +13,7 @@ import {
 } from '../../services/master/sizePresetService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -244,8 +245,8 @@ const SizePresetMaster = ({ onDirtyChange }) => {
       const response = await getAllSizePresets();
       const data = Array.isArray(response?.data) ? response.data : [];
       setData('sizePresets', data);
-    } catch {
-      message.error('Failed to load size presets');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load size presets');
     } finally {
       setLocalLoading(false);
       fetchingRef.current = false;
