@@ -171,6 +171,8 @@ const StockTransferForm = () => {
       transporter: v.transporter,
       vehicleNumber: v.vehicleNumber,
       remarks: v.remarks,
+      // The version this draft was read at, so a save over someone else's edit can be refused (U245)
+      version: record?.version,
       lines: lines.map((l) => ({
         lineType: l.lineType, fabricStockId: l.fabricStockId, itemId: l.itemId, size: l.size, color: l.color, qty: l.qty,
       })),

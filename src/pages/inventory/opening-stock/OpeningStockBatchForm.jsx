@@ -156,6 +156,9 @@ const OpeningStockBatchForm = ({ batchType }) => {
       notes: values.notes,
       // The store these balances belong to; every posted lot inherits it
       branchId: values.branchId ?? batch?.branchId ?? null,
+      // The version this draft was read at, for the API to refuse a save over someone else's edit
+      // once it echoes and checks one (U245); until then it is absent and nothing is sent
+      version: batch?.version,
       fabricLines: batchType === 'FABRIC' ? lines : [],
       accessoriesLines: batchType === 'ACCESSORIES' ? lines : [],
     };
