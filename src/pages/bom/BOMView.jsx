@@ -56,20 +56,24 @@ const BOMView = ({ open, bomData, onClose }) => {
   useEffect(() => {
     if (!open || !bomData) { setFullBom(null); return; }
     if (bomData.lines && bomData.lines.length > 0) { setFullBom(bomData); return; }
+    // Closing the view or opening another BOM drops this fetch's answer, so a slow one cannot win.
+    let ignore = false;
     const fetchFull = async () => {
       setLoading(true);
       try {
         const data = await getBomById(bomData.id);
-        setFullBom(data);
+        if (!ignore) setFullBom(data);
       } catch {
+        if (ignore) return;
         message.error('Failed to load BOM details');
         setFullBom(bomData);
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     };
     fetchFull();
-  }, [open, bomData]);
+    return () => { ignore = true; setLoading(false); };
+  }, [open, bomData, message]);
 
   // Load CAD filenames for fabric lines
   useEffect(() => {
