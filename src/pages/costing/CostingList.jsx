@@ -366,7 +366,9 @@ const CostingList = () => {
             onClick={() => handlePrint(record)}
             loading={printingId === record.id}
           />
-          {(record.status === COSTING_STATUS.APPROVED || record.status === COSTING_STATUS.FINAL) && (
+          {/* Every sheet with versions: a submit, approve, reject, revert or withdraw records one,
+              so only a draft never submitted has none. Rows carry their history entries. */}
+          {(record.status === COSTING_STATUS.APPROVED || record.status === COSTING_STATUS.FINAL || record.history?.length > 0) && (
             <ActionButton
               action="history"
               onClick={() => handleViewHistory(record)}
