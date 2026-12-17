@@ -267,6 +267,8 @@ const BOMForm = () => {
     });
     return sizeOrder;
   }, [orderLineSummary]);
+  // The order's quantity per colour and size: built once per order, not per line on every render.
+  const orderQtyGrid = useMemo(() => buildOrderQtyGrid(orderLineSummary), [orderLineSummary]);
   const [remarks, setRemarks] = useState('');
 
   // ── Section B: BOM Lines ─────────────────────────────────────────
@@ -1044,10 +1046,9 @@ const BOMForm = () => {
   const computeMatrixTotalQty = useCallback(
     (line) => {
       if (!line.consumptionMatrix) return 0;
-      const orderQtyGrid = buildOrderQtyGrid(orderLineSummary);
       return calcMatrixTotal(line.consumptionMatrix, orderQtyGrid);
     },
-    [orderLineSummary],
+    [orderQtyGrid],
   );
 
   // ── Process selection & allowance popup ────────────────────────
@@ -1172,6 +1173,11 @@ const BOMForm = () => {
     [getColorQty, computeMatrixTotalQty],
   );
 
+  // Each line's Total Qty, worked out once per change to the lines; the grid's cells and the
+  // summary read it here instead of recomputing it several times per line.
+  const lineTotals = useMemo(() => new Map(lines.map((l) => [l.key, computeTotalQty(l)])), [lines, computeTotalQty]);
+  const totalQtyOf = useCallback((line) => lineTotals.get(line.key) ?? computeTotalQty(line), [lineTotals, computeTotalQty]);
+
   // ==================== PROCESS OPTIONS ====================
 
   /** All process options (sorted) */
@@ -1228,9 +1234,8 @@ const BOMForm = () => {
     }).length;
     // Totalled per unit, as the Purchase Qty column shows each line: in the purchase (primary)
     // unit when a conversion applies, else in the consumption unit; lines it shows as "—" are left out.
-    const orderQtyGrid = buildOrderQtyGrid(orderLineSummary);
     const totalPurchaseQty = formatPurchaseTotals(purchaseTotalsByUom(lines.map((l) => {
-      const totalQty = computeTotalQty(l);
+      const totalQty = totalQtyOf(l);
       if (!totalQty || !(l.processAllowances || []).length) return null;
       const qty = calcLinePurchaseQty(l, totalQty, orderQtyGrid, allSizes);
       if (qty == null) return null;
@@ -1239,7 +1244,11 @@ const BOMForm = () => {
         : { qty, uom: l.secondaryUom || l.primaryUom || l.uom };
     })));
     return { total, fabricLines, trimLines, completedLines, totalPurchaseQty };
-  }, [lines, computeTotalQty, orderLineSummary, allSizes]);
+  }, [lines, totalQtyOf, orderQtyGrid, allSizes]);
+
+  // The line each dialog is open for, looked up once per render rather than once per prop.
+  const allowanceLine = useMemo(() => lines.find((l) => l.key === allowanceLineKey), [lines, allowanceLineKey]);
+  const matrixLine = useMemo(() => lines.find((l) => l.key === matrixDialogLineKey), [lines, matrixDialogLineKey]);
 
   // ==================== AI CONSUMPTION CALCULATOR ====================
 
@@ -1293,7 +1302,7 @@ const BOMForm = () => {
         const qty = calcLinePurchaseQty(
           line,
           computeTotalQty(line),
-          buildOrderQtyGrid(orderLineSummary),
+          orderQtyGrid,
           allSizes
         ) ?? 0;
         const factor = line.uomConversionFactor;
@@ -1350,9 +1359,6 @@ const BOMForm = () => {
       errors.push('At least one BOM line is required.');
       return { valid: false, errors };
     }
-
-    // Build order qty grid once for matrix validation
-    const orderQtyGrid = buildOrderQtyGrid(orderLineSummary);
 
     lines.forEach((l, idx) => {
       // A PO-locked line is neither sent nor editable, so it cannot block a save (an
@@ -1950,7 +1956,7 @@ const BOMForm = () => {
 
           if (isMatrix) {
             // Matrix mode: show total req (read-only) + UOM + edit icon
-            const total = computeTotalQty(record);
+            const total = totalQtyOf(record);
             return (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <Text style={{ fontSize: 12 }}>
@@ -2148,7 +2154,7 @@ const BOMForm = () => {
         width: 130,
         align: 'center',
         render: (_, record) => {
-          const total = computeTotalQty(record);
+          const total = totalQtyOf(record);
           if (total == null) return <Text type="secondary" style={{ fontSize: 12 }}>-</Text>;
 
           // Total Qty is a multiple of consumption, so it starts in the CONSUMPTION unit
@@ -2194,7 +2200,7 @@ const BOMForm = () => {
         width: 130,
         align: 'center',
         render: (_, record) => {
-          const totalQty = computeTotalQty(record);
+          const totalQty = totalQtyOf(record);
           if (!totalQty) return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
           if (!(record.processAllowances || []).length) {
             return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
@@ -2203,7 +2209,7 @@ const BOMForm = () => {
           const purchaseQty = calcLinePurchaseQty(
             record,
             totalQty,
-            buildOrderQtyGrid(orderLineSummary),
+            orderQtyGrid,
             allSizes
           );
           if (purchaseQty == null) return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
@@ -2709,23 +2715,11 @@ const BOMForm = () => {
         isFabric={allowanceIsFabric}
         onApply={handleAllowanceApply}
         onCancel={() => setAllowanceModalOpen(false)}
-        consumptionMode={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.consumptionMode;
-        })()}
+        consumptionMode={allowanceLine?.consumptionMode}
         sizes={allSizes}
-        variantMapping={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.variantMapping;
-        })()}
-        availableVariants={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.availableVariants || [];
-        })()}
-        consumptionMatrix={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.consumptionMatrix;
-        })()}
+        variantMapping={allowanceLine?.variantMapping}
+        availableVariants={allowanceLine?.availableVariants || []}
+        consumptionMatrix={allowanceLine?.consumptionMatrix}
         orderLineSummary={orderLineSummary}
       />
 
@@ -2733,39 +2727,15 @@ const BOMForm = () => {
       <ConsumptionMatrixDialog
         key={matrixDialogLineKey || 'closed'}
         open={matrixDialogLineKey != null}
-        mode={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.consumptionMode || CONSUMPTION_MODE.SIZE_WISE;
-        })()}
-        itemName={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.itemName || '';
-        })()}
-        itemCode={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.itemCode || '';
-        })()}
-        uom={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.uom || '';
-        })()}
+        mode={matrixLine?.consumptionMode || CONSUMPTION_MODE.SIZE_WISE}
+        itemName={matrixLine?.itemName || ''}
+        itemCode={matrixLine?.itemCode || ''}
+        uom={matrixLine?.uom || ''}
         orderLineSummary={orderLineSummary}
-        consumptionMatrix={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.consumptionMatrix;
-        })()}
-        variantMapping={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.variantMapping;
-        })()}
-        availableVariants={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.availableVariants || [];
-        })()}
-        qtyCalcBasis={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.qtyCalcBasis || 'TOTAL';
-        })()}
+        consumptionMatrix={matrixLine?.consumptionMatrix}
+        variantMapping={matrixLine?.variantMapping}
+        availableVariants={matrixLine?.availableVariants || []}
+        qtyCalcBasis={matrixLine?.qtyCalcBasis || 'TOTAL'}
         onApply={(updates) => {
           if (matrixDialogLineKey) {
             updateLineMulti(matrixDialogLineKey, updates);
