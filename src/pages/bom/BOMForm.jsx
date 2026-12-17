@@ -446,9 +446,11 @@ const BOMForm = () => {
                   primaryUomId: item.uomId ?? null,
                   secondaryUom: item.secondaryUomSymbol || '',
                   secondaryUomId: item.secondaryUomId ?? null,
-                  // Editable lines follow the item master's current factor; the saved
-                  // snapshot only survives on locked (PO-generated) lines.
-                  uomConversionFactor: item.uomConversionFactor ?? line.uomConversionFactor ?? null,
+                  // Editable lines follow the item master's current factor; a locked (PO-generated)
+                  // line keeps its saved snapshot, so its figures still match the PO raised from it.
+                  uomConversionFactor: line.isPoGenerated
+                    ? line.uomConversionFactor
+                    : (item.uomConversionFactor ?? line.uomConversionFactor ?? null),
                   itemTypeId: line.itemTypeId || item.itemTypeId || null,
                 };
               });
