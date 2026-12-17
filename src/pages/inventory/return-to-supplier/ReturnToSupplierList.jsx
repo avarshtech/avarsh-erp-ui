@@ -8,6 +8,7 @@ import { formatCurrency } from '../../../utils/formatters';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
 import { useBranch } from '../../../context/BranchContext';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import rowViewColumn from '../rowViewColumn';
 
 const { RangePicker } = DatePicker;
 
@@ -62,13 +63,16 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
       { title: 'Grand Total', dataIndex: 'grandTotal', width: 150, render: (v) => formatCurrency(v) },
       { title: 'Prepared By', dataIndex: 'preparedByName', width: 160 },
     ];
-    return base.map((c) => ({
-      align: 'center',
-      ellipsis: false,
-      ...c,
-      onCell: () => NOWRAP_CELL,
-      onHeaderCell: () => NOWRAP_CELL,
-    }));
+    return [
+      ...base.map((c) => ({
+        align: 'center',
+        ellipsis: false,
+        ...c,
+        onCell: () => NOWRAP_CELL,
+        onHeaderCell: () => NOWRAP_CELL,
+      })),
+      rowViewColumn((r) => setDrawerId(r.id), (r) => r.returnNumber),
+    ];
   }, []);
 
   return (
@@ -76,6 +80,8 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
       <Card size="small" style={{ marginBottom: 12 }}>
         <Space wrap>
           <Input
+            name="return-dc-search"
+            aria-label="Search Return DC number"
             placeholder="Search Return DC #"
             prefix={<SearchOutlined />}
             value={searchText}

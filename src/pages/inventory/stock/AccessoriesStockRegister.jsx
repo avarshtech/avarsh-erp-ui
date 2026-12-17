@@ -20,6 +20,7 @@ import { useBranchColumn } from '../../../components/branch/BranchField';
 import useStoreList from '../../costing/sheet/hooks/useStoreList';
 import { getAllCategories } from '../../../services/master/masterDataService';
 import { isFabricCategory } from '../../../utils/inventoryConstants';
+import rowViewColumn from '../rowViewColumn';
 
 const STOCK_FILTERS = { category: undefined };
 
@@ -50,7 +51,11 @@ const AccessoriesStockRegister = ({ embedded = false }) => {
     goToFirstPage();
   }, [activeBranchId, goToFirstPage]);
 
-  const columns = useMemo(() => [...branchColumn, ...getAccessoriesStockColumns()], [branchColumn]);
+  const columns = useMemo(() => [
+    ...branchColumn,
+    ...getAccessoriesStockColumns(),
+    rowViewColumn((record) => setDrawer({ open: true, record }), (r) => r.variantCode || r.itemCode),
+  ], [branchColumn]);
 
   // A stock row keeps its item's category name (GRN and opening stock alike), so the filter offers the
   // non-fabric categories of the item master; a fixed list of seven names matched few of them (U240).
@@ -81,8 +86,8 @@ const AccessoriesStockRegister = ({ embedded = false }) => {
 
       <Card>
         <Space wrap style={{ marginBottom: 16 }}>
-          <Input placeholder="Search items..." prefix={<SearchOutlined />} style={{ width: 250 }} value={list.searchText} onChange={(e) => list.setSearchText(e.target.value)} allowClear />
-          <Select placeholder="Category" style={{ width: 160 }} allowClear options={categoryOptions} value={list.filters.category} onChange={list.setFilter('category')} />
+          <Input name="accessories-stock-search" aria-label="Search accessories stock" placeholder="Search items..." prefix={<SearchOutlined />} style={{ width: 250 }} value={list.searchText} onChange={(e) => list.setSearchText(e.target.value)} allowClear />
+          <Select aria-label="Category" placeholder="Category" style={{ width: 160 }} allowClear options={categoryOptions} value={list.filters.category} onChange={list.setFilter('category')} />
         </Space>
         <Table
           rowKey="id"
@@ -90,7 +95,7 @@ const AccessoriesStockRegister = ({ embedded = false }) => {
           dataSource={list.rows}
           loading={list.loading}
           onChange={list.onTableChange}
-          scroll={{ x: 1370 }}
+          scroll={{ x: 1460 }}
           pagination={getTablePagination({ ...list.pagination, total: list.total }, 'items')}
           onRow={(record) => ({
             onClick: () => setDrawer({ open: true, record }),

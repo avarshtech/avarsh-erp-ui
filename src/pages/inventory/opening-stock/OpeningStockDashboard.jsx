@@ -20,6 +20,7 @@ import { hasPermission } from '../../../utils/permissions';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import rowViewColumn from '../rowViewColumn';
 
 const { Text } = Typography;
 
@@ -86,6 +87,11 @@ const OpeningStockDashboard = () => {
   // all ops via the isAdminRole() bypass in permissions.js.
   const canAddBatch = hasPermission('opening-stock', 'add');
 
+  const openBatch = useCallback(
+    (record) => navigate(`/inventory/opening-stock/${record.batchType.toLowerCase()}/${record.id}`),
+    [navigate],
+  );
+
   const columns = useMemo(() => [
     { title: 'Batch #', dataIndex: 'batchNumber', width: 140, render: (v) => <Text strong>{v}</Text> },
     { title: 'Type', dataIndex: 'batchType', width: 120,
@@ -104,7 +110,8 @@ const OpeningStockDashboard = () => {
       render: (v) => v ? dayjs(v).format('DD-MMM-YYYY HH:mm') : '—' },
     { title: 'By', dataIndex: 'createdByName', width: 120,
       render: (v) => v || '—' },
-  ], [branchColumn]);
+    rowViewColumn(openBatch, (r) => r.batchNumber),
+  ], [branchColumn, openBatch]);
 
   return (
     <div className="animate-fade-in-up">
@@ -198,9 +205,9 @@ const OpeningStockDashboard = () => {
           }}
           onRow={(record) => ({
             style: { cursor: 'pointer' },
-            onClick: () => navigate(`/inventory/opening-stock/${record.batchType.toLowerCase()}/${record.id}`),
+            onClick: () => openBatch(record),
           })}
-          scroll={{ x: 1100 }}
+          scroll={{ x: 1190 }}
         />
       </Card>
     </div>

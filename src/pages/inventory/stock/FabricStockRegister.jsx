@@ -20,6 +20,7 @@ import getFabricStockColumns from './FabricStockColumns';
 import FabricStockViewDrawer from './FabricStockViewDrawer';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import rowViewColumn from '../rowViewColumn';
 
 const STOCK_FILTERS = { subCategory: undefined };
 
@@ -50,7 +51,11 @@ const FabricStockRegister = ({ embedded = false }) => {
     goToFirstPage();
   }, [activeBranchId, goToFirstPage]);
 
-  const columns = useMemo(() => [...branchColumn, ...getFabricStockColumns()], [branchColumn]);
+  const columns = useMemo(() => [
+    ...branchColumn,
+    ...getFabricStockColumns(),
+    rowViewColumn((record) => setDrawer({ open: true, record }), (r) => r.variantCode || r.itemCode),
+  ], [branchColumn]);
 
   // Every fabric sub-category in the master, not only those among the rows on screen
   const [categories] = useStoreList('categories', getAllCategories);
@@ -82,6 +87,8 @@ const FabricStockRegister = ({ embedded = false }) => {
       <Card>
         <Space wrap style={{ marginBottom: 16 }}>
           <Input
+            name="fabric-stock-search"
+            aria-label="Search fabric stock"
             placeholder="Search item code / description / GRN..."
             prefix={<SearchOutlined />}
             style={{ width: 320 }}
@@ -90,6 +97,7 @@ const FabricStockRegister = ({ embedded = false }) => {
             allowClear
           />
           <Select
+            aria-label="Sub category"
             placeholder="Sub Category"
             style={{ width: 180 }}
             allowClear
@@ -104,7 +112,7 @@ const FabricStockRegister = ({ embedded = false }) => {
           dataSource={list.rows}
           loading={list.loading}
           onChange={list.onTableChange}
-          scroll={{ x: 1620 }}
+          scroll={{ x: 1710 }}
           pagination={getTablePagination({ ...list.pagination, total: list.total }, 'items')}
           onRow={(record) => ({
             onClick: () => setDrawer({ open: true, record }),
