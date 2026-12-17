@@ -10,7 +10,7 @@ import {
   DISPATCH_STATUS, DELIVERY_METHOD_LABELS, DISPATCH_MODE_LABELS,
   getDispatchStatusLabel, getSrStatusLabel,
 } from '../../../utils/sampleRequestConstants';
-import { formatDate } from '../../../utils/formatters';
+import { formatAmount, formatDate } from '../../../utils/formatters';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { getDispatch } from '../../../services/sample-request/sampleRequestService';
 import { downloadStoredFile } from '../../../services/core/fileService';
@@ -127,7 +127,7 @@ const DispatchView = ({ open, dispatchId, onClose, onEdit }) => {
               </Field>
               <Field label="Packages">{current.packages}</Field>
               <Field label="Courier Cost">
-                {current.courierCost != null ? current.courierCost.toLocaleString('en-IN') : null}
+                {current.courierCost != null ? formatAmount(current.courierCost) : null}
               </Field>
               {current.buyingOffice && <Field label="Buying Office">{current.buyingOffice}</Field>}
               {current.handedOverTo && <Field label="Handed Over To">{current.handedOverTo}</Field>}
