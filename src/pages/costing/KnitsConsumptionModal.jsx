@@ -226,7 +226,8 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       footer={
         <Space>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button type="primary" onClick={handleApply}>
+          {/* Nothing to apply yet: an empty table would overwrite the row's consumption with 0 */}
+          <Button type="primary" onClick={handleApply} disabled={!(totalGrams > 0)}>
             Apply
           </Button>
         </Space>
