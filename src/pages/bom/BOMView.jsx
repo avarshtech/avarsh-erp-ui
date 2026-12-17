@@ -19,6 +19,7 @@ import DraftWatermark from '../../components/DraftWatermark';
 import { ActionButton } from '../../components/buttons';
 import { BOM_STATUS_CONFIG, BOM_STATUS_FLOW } from '../../utils/statusConfig';
 import { formatNumber } from '../../utils/formatters';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { hasPermission } from '../../utils/permissions';
 import SampleOrderTag from '../../components/SampleOrderTag';
 import useSampleOrderNos from '../../hooks/useSampleOrderNos';
@@ -63,9 +64,9 @@ const BOMView = ({ open, bomData, onClose }) => {
       try {
         const data = await getBomById(bomData.id);
         if (!ignore) setFullBom(data);
-      } catch {
+      } catch (e) {
         if (ignore) return;
-        message.error('Failed to load BOM details');
+        toastUnlessHandled(message, e, 'Failed to load BOM details');
         setFullBom(bomData);
       } finally {
         if (!ignore) setLoading(false);
@@ -148,8 +149,8 @@ const BOMView = ({ open, bomData, onClose }) => {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } catch {
-      message.error('Failed to download CAD marker');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to download CAD marker');
     }
   };
 

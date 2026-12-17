@@ -13,6 +13,7 @@ import {
   BOM_STATUS, getStatusLabel, EDITABLE_STATUSES, purchaseTotalsByUom, formatPurchaseTotals, savedLinePurchase,
 } from '../../utils/bomConstants';
 import { hasPermission } from '../../utils/permissions';
+import { toastUnlessHandled } from '../../utils/apiError';
 import PermissionGuard from '../../components/PermissionGuard';
 import BOMView from './BOMView';
 
@@ -66,8 +67,8 @@ const BOMList = () => {
       await deleteBom(record.id);
       message.success(`${record.orderNo} deleted successfully`);
       reload();
-    } catch {
-      message.error('Failed to delete BOM');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to delete BOM');
     } finally {
       setDeletingId(null);
     }

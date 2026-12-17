@@ -476,8 +476,8 @@ const BOMForm = () => {
               .catch(() => { /* CAD file unavailable */ });
           }
         }
-      } catch {
-        message.error('Failed to load BOM');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to load BOM');
         navigate(listPath('/bom/list'));
       } finally {
         // Defer so React paints the form with populated values before hiding the skeleton
@@ -808,9 +808,9 @@ const BOMForm = () => {
           } else {
             message.warning('No item exists for this Category / Sub-Category / Item Type. Create it in Item Master first.');
           }
-        } catch {
+        } catch (e) {
           if (itemLookupRef.current[lineKey] !== lookup) return;
-          message.error('Failed to load the item for the selected classifiers.');
+          toastUnlessHandled(message, e, 'Failed to load the item for the selected classifiers.');
         }
       };
       confirmIfHasData(lineKey, doChange);
