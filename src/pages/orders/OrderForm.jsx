@@ -149,8 +149,8 @@ const CostingAttachmentCard = ({ attachment }) => {
       const a = document.createElement('a');
       a.href = url; a.download = attachment.fileName; a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      message.error('Download failed');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Download failed');
     }
   };
 
@@ -720,8 +720,8 @@ const QuickAddSizePresetModal = ({ open, sizes, onSuccess, onCancel }) => {
       });
       message.success(`Size preset "${presetName}" created successfully`);
       onSuccess(response.data);
-    } catch {
-      message.error('Failed to create size preset');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to create size preset');
     } finally {
       setSaving(false);
     }
@@ -981,7 +981,7 @@ const OrderForm = () => {
         const list = Array.isArray(data) ? data : (data?.content || []);
         setBuyers(list.filter((b) => b.active !== false));
       })
-      .catch(() => { message.warning('Could not load buyers from server'); setBuyers([]); })
+      .catch((e) => { toastUnlessHandled(message, e, 'Could not load buyers from server'); setBuyers([]); })
       .finally(() => setBuyersLoading(false));
 
     setPaymentTermsLoading(true);
@@ -990,7 +990,7 @@ const OrderForm = () => {
         const list = Array.isArray(response?.data) ? response.data : [];
         setPaymentTermsList(list.filter((pt) => pt.active !== false));
       })
-      .catch(() => message.warning('Could not load payment terms'))
+      .catch((e) => toastUnlessHandled(message, e, 'Could not load payment terms'))
       .finally(() => setPaymentTermsLoading(false));
 
     getAllSizePresets()
@@ -1013,7 +1013,7 @@ const OrderForm = () => {
           return changed ? next : prev;
         });
       })
-      .catch(() => message.warning('Could not load size presets'));
+      .catch((e) => toastUnlessHandled(message, e, 'Could not load size presets'));
   }, []);
 
   // Populate form fields from an order object
@@ -1101,8 +1101,8 @@ const OrderForm = () => {
           return;
         }
         populateForm(order);
-      } catch {
-        message.error('Failed to load order');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to load order');
         navigate(listPath('/orders/list'));
       } finally {
         // Defer so React paints the form with populated values before hiding the skeleton

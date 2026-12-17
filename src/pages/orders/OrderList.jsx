@@ -126,8 +126,8 @@ const OrderList = () => {
       await deleteOrder(record.id);
       message.success(`${record.orderNo} deleted successfully`);
       reload();
-    } catch {
-      message.error('Failed to delete order');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to delete order');
     } finally {
       setDeletingId(null);
     }
