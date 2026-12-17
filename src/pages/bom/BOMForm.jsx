@@ -1719,7 +1719,7 @@ const BOMForm = () => {
             onChange={(v) => handleCategoryChange(record.key, v)}
             options={metaData.map((c) => ({ value: c.id, label: c.name }))}
             showSearch={{ optionFilterProp: 'label' }}
-            disabled={!orderId}
+            disabled={!orderId || record.isPoGenerated}
           />
         ),
       },
@@ -1742,7 +1742,7 @@ const BOMForm = () => {
                 onChange={(v) => handleSubCategoryChange(record.key, v, record.categoryId)}
                 options={opts.map((sc) => ({ value: sc.id, label: sc.name }))}
                 showSearch={{ optionFilterProp: 'label' }}
-                disabled={!record.categoryId || notApplicable}
+                disabled={!record.categoryId || notApplicable || record.isPoGenerated}
                 status={notApplicable ? 'error' : undefined}
               />
             </Tooltip>
@@ -1766,7 +1766,7 @@ const BOMForm = () => {
               onChange={(v) => handleItemTypeChange(record.key, v, record.categoryId, record.subCategoryId)}
               options={opts.map((it) => ({ value: it.id, label: it.name }))}
               showSearch={{ optionFilterProp: 'label' }}
-              disabled={!record.subCategoryId}
+              disabled={!record.subCategoryId || record.isPoGenerated}
             />
           );
         },
@@ -1861,6 +1861,7 @@ const BOMForm = () => {
                     )}
                     className="bom-consumption-mode-toggle"
                     block={false}
+                    disabled={record.isPoGenerated}
                     onChange={(v) => {
                       const updates = { consumptionMode: v };
                       if (v === CONSUMPTION_MODE.VARIANT_PER_SIZE) {
@@ -1899,6 +1900,7 @@ const BOMForm = () => {
                     placeholder="Select variant"
                     style={{ width: '100%' }}
                     size="small"
+                    disabled={record.isPoGenerated}
                     value={record.variantId || undefined}
                     onChange={(v) => handleVariantSelect(record.key, v)}
                     showSearch={{ optionFilterProp: 'label' }}
@@ -1929,7 +1931,7 @@ const BOMForm = () => {
                         {variants.length > 1 && (
                           <Tooltip title="Change variant">
                             <Button
-                              type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE}
+                              type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
                               icon={<EditOutlined style={{ fontSize: 11, color: 'var(--primary-color)' }} />}
                               onClick={() => { setVariantEditLineKey(record.key); handleVariantSelect(record.key, null); }}
                             />
@@ -1961,7 +1963,7 @@ const BOMForm = () => {
                 {variants.length > 1 && (
                   <Tooltip title="Change variant">
                     <Button
-                      type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE}
+                      type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
                       icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                       onClick={() => {
                         setVariantEditLineKey(record.key);
@@ -2011,7 +2013,7 @@ const BOMForm = () => {
                 </Text>
                 <Tooltip title="Edit consumption matrix">
                   <Button
-                    type="text" size="small" aria-label="Edit consumption matrix" style={ICON_BUTTON_STYLE}
+                    type="text" size="small" aria-label="Edit consumption matrix" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
                     icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                     onClick={() => setMatrixDialogLineKey(record.key)}
                   />
@@ -2035,7 +2037,7 @@ const BOMForm = () => {
                   value={value}
                   onChange={(v) => updateLine(record.key, 'consumptionPerGarment', v)}
                   controls={false}
-                  disabled={!record.itemId || (!record.variantId && (record.availableVariants || []).length > 1)}
+                  disabled={!record.itemId || (!record.variantId && (record.availableVariants || []).length > 1) || record.isPoGenerated}
                   suffix={record.itemId ? (record.secondaryUom || record.primaryUom || '').toUpperCase() || undefined : undefined}
                   {...numericInputProps}
                 />
@@ -2047,6 +2049,7 @@ const BOMForm = () => {
                       onClick={() => openConsumptionModal(record.key, record)}
                       size="small"
                       type="text"
+                      disabled={record.isPoGenerated}
                       style={{ color: 'var(--warning-color)', flexShrink: 0 }}
                     />
                   </Tooltip>
@@ -2095,6 +2098,7 @@ const BOMForm = () => {
                         size="small"
                         style={{ flex: 1, minWidth: 0 }}
                         placeholder="Pick base qty"
+                        disabled={record.isPoGenerated}
                         value={resolvedColor || (showSaved ? SAVED_BASE_QTY : undefined)}
                         onChange={(name) => {
                           const opt = options.find((o) => o.value === name);
@@ -2141,6 +2145,7 @@ const BOMForm = () => {
             showSearch
             allowClear
             mode="tags"
+            disabled={record.isPoGenerated}
             options={partsList.map((p) => ({ value: p.partName, label: p.partName }))}
           />
         ),
@@ -2167,7 +2172,7 @@ const BOMForm = () => {
               onChange={(v) => handleProcessChange(record.key, v)}
               options={getProcessOptionsForLine(record)}
               showSearch={{ optionFilterProp: 'label' }}
-              disabled={(() => {
+              disabled={record.isPoGenerated || (() => {
                 const cMode = record.consumptionMode || 'SIMPLE';
                 const isMatrixMode = cMode === CONSUMPTION_MODE.SIZE_WISE || cMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
                 if (isMatrixMode) return !record.consumptionMatrix;
@@ -2178,7 +2183,7 @@ const BOMForm = () => {
             {(record.processes?.length > 0) && (
               <Tooltip title="Edit allowances">
                 <Button
-                  type="text" size="small" aria-label="Edit allowances" style={ICON_BUTTON_STYLE}
+                  type="text" size="small" aria-label="Edit allowances" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
                   icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                   onClick={() => editAllowanceDialog(record.key)}
                 />
@@ -2293,7 +2298,7 @@ const BOMForm = () => {
         align: 'center',
         render: (_, record) => {
           if (!isFabricCategory(record)) return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
-          const isDisabled = !record.itemId || (!record.variantId && (record.availableVariants || []).length > 1);
+          const isDisabled = !record.itemId || (!record.variantId && (record.availableVariants || []).length > 1) || record.isPoGenerated;
 
           // Show file name tooltip if CAD is uploaded or staged
           if (record._cadFileId || record._cadStagedFile) {
@@ -2305,7 +2310,7 @@ const BOMForm = () => {
                 </Tooltip>
                 <Tooltip title={isStaged ? 'Remove staged CAD' : 'Remove CAD'}>
                   <Button
-                    type="text" size="small" aria-label={isStaged ? 'Remove staged CAD' : 'Remove CAD'} style={ICON_BUTTON_STYLE}
+                    type="text" size="small" aria-label={isStaged ? 'Remove staged CAD' : 'Remove CAD'} style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
                     icon={<DeleteOutlined style={{ fontSize: 12, color: 'var(--error-color, #ff4d4f)' }} />}
                     onClick={() => {
                       // Queue the persisted file (if any) for deletion on save.
