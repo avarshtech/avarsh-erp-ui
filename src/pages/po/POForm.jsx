@@ -1735,7 +1735,11 @@ const POForm = () => {
         content: 'You have unsaved changes. Are you sure you want to leave?',
         okText: 'Leave',
         cancelText: 'Stay',
-        onOk: () => navigate(listPath('/purchase-orders/supplier-po/list')),
+        onOk: () => {
+          // The user already chose Leave here; stop the global guard asking a second time.
+          clearDirty();
+          navigate(listPath('/purchase-orders/supplier-po/list'));
+        },
       });
     } else {
       navigate(listPath('/purchase-orders/supplier-po/list'));
