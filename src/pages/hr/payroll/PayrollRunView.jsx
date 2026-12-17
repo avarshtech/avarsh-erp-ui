@@ -273,11 +273,13 @@ const PayrollRunView = () => {
                 Process Salaries
               </Button>
             )}
-            {run?.status === 'PROCESSED' && (canApprove || canUpdate) && (
-              <>
-                <Button loading={advancing} onClick={handleProcess}>Re-process</Button>
-                <Button type="primary" onClick={handleApprove}>Approve</Button>
-              </>
+            {/* Re-process is the editor's, as Process Salaries is; Approve only the approver's (the server
+                checks hr-payroll approve, so an editor was offered a button that could only fail) */}
+            {run?.status === 'PROCESSED' && canUpdate && (
+              <Button loading={advancing} onClick={handleProcess}>Re-process</Button>
+            )}
+            {run?.status === 'PROCESSED' && canApprove && (
+              <Button type="primary" onClick={handleApprove}>Approve</Button>
             )}
             {run?.status === 'APPROVED' && canCancel && (
               <Button onClick={handleReopen}>Reopen</Button>
@@ -349,6 +351,15 @@ const PayrollRunView = () => {
           style={{ marginBottom: 16 }}
           title="Processed but not approved"
           description="Nothing is committed yet. Loan balances and advances update only on approval, so this run can still be re-processed."
+        />
+      )}
+      {run?.status === 'PROCESSED' && !canApprove && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="This run is ready for approval"
+          description="You do not have permission to approve a payroll run. Someone with the Approve right on Payroll can finalise it."
         />
       )}
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
