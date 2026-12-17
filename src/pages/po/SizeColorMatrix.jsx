@@ -2,6 +2,7 @@ import { useMemo, useCallback } from 'react';
 import { Table, InputNumber, Typography } from 'antd';
 import { numericInputProps } from '../../utils/inputHelpers';
 import { computePlannedQty } from '../../utils/productionConstants';
+import { formatAmount, formatCount } from '../../utils/formatters';
 
 const { Text } = Typography;
 
@@ -21,7 +22,7 @@ const SizeColorMatrix = ({ items, onChange, editable = true, allowanceEditable =
     { title: 'Color', dataIndex: 'color', key: 'color', width: 120 },
     { title: 'Size', dataIndex: 'size', key: 'size', width: 80 },
     { title: 'Order Qty', dataIndex: 'orderQty', key: 'orderQty', width: 100, align: 'right',
-      render: (q) => (q || 0).toLocaleString('en-IN') },
+      render: formatCount },
     { title: 'Allowance %', dataIndex: 'allowancePercent', key: 'allowancePercent', width: 120, align: 'right',
       render: (val, _, index) => (editable && allowanceEditable)
         ? <InputNumber size="small" min={0} max={50} value={val} onChange={(v) => handleFieldChange(index, 'allowancePercent', v)} style={{ width: 80 }} {...numericInputProps} />
@@ -30,7 +31,7 @@ const SizeColorMatrix = ({ items, onChange, editable = true, allowanceEditable =
     { title: 'Planned Qty', dataIndex: 'plannedQty', key: 'plannedQty', width: 110, align: 'right',
       render: (q, _, index) => plannedQtyEditable
         ? <InputNumber size="small" min={0} value={q} onChange={(v) => handleFieldChange(index, 'plannedQty', v)} style={{ width: 100 }} {...numericInputProps} />
-        : <Text strong>{(q || 0).toLocaleString('en-IN')}</Text>,
+        : <Text strong>{formatCount(q)}</Text>,
     },
     { title: 'Rate/Pc', dataIndex: 'ratePerPiece', key: 'ratePerPiece', width: 120, align: 'right',
       render: (val, _, index) => editable
@@ -38,7 +39,7 @@ const SizeColorMatrix = ({ items, onChange, editable = true, allowanceEditable =
         : (val || 0).toFixed(2),
     },
     { title: 'Total Cost', key: 'totalCost', width: 120, align: 'right',
-      render: (_, r) => <Text strong>{((r.plannedQty || 0) * (r.ratePerPiece || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</Text> },
+      render: (_, r) => <Text strong>{formatAmount((r.plannedQty || 0) * (r.ratePerPiece || 0), { minDecimals: 2 })}</Text> },
   ], [handleFieldChange, editable, allowanceEditable, plannedQtyEditable]);
 
   const totals = useMemo(() => ({
@@ -59,11 +60,11 @@ const SizeColorMatrix = ({ items, onChange, editable = true, allowanceEditable =
         <Table.Summary fixed>
           <Table.Summary.Row>
             <Table.Summary.Cell index={0} colSpan={2}><Text strong>Totals</Text></Table.Summary.Cell>
-            <Table.Summary.Cell index={2} align="right"><Text strong>{totals.orderQty.toLocaleString('en-IN')}</Text></Table.Summary.Cell>
+            <Table.Summary.Cell index={2} align="right"><Text strong>{formatCount(totals.orderQty)}</Text></Table.Summary.Cell>
             <Table.Summary.Cell index={3} />
-            <Table.Summary.Cell index={4} align="right"><Text strong>{totals.plannedQty.toLocaleString('en-IN')}</Text></Table.Summary.Cell>
+            <Table.Summary.Cell index={4} align="right"><Text strong>{formatCount(totals.plannedQty)}</Text></Table.Summary.Cell>
             <Table.Summary.Cell index={5} />
-            <Table.Summary.Cell index={6} align="right"><Text strong>{totals.cost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</Text></Table.Summary.Cell>
+            <Table.Summary.Cell index={6} align="right"><Text strong>{formatAmount(totals.cost, { minDecimals: 2 })}</Text></Table.Summary.Cell>
           </Table.Summary.Row>
         </Table.Summary>
       )}

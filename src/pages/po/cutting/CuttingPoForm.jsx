@@ -31,6 +31,7 @@ import { getOrderAllocations } from '../../../services/orders/orderAllocationSer
 import { downloadStoredFile } from '../../../services/core/fileService';
 import { loadMarkerFile, syncMarkerFile } from './markerFile';
 import { useBranch } from '../../../context/BranchContext';
+import { formatCount } from '../../../utils/formatters';
 
 const { Text } = Typography;
 const LIST = '/purchase-orders/cutting-po/list';
@@ -316,7 +317,7 @@ const CuttingPoForm = () => {
             <Col xs={24} md={12}>
               <Form.Item name="orderAllocationId" label="Branch Allocation" rules={[{ required: true, message: 'Select the branch allocation this PO is raised against' }]}>
                 <FormSelect placeholder={order ? 'Select branch allocation' : 'Select an order first'} disabled={!order} onChange={handleAllocationSelect}
-                  options={allocations.map((a) => ({ value: a.id, label: `${a.branchName}${a.unitName ? ` / ${a.unitName}` : ''} · ${(a.qty || 0).toLocaleString('en-IN')} pcs` }))} />
+                  options={allocations.map((a) => ({ value: a.id, label: `${a.branchName}${a.unitName ? ` / ${a.unitName}` : ''} · ${formatCount(a.qty)} pcs` }))} />
               </Form.Item>
             </Col>
           )}

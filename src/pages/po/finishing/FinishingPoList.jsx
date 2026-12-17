@@ -22,6 +22,7 @@ import { listFinishingPos, getFinishingPo } from '../../../services/po/productio
 import { getVendors } from '../../../services/po/production/productionLookupService';
 import { generateProductionPoPdf } from '../../../utils/productionPoPdfGenerator';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import { formatAmount, formatCount } from '../../../utils/formatters';
 
 const STATUS_OPTIONS = Object.values(PROD_PO_STATUS).map((v) => ({ value: v, label: getStatusLabel(v) }));
 const PROCESS_OPTIONS = FINISHING_PROCESSES.map((p) => ({ value: p.key, label: p.label }));
@@ -73,9 +74,9 @@ const FinishingPoList = () => {
       ) },
     ...branchColumn,
     { title: 'Vendor', key: 'vendor', width: 160, render: (_, r) => (r.isOutsourced ? r.vendorName : <Tag>In-house</Tag>) },
-    { title: 'Order Qty', dataIndex: 'totalOrderQty', width: 100, align: 'right', render: (v) => (v || 0).toLocaleString('en-IN') },
-    { title: 'Planned Qty', dataIndex: 'totalPlannedQty', width: 110, align: 'right', render: (v) => (v || 0).toLocaleString('en-IN') },
-    { title: 'PO Value', key: 'poValue', width: 120, align: 'right', render: (_, r) => `₹ ${poValue(r).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+    { title: 'Order Qty', dataIndex: 'totalOrderQty', width: 100, align: 'right', render: formatCount },
+    { title: 'Planned Qty', dataIndex: 'totalPlannedQty', width: 110, align: 'right', render: formatCount },
+    { title: 'PO Value', key: 'poValue', width: 120, align: 'right', render: (_, r) => formatAmount(poValue(r), { prefix: '₹ ', minDecimals: 2 }) },
     { title: 'Status', dataIndex: 'status', width: 150, align: 'center',
       render: (s) => <StatusTag status={s} config={PRODUCTION_PO_STATUS_CONFIG} getLabel={getStatusLabel} /> },
     { title: 'Actions', key: 'actions', width: 140, fixed: 'right',

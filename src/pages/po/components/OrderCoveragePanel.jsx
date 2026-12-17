@@ -1,4 +1,5 @@
 import { Card, Row, Col, Statistic, Progress, Typography, Alert, Space, Tag } from 'antd';
+import { formatCount } from '../../../utils/formatters';
 
 const { Text } = Typography;
 
@@ -22,7 +23,7 @@ const OrderCoveragePanel = ({ orderQty = 0, plannedQty, authorizedQty = 0, thisP
       <Row gutter={16} align="middle">
         <Col xs={12} sm={6}>
           <Statistic title={withAllowance ? 'Order Qty + Allowance' : 'Order Qty'} value={target} />
-          {withAllowance && <Text type="secondary" style={{ fontSize: 12 }}>Order qty {orderQty.toLocaleString('en-IN')}</Text>}
+          {withAllowance && <Text type="secondary" style={{ fontSize: 12 }}>Order qty {formatCount(orderQty)}</Text>}
         </Col>
         <Col xs={12} sm={6}><Statistic title="Already Authorized" value={authorizedQty} styles={{ content: { color: '#1677ff' } }} /></Col>
         <Col xs={12} sm={6}><Statistic title="This PO" value={thisPoQty} styles={{ content: { color: '#722ed1' } }} /></Col>
@@ -48,7 +49,7 @@ const OrderCoveragePanel = ({ orderQty = 0, plannedQty, authorizedQty = 0, thisP
           type="warning"
           showIcon
           style={{ marginTop: 10 }}
-          title={`This PO would authorize ${Math.abs(remaining).toLocaleString('en-IN')} pcs over the order quantity${withAllowance ? ' with allowance' : ''} of ${target.toLocaleString('en-IN')}.`}
+          title={`This PO would authorize ${formatCount(Math.abs(remaining))} pcs over the order quantity${withAllowance ? ' with allowance' : ''} of ${formatCount(target)}.`}
         />
       )}
     </Card>

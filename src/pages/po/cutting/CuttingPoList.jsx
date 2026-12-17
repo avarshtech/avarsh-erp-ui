@@ -19,9 +19,9 @@ import {
 import { listCuttingPos, getCuttingPo } from '../../../services/po/production/cuttingPoService';
 import { generateProductionPoPdf } from '../../../utils/productionPoPdfGenerator';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import { formatAmount, formatCount, formatDate } from '../../../utils/formatters';
 
 const STATUS_OPTIONS = Object.values(PROD_PO_STATUS).map((v) => ({ value: v, label: getStatusLabel(v) }));
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN') : '—');
 const poValue = (r) => (r.items || []).reduce((s, i) => s + (i.plannedQty || 0) * (i.ratePerPiece || 0), 0);
 
 const LIST_FILTERS = { status: undefined, unitType: undefined, buyer: undefined, dateRange: null };
@@ -47,10 +47,10 @@ const CuttingPoList = () => {
     { title: 'Order', dataIndex: 'orderNo', width: 130 },
     { title: 'Style', dataIndex: 'styleNo', width: 130 },
     { title: 'Buyer', dataIndex: 'buyer', width: 150, ellipsis: true },
-    { title: 'Cut Date', dataIndex: 'plannedCutDate', width: 110, render: fmtDate },
-    { title: 'Order Qty', dataIndex: 'totalOrderQty', width: 100, align: 'right', render: (v) => (v || 0).toLocaleString('en-IN') },
-    { title: 'Planned Qty', dataIndex: 'totalPlannedQty', width: 110, align: 'right', render: (v) => (v || 0).toLocaleString('en-IN') },
-    { title: 'PO Value', key: 'poValue', width: 120, align: 'right', render: (_, r) => `₹ ${poValue(r).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+    { title: 'Cut Date', dataIndex: 'plannedCutDate', width: 110, render: (d) => formatDate(d) },
+    { title: 'Order Qty', dataIndex: 'totalOrderQty', width: 100, align: 'right', render: formatCount },
+    { title: 'Planned Qty', dataIndex: 'totalPlannedQty', width: 110, align: 'right', render: formatCount },
+    { title: 'PO Value', key: 'poValue', width: 120, align: 'right', render: (_, r) => formatAmount(poValue(r), { prefix: '₹ ', minDecimals: 2 }) },
     ...branchColumn,
     { title: 'Processing Unit', dataIndex: 'processingUnitName', width: 180, ellipsis: true },
     { title: 'Status', dataIndex: 'status', width: 150, align: 'center',

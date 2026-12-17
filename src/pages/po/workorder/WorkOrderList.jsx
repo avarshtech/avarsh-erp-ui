@@ -20,9 +20,9 @@ import {
 import { listWorkOrders, getWorkOrder } from '../../../services/po/production/workOrderService';
 import { printWorkOrder } from '../../../utils/workOrderPdfGenerator';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import { formatAmount, formatCount, formatDate } from '../../../utils/formatters';
 
 const STATUS_OPTIONS = Object.values(PROD_PO_STATUS).map((v) => ({ value: v, label: getStatusLabel(v) }));
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN') : '—');
 const poValue = (r) => (r.items || []).reduce((s, i) => s + (i.plannedQty || 0) * (i.ratePerPiece || 0), 0);
 
 const LIST_FILTERS = { status: undefined, unitType: undefined, buyer: undefined, dateRange: null };
@@ -60,10 +60,10 @@ const WorkOrderList = () => {
     { title: 'Cutting PO', dataIndex: 'cuttingPoNo', width: 150 },
     ...branchColumn,
     { title: 'Processing Unit', dataIndex: 'processingUnitName', width: 180, ellipsis: true },
-    { title: 'Start Date', dataIndex: 'plannedStartDate', width: 110, render: fmtDate },
-    { title: 'Order Qty', dataIndex: 'totalOrderQty', width: 100, align: 'right', render: (v) => (v || 0).toLocaleString('en-IN') },
-    { title: 'Planned Qty', dataIndex: 'totalPlannedQty', width: 110, align: 'right', render: (v) => (v || 0).toLocaleString('en-IN') },
-    { title: 'PO Value', key: 'poValue', width: 120, align: 'right', render: (_, r) => `₹ ${poValue(r).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+    { title: 'Start Date', dataIndex: 'plannedStartDate', width: 110, render: (d) => formatDate(d) },
+    { title: 'Order Qty', dataIndex: 'totalOrderQty', width: 100, align: 'right', render: formatCount },
+    { title: 'Planned Qty', dataIndex: 'totalPlannedQty', width: 110, align: 'right', render: formatCount },
+    { title: 'PO Value', key: 'poValue', width: 120, align: 'right', render: (_, r) => formatAmount(poValue(r), { prefix: '₹ ', minDecimals: 2 }) },
     { title: 'Status', dataIndex: 'status', width: 150, align: 'center',
       render: (s) => <StatusTag status={s} config={PRODUCTION_PO_STATUS_CONFIG} getLabel={getStatusLabel} /> },
     { title: 'Actions', key: 'actions', width: 140, fixed: 'right',

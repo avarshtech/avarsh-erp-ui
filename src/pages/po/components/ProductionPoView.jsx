@@ -28,6 +28,7 @@ import { printWorkOrder } from '../../../utils/workOrderPdfGenerator';
 import { useBranch } from '../../../context/BranchContext';
 import { downloadStoredFile } from '../../../services/core/fileService';
 import { loadMarkerFile } from '../cutting/markerFile';
+import { formatAmount, formatCount, formatDate } from '../../../utils/formatters';
 
 const { Text } = Typography;
 const KIND = { CUTTING: 'fabric', WORK_ORDER: 'trim', FINISHING: 'packing' };
@@ -35,9 +36,8 @@ const ENGINE_ENTITY_TYPE = { CUTTING: 'CUTTING_PO', WORK_ORDER: 'WORK_ORDER', FI
 const STOCK_LABEL = { CUTTING: 'Fabric Stock', WORK_ORDER: 'Trim Stock', FINISHING: 'Packing Stock' };
 // List rows carry no approval history; the record read by id does (U152)
 const FETCH_FULL = { CUTTING: getCuttingPo, WORK_ORDER: getWorkOrder, FINISHING: getFinishingPo };
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '—');
 const NO_ROWS = [];
-const money = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+const money = (n) => formatAmount(Number(n) || 0, { minDecimals: 2 });
 
 /** Generic read-only PO view modal reused by all three PO lists. */
 const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
@@ -149,14 +149,14 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
               </Descriptions.Item>
             )}
             <Descriptions.Item label="Processing Unit">{record.processingUnitName}</Descriptions.Item>
-            <Descriptions.Item label="Delivery Date">{fmtDate(record.plannedDeliveryDate)}</Descriptions.Item>
+            <Descriptions.Item label="Delivery Date">{formatDate(record.plannedDeliveryDate)}</Descriptions.Item>
             {poType === PO_TYPE.CUTTING && record.markerEfficiency != null && (
               <Descriptions.Item label="Marker Efficiency">{record.markerEfficiency}%</Descriptions.Item>
             )}
           </>
         )}
-        <Descriptions.Item label="Order Qty">{(record.totalOrderQty || 0).toLocaleString('en-IN')}</Descriptions.Item>
-        <Descriptions.Item label="Planned Qty">{(record.totalPlannedQty || 0).toLocaleString('en-IN')} ({record.allowancePercent}% allow.)</Descriptions.Item>
+        <Descriptions.Item label="Order Qty">{formatCount(record.totalOrderQty)}</Descriptions.Item>
+        <Descriptions.Item label="Planned Qty">{formatCount(record.totalPlannedQty)} ({record.allowancePercent}% allow.)</Descriptions.Item>
         {showVariance && (
           <Descriptions.Item label="Consumption Variance">
             <Tag color={vStatus.tagColor}>{variance >= 0 ? '+' : ''}{variance.toFixed(2)}% · {vStatus.label}</Tag>
