@@ -1,7 +1,10 @@
+import { useCallback, useMemo } from 'react';
 import { Table, Radio, Select, Typography, Tag } from 'antd';
 import { FINISHING_PROCESSES, getProcessLabel } from '../../../utils/productionConstants';
 
 const { Text } = Typography;
+const NO_VENDORS = [];
+const NOTHING_COVERED = {};
 
 /**
  * Process assignment grid (PRD §6.7 step 2). Each of the 4 finishing processes
@@ -10,11 +13,13 @@ const { Text } = Typography;
  * covered: { processKey: finishingPoNo } for processes already on a live Finishing PO of the
  * order; those stay Not needed, as the server will not cover a process twice.
  */
-const ProcessAssignmentTable = ({ assignments, onChange, vendors = [], covered = {} }) => {
-  const update = (key, patch) =>
-    onChange(assignments.map((a) => (a.processKey === key ? { ...a, ...patch } : a)));
+const ProcessAssignmentTable = ({ assignments, onChange, vendors = NO_VENDORS, covered = NOTHING_COVERED }) => {
+  const update = useCallback((key, patch) =>
+    onChange(assignments.map((a) => (a.processKey === key ? { ...a, ...patch } : a))), [assignments, onChange]);
+  const vendorOptions = useMemo(() => vendors.map((v) => ({ value: v.id, label: v.name })), [vendors]);
 
-  const columns = [
+  // Rebuilt only when an assignment, the vendors or the covered processes change (U186)
+  const columns = useMemo(() => [
     { title: 'Process', dataIndex: 'processKey', width: 280,
       render: (key) => {
         const p = FINISHING_PROCESSES.find((x) => x.key === key);
@@ -50,7 +55,7 @@ const ProcessAssignmentTable = ({ assignments, onChange, vendors = [], covered =
             disabled={r.mode !== 'OUTSOURCE'}
             value={r.vendorId || undefined}
             onChange={(v) => update(r.processKey, { vendorId: v })}
-            options={vendors.map((v) => ({ value: v.id, label: v.name }))}
+            options={vendorOptions}
             notFoundContent="No finishing vendors configured"
           />
           {r.mode === 'OUTSOURCE' && !r.vendorId && (
@@ -58,7 +63,7 @@ const ProcessAssignmentTable = ({ assignments, onChange, vendors = [], covered =
           )}
         </>
       ) },
-  ];
+  ], [update, covered, vendorOptions]);
 
   return (
     <Table

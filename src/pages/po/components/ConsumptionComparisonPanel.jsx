@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Table, InputNumber, Tag, Typography, Alert } from 'antd';
 import { numericInputProps } from '../../../utils/inputHelpers';
 import EmptyState from '../../../components/EmptyState';
@@ -18,38 +19,43 @@ const withUom = (value, uom) => (
  */
 const ConsumptionComparisonPanel = ({ rows = [], mode = 'editable', onChange, cadMainFabricOnly = false }) => {
   const cadEditable = mode === 'editable';
-  // `cadMainFabricOnly` (Cutting PO): the PO stores one CAD figure, the main (first) fabric's, and the
-  // other fabric lines are required, reserved and issued at their BOM consumption. A CAD typed on
-  // them would change only this table and be dropped on save (U127), so they show their BOM figure.
-  const rowCadEditable = (index) => cadEditable && (!cadMainFabricOnly || index === 0);
+  // The rows and handler as last rendered, so a CAD edit always starts from the latest rows while the
+  // columns below stay the same across keystrokes (U186)
+  const latest = useRef({ rows, onChange });
+  useEffect(() => { latest.current = { rows, onChange }; });
+  const handleCad = useCallback((index, value) => {
+    const { rows: current, onChange: notify } = latest.current;
+    notify?.(current.map((r, i) => (i === index ? { ...r, cadPerPc: value } : r)));
+  }, []);
 
-  const handleCad = (index, value) => {
-    const updated = rows.map((r, i) => (i === index ? { ...r, cadPerPc: value } : r));
-    onChange?.(updated);
-  };
-
-  const columns = [
-    { title: 'Fabric Item', key: 'item', width: 220,
-      render: (_, r) => (<div><Text strong>{r.variantCode || r.itemCode}</Text><br /><Text type="secondary" style={{ fontSize: 12 }}>{r.variantName || r.itemName}</Text></div>) },
-    { title: 'BOM /Pc', dataIndex: 'bomPerPc', width: 110, align: 'right', render: (v, r) => withUom((v || 0).toFixed(3), r.perPcUom) },
-    { title: 'CAD /Pc', key: 'cad', width: 150, align: 'right',
-      render: (_, r, index) => rowCadEditable(index)
-        ? <InputNumber size="small" min={0} precision={3} value={r.cadPerPc} onChange={(v) => handleCad(index, v)} style={{ width: 110 }} suffix={r.perPcUom} {...numericInputProps} />
-        : withUom((r.cadPerPc || 0).toFixed(3), r.perPcUom) },
-    { title: 'Variance %', key: 'variance', width: 120, align: 'right',
-      render: (_, r) => {
-        const v = computeVariancePercent(r.cadPerPc, r.bomPerPc);
-        const s = getVarianceStatus(v);
-        return <Text style={{ color: s.textColor, fontWeight: 600 }}>{v >= 0 ? '+' : ''}{v.toFixed(2)}%</Text>;
-      } },
-    { title: 'Status', key: 'status', width: 150, align: 'center',
-      render: (_, r) => {
-        const s = getVarianceStatus(computeVariancePercent(r.cadPerPc, r.bomPerPc));
-        return <Tag color={s.tagColor}>{s.label}</Tag>;
-      } },
-    { title: 'Total BOM', key: 'tbom', width: 130, align: 'right', render: (_, r) => withUom(total(r.bomPerPc, r).toFixed(2), r.reqUom) },
-    { title: 'Total CAD', key: 'tcad', width: 130, align: 'right', render: (_, r) => withUom(<Text strong>{total(r.cadPerPc, r).toFixed(2)}</Text>, r.reqUom) },
-  ];
+  const columns = useMemo(() => {
+    // `cadMainFabricOnly` (Cutting PO): the PO stores one CAD figure, the main (first) fabric's, and the
+    // other fabric lines are required, reserved and issued at their BOM consumption. A CAD typed on
+    // them would change only this table and be dropped on save (U127), so they show their BOM figure.
+    const rowCadEditable = (index) => cadEditable && (!cadMainFabricOnly || index === 0);
+    return [
+      { title: 'Fabric Item', key: 'item', width: 220,
+        render: (_, r) => (<div><Text strong>{r.variantCode || r.itemCode}</Text><br /><Text type="secondary" style={{ fontSize: 12 }}>{r.variantName || r.itemName}</Text></div>) },
+      { title: 'BOM /Pc', dataIndex: 'bomPerPc', width: 110, align: 'right', render: (v, r) => withUom((v || 0).toFixed(3), r.perPcUom) },
+      { title: 'CAD /Pc', key: 'cad', width: 150, align: 'right',
+        render: (_, r, index) => rowCadEditable(index)
+          ? <InputNumber size="small" min={0} precision={3} value={r.cadPerPc} onChange={(v) => handleCad(index, v)} style={{ width: 110 }} suffix={r.perPcUom} {...numericInputProps} />
+          : withUom((r.cadPerPc || 0).toFixed(3), r.perPcUom) },
+      { title: 'Variance %', key: 'variance', width: 120, align: 'right',
+        render: (_, r) => {
+          const v = computeVariancePercent(r.cadPerPc, r.bomPerPc);
+          const s = getVarianceStatus(v);
+          return <Text style={{ color: s.textColor, fontWeight: 600 }}>{v >= 0 ? '+' : ''}{v.toFixed(2)}%</Text>;
+        } },
+      { title: 'Status', key: 'status', width: 150, align: 'center',
+        render: (_, r) => {
+          const s = getVarianceStatus(computeVariancePercent(r.cadPerPc, r.bomPerPc));
+          return <Tag color={s.tagColor}>{s.label}</Tag>;
+        } },
+      { title: 'Total BOM', key: 'tbom', width: 130, align: 'right', render: (_, r) => withUom(total(r.bomPerPc, r).toFixed(2), r.reqUom) },
+      { title: 'Total CAD', key: 'tcad', width: 130, align: 'right', render: (_, r) => withUom(<Text strong>{total(r.cadPerPc, r).toFixed(2)}</Text>, r.reqUom) },
+    ];
+  }, [cadEditable, cadMainFabricOnly, handleCad]);
 
   const hasEscalation = rows.some((r) => Math.abs(computeVariancePercent(r.cadPerPc, r.bomPerPc)) > VARIANCE_THRESHOLD.YELLOW);
 

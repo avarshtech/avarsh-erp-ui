@@ -10,6 +10,29 @@ import { coveringPos, ordersOfPage } from './finishingCoverage';
 
 const { Text } = Typography;
 
+// The columns depend on nothing the component holds, so they are built once (U186)
+const renderCell = (key) => (_, r) => {
+  const covering = coveringPos(r.fpos, key);
+  if (!covering.length) return <Tag color="red" icon={<CloseCircleFilled />}>GAP</Tag>;
+  return (
+    <Space orientation="vertical" size={2}>
+      {covering.map((f) => (
+        <Space key={f.id} size={4}>
+          <CheckCircleFilled style={{ color: '#389e0d' }} />
+          <Text style={{ fontSize: 12 }}>{f.isOutsourced ? f.vendorName : 'In-house'}</Text>
+          <StatusTag status={f.status} config={PRODUCTION_PO_STATUS_CONFIG} getLabel={getStatusLabel} size="small" />
+        </Space>
+      ))}
+    </Space>
+  );
+};
+
+const COLUMNS = [
+  { title: 'Order', key: 'order', width: 200, fixed: 'left',
+    render: (_, r) => (<div><Text strong>{r.orderNo}</Text><br /><Text type="secondary" style={{ fontSize: 12 }}>{r.styleNo} · {r.buyer}</Text></div>) },
+  ...FINISHING_PROCESSES.map((p) => ({ title: p.label, key: p.key, width: 170, render: renderCell(p.key) })),
+];
+
 /**
  * By-order finishing process-coverage matrix (PRD §6.7 / §12.3).
  * One row per order of the list's current page of Finishing POs; for each of the 4 processes, which PO covers
@@ -41,32 +64,10 @@ const FinishingCoverageMatrix = ({ data = [], loading = false, pagination = fals
     [orders, read],
   );
 
-  const renderCell = (key) => (_, r) => {
-    const covering = coveringPos(r.fpos, key);
-    if (!covering.length) return <Tag color="red" icon={<CloseCircleFilled />}>GAP</Tag>;
-    return (
-      <Space orientation="vertical" size={2}>
-        {covering.map((f) => (
-          <Space key={f.id} size={4}>
-            <CheckCircleFilled style={{ color: '#389e0d' }} />
-            <Text style={{ fontSize: 12 }}>{f.isOutsourced ? f.vendorName : 'In-house'}</Text>
-            <StatusTag status={f.status} config={PRODUCTION_PO_STATUS_CONFIG} getLabel={getStatusLabel} size="small" />
-          </Space>
-        ))}
-      </Space>
-    );
-  };
-
-  const columns = [
-    { title: 'Order', key: 'order', width: 200, fixed: 'left',
-      render: (_, r) => (<div><Text strong>{r.orderNo}</Text><br /><Text type="secondary" style={{ fontSize: 12 }}>{r.styleNo} · {r.buyer}</Text></div>) },
-    ...FINISHING_PROCESSES.map((p) => ({ title: p.label, key: p.key, width: 170, render: renderCell(p.key) })),
-  ];
-
   return (
     <Table
       rowKey="orderId"
-      columns={columns}
+      columns={COLUMNS}
       dataSource={rows}
       loading={loading || reading}
       pagination={pagination}
