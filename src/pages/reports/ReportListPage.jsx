@@ -24,6 +24,7 @@ import {
   getFilteredReportNavOptions, getModuleColor, getModuleLabel,
 } from '../../utils/reportConstants';
 import { hasModuleAccess, hasPermission, isSuperuser } from '../../utils/permissions';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const ReportListPage = () => {
   const navigate = useNavigate();
@@ -53,8 +54,8 @@ const ReportListPage = () => {
       ]);
       setDefinitions(defs || []);
       setSavedReports(saved || []);
-    } catch {
-      message.error('Failed to load reports');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to load reports');
     } finally {
       setLoading(false);
     }
@@ -83,7 +84,7 @@ const ReportListPage = () => {
       message.success('Report deleted');
       reload();
     } catch (err) {
-      message.error(err.response?.data?.message || 'Failed to delete the report');
+      toastUnlessHandled(message, err, 'Failed to delete the report');
     }
   }, [message, reload]);
 

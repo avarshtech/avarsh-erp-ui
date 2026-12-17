@@ -19,6 +19,7 @@ import {
 import { getModuleColor } from '../../utils/reportConstants';
 import { reportFiltersOf, toServerFilters } from './reportFilters';
 import { cappedExportText, rowsKey, rowsLeftOut } from './reportExport';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const ReportBuilderPage = () => {
   const { id } = useParams();
@@ -72,8 +73,8 @@ const ReportBuilderPage = () => {
             if (saved.sortConfig) setSortConfig(saved.sortConfig);
           }
         }
-      } catch {
-        message.error('Failed to load report definition');
+      } catch (err) {
+        toastUnlessHandled(message, err, 'Failed to load report definition');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -309,7 +310,6 @@ const ReportBuilderPage = () => {
         selectedFields={selectedFields}
         appliedFilters={filterValues}
         sortConfig={sortConfig}
-        onSaved={() => message.success('Report configuration saved')}
       />
     </div>
   );

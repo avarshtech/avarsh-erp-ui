@@ -10,6 +10,7 @@ import { getSavedReports, deleteSavedReport } from '../../services/core/reportSe
 import { formatDate } from '../../utils/formatters';
 import { getFilteredReportNavOptions, getModuleColor } from '../../utils/reportConstants';
 import { hasModuleAccess } from '../../utils/permissions';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const SavedReportsPage = () => {
   const navigate = useNavigate();
@@ -28,8 +29,8 @@ const SavedReportsPage = () => {
     try {
       const saved = await getSavedReports();
       setData(saved || []);
-    } catch {
-      message.error('Failed to load saved reports');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to load saved reports');
     } finally {
       setLoading(false);
     }
