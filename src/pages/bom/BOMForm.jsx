@@ -37,6 +37,7 @@ import { listPath } from '../../utils/listMemory';
 import { toastUnlessHandled } from '../../utils/apiError';
 import { useTheme } from '../../context/ThemeContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
+import useBusyAction from '../../hooks/useBusyAction';
 import { hasPermission } from '../../utils/permissions';
 import { createBom, updateBom, getBomById, getBomByOrderNo, releaseBom, reopenBom } from '../../services/bom/bomService';
 import { getActiveProcesses } from '../../services/master/processService';
@@ -211,8 +212,8 @@ const BOMForm = () => {
 
   // ── Page-level state ─────────────────────────────────────────────
   const [loading, setLoading] = useState(isEdit);
-  const [savingDraft, setSavingDraft] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  // Save Draft and Create / Update BOM: the one running spins, the other is disabled until it settles.
+  const { busy, setBusy, busyProps } = useBusyAction();
   const [entityVersion, setEntityVersion] = useState(null);
   const [bomStatus, setBomStatus] = useState(null);
 
@@ -1607,6 +1608,7 @@ const BOMForm = () => {
   };
 
   const handleSaveDraft = async () => {
+    if (busy) return;
     if (isEdit && !isDirty) {
       message.warning('No changes detected.');
       return;
@@ -1617,7 +1619,7 @@ const BOMForm = () => {
       return;
     }
 
-    setSavingDraft(true);
+    setBusy('draft');
     try {
       const priorLineIds = new Set(lines.filter((l) => l.id).map((l) => l.id));
       let saved;
@@ -1643,11 +1645,12 @@ const BOMForm = () => {
     } catch (e) {
       toastUnlessHandled(message, e, 'Failed to save BOM');
     } finally {
-      setSavingDraft(false);
+      setBusy(null);
     }
   };
 
   const handleSubmit = async () => {
+    if (busy) return;
     if (isEdit && !isDirty && bomStatus !== BOM_STATUS.DRAFT) {
       message.warning('No changes detected.');
       return;
@@ -1658,7 +1661,7 @@ const BOMForm = () => {
       return;
     }
 
-    setSubmitting(true);
+    setBusy('submit');
     try {
       const priorLineIds = new Set(lines.filter((l) => l.id).map((l) => l.id));
       let saved;
@@ -1684,7 +1687,7 @@ const BOMForm = () => {
     } catch (e) {
       toastUnlessHandled(message, e, isEdit ? 'Failed to update BOM' : 'Failed to create BOM');
     } finally {
-      setSubmitting(false);
+      setBusy(null);
     }
   };
 
@@ -2428,14 +2431,14 @@ const BOMForm = () => {
                 action="save"
                 variant="draft"
                 text="Save Draft"
-                loading={savingDraft}
+                {...busyProps('draft')}
                 onClick={handleSaveDraft}
               />
             )}
             <ActionButton
               action="save"
               text={isEdit ? 'Update BOM' : 'Create BOM'}
-              loading={submitting}
+              {...busyProps('submit')}
               onClick={handleSubmit}
             />
           </>
