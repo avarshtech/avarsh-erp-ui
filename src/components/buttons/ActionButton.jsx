@@ -192,6 +192,10 @@ const formatActionLabel = (action) => {
     .join(' ');
 };
 
+// The label tooltip only names the button. Clicks pass through it, so it never
+// covers the OK button of a confirmation that opens over the row.
+const LABEL_TOOLTIP_STYLES = { root: { pointerEvents: 'none' } };
+
 const ActionButton = ({
   action = 'custom',
   text,
@@ -285,7 +289,7 @@ const ActionButton = ({
   );
 
   if (tooltipTitle) {
-    return <Tooltip title={tooltipTitle}>{btn}</Tooltip>;
+    return <Tooltip title={tooltipTitle} styles={LABEL_TOOLTIP_STYLES}>{btn}</Tooltip>;
   }
 
   return btn;
