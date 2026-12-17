@@ -102,7 +102,7 @@ const GarmentProcessPoForm = () => {
           <GpoRequirementPicker lines={doc.lines} refresh={`${doc.version}|${doc.lines.length}`} adding={lines.adding} onAdd={lines.addCells} />
         </DetailCard>
       )}
-      <GpoRequirementCards cards={cards} orders={ctx?.orders} onOpenGpr={(gprId) => navigate(`/bom/garment-process/${gprId}`)} />
+      <GpoRequirementCards cards={cards} orders={ctx?.orders} />
       <GpoLinesSection doc={doc} ctx={ctx} editable={view.draft} canRequest={view.draft} selectedKeys={po.selectedKeys} h={lines.grid} />
       <GpoBottomRow doc={doc} value={view.value} units={units} editable={{ delivery: view.draft, commercial: view.draft }} onPatch={patch} />
       {(doc.status !== 'DRAFT' || doc.overrides.length > 0 || doc.rejectNote || doc.sendBackNote) && (
