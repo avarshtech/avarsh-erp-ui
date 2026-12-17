@@ -44,4 +44,16 @@ describe('CPR grid rows', () => {
     const rows = buildGridRows(lines, order, 0, new Set());
     expect(rows.map((r) => r.type)).toEqual(['group', 'ref', 'line', 'line', 'group', 'ref', 'line', 'line']);
   });
+
+  it("a colour header's quantity incl. allowance is the sum of its sizes rounded up, as its lines are", () => {
+    // Black S = M = L = 7 at 5%: each size 7.35 -> 8, so 24; the colour's 21 rounded once would be 23.
+    const black = { sizes: ['S', 'M', 'L'], colors: [{ name: 'Black', qty: 21 }], qtyMatrix: { Black: { S: 7, M: 7, L: 7 } } };
+    const { lines: blackLines } = expandSelection({
+      fabric: { id: 1, code: 'F1', name: 'Jersey' }, colorNames: ['Black'], panels: [{ id: 1, partName: 'Front' }],
+      processes: [{ id: 1, processName: 'Print' }], allowancePct: 5, order: black, existingLines: [], lastLineNo: 0,
+    });
+    const header = buildGridRows(blackLines, black, 5, new Set())[0];
+    expect(header.orderQtyAllow).toBe(24);
+    expect(header.orderQtyAllow).toBe(Object.values(blackLines[0].sizes).reduce((s, c) => s + c.calculatedQty, 0));
+  });
 });

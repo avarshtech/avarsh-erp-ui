@@ -40,6 +40,18 @@ export const sizeCells = (order, colorName, allowancePct) =>
     return [size, { baseQty, calculatedQty, requiredQty: calculatedQty }];
   }));
 
+/**
+ * A colour's order quantity with the allowance, as its lines work it out: each size rounded up on its own
+ * (sizeCells), then summed. Rounding the colour's total once came out short of its lines (7 + 7 + 7 at 5%: 23,
+ * against 8 + 8 + 8 = 24).
+ */
+export const colourQtyWithAllowance = (order, colorName, allowancePct) => order.sizes
+  .reduce((s, size) => s + calcRequiredQty(order.qtyMatrix[colorName]?.[size] || 0, allowancePct), 0);
+
+/** The order's quantity with the allowance: every colour's, worked out as its lines do (colourQtyWithAllowance). */
+export const orderQtyWithAllowance = (order, allowancePct) => order.colors
+  .reduce((s, c) => s + colourQtyWithAllowance(order, c.name, allowancePct), 0);
+
 export const lineTotal = (line) =>
   Object.values(line.sizes).reduce((s, c) => s + (Number(c.requiredQty) || 0), 0);
 

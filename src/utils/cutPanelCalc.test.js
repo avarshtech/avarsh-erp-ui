@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { calcRequiredQty, draftSaveErrors, expandSelection, hasApprovedBom, recalcLine } from './cutPanelCalc';
+import {
+  calcRequiredQty, colourQtyWithAllowance, draftSaveErrors, expandSelection, hasApprovedBom, orderQtyWithAllowance, recalcLine,
+} from './cutPanelCalc';
 import { CPR_VAL } from './cutPanelConstants';
 
 // A Cut Panel Requirement asks for the order's garment quantity plus the allowance. A panel's
@@ -61,5 +63,25 @@ describe('an order with an approved BOM (VAL-02)', () => {
   it('blocks Save Draft until the BOM is released', () => {
     expect(draftSaveErrors(draft, { ...order, bomId: 4, bomStatus: 'DRAFT' })).toEqual([CPR_VAL.VAL_02]);
     expect(draftSaveErrors(draft, { ...order, bomId: 4, bomStatus: 'CREATED' })).toEqual([]);
+  });
+});
+
+// The header's "incl. allowance" figures round each size up, as the lines do (U072).
+describe('order quantity with the allowance', () => {
+  const twoColours = {
+    sizes: ['S', 'M', 'L'],
+    colors: [{ name: 'Black', qty: 21 }, { name: 'White', qty: 10 }],
+    qtyMatrix: { Black: { S: 7, M: 7, L: 7 }, White: { S: 10 } },
+  };
+
+  it("is a colour's sizes, each rounded up, summed", () => {
+    expect(colourQtyWithAllowance(twoColours, 'Black', 5)).toBe(24); // 8 + 8 + 8, not ROUNDUP(22.05) = 23
+    expect(colourQtyWithAllowance(twoColours, 'White', 5)).toBe(11);
+    expect(colourQtyWithAllowance(twoColours, 'Navy', 5)).toBe(0);
+  });
+
+  it("is every colour's, for the whole order", () => {
+    expect(orderQtyWithAllowance(twoColours, 5)).toBe(35);
+    expect(orderQtyWithAllowance(twoColours, 0)).toBe(31);
   });
 });
