@@ -55,7 +55,6 @@ import dayjs from 'dayjs';
 import {
   getPurchaseOrderById,
   createActivity,
-  cancelEwayBill,
   updateStageCompletion,
   addStagesToLineItem,
   reorderStages,
@@ -79,7 +78,7 @@ import {
   hasPermission,
   getCurrentUser,
 } from '../../utils/permissions';
-import { PO_STATUS, LINE_ITEM_STATUS, getStatusLabel, getLineItemStatusLabel, BOM_UNLOCK_STATUSES, EWAY_BILL_CANCEL_REASONS, getEffectiveDeliveryDate } from '../../utils/poStatusConstants';
+import { PO_STATUS, LINE_ITEM_STATUS, getStatusLabel, getLineItemStatusLabel, BOM_UNLOCK_STATUSES, getEffectiveDeliveryDate } from '../../utils/poStatusConstants';
 import { generatePOPdf } from '../../utils/poPdfGenerator';
 import { openPendingPrintWindow } from '../../utils/printDoc';
 import { uploadFile, deleteFile, getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
@@ -238,7 +237,6 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   const [actionReason, setActionReason] = useState('');
   const [rejectionCategory, setRejectionCategory] = useState(null);
   const [printLoading, setPrintLoading] = useState(false);
-  const [ewayBillCancelLoading, setEwayBillCancelLoading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [stageUpdating, setStageUpdating] = useState(null); // 'lineItemId-stageIndex'
   const [addStagesDialog, setAddStagesDialog] = useState({ open: false, lineItem: null });
@@ -674,21 +672,6 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       setAddStagesDialog({ open: false, lineItem: null });
     }
   }, [message, po, addStagesDialog.lineItem]);
-
-  // ========================
-  // E-way Bill
-  // ========================
-  const handleCancelEwayBill = async (cancelReasonCode, cancelRemarks) => {
-    if (!po?.ewayBillNo) return;
-    setEwayBillCancelLoading(true);
-    try {
-      await cancelEwayBill({ poId: po.id, ewayBillNo: po.ewayBillNo, cancelReasonCode, cancelRemarks });
-      message.success('E-way Bill cancelled successfully');
-      setPo((prev) => ({ ...prev, ewayBillStatus: 'CANCELLED' }));
-      if (onRefresh) onRefresh();
-    } catch { message.error('Failed to cancel E-way Bill'); }
-    finally { setEwayBillCancelLoading(false); }
-  };
 
   // ========================
   // Computed values
@@ -1546,38 +1529,6 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
                   )}
                 </div>
               </div>
-
-              {/* E-way Bill */}
-              {po?.ewayBillNo && (
-                <Card size="small" style={{ marginBottom: 20, borderRadius: 12 }} styles={{ body: { padding: '14px 20px' } }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                    <FileTextOutlined style={{ color: 'var(--primary-color)' }} />
-                    <Text strong style={{ fontSize: 14 }}>E-way Bill</Text>
-                    <Tag color={po.ewayBillStatus === 'ACTIVE' ? 'success' : po.ewayBillStatus === 'CANCELLED' ? 'error' : 'default'}>{po.ewayBillStatus || 'ACTIVE'}</Tag>
-                  </div>
-                  <Row gutter={[24, 12]}>
-                    <Col xs={12} sm={6}><Text type="secondary" style={{ fontSize: 11, display: 'block' }}>E-way Bill No</Text><Text strong style={{ fontFamily: 'monospace' }}>{po.ewayBillNo}</Text></Col>
-                    <Col xs={12} sm={6}><Text type="secondary" style={{ fontSize: 11, display: 'block' }}>Generated</Text><Text strong>{formatDate(po.ewayBillDate)}</Text></Col>
-                    <Col xs={12} sm={6}><Text type="secondary" style={{ fontSize: 11, display: 'block' }}>Valid Until</Text><Text strong>{formatDate(po.ewayBillValidUpto)}</Text></Col>
-                    {po.ewayBillStatus === 'ACTIVE' && (
-                      <Col xs={12} sm={6} style={{ display: 'flex', alignItems: 'flex-end' }}>
-                        <Popconfirm
-                          title="Cancel E-way Bill"
-                          description={<div style={{ maxWidth: 300 }}>
-                            <Select placeholder="Select cancel reason" style={{ width: '100%', marginBottom: 8 }} options={EWAY_BILL_CANCEL_REASONS} onChange={(val) => { document.getElementById('ewb-cancel-reason-code').value = val; }} />
-                            <Input.TextArea id="ewb-cancel-remarks" placeholder="Cancel remarks..." rows={2} />
-                            <input type="hidden" id="ewb-cancel-reason-code" />
-                          </div>}
-                          onConfirm={() => { const code = document.getElementById('ewb-cancel-reason-code')?.value; const remarks = document.getElementById('ewb-cancel-remarks')?.value; if (!code) { message.warning('Please select a cancel reason'); return; } handleCancelEwayBill(Number(code), remarks || ''); }}
-                          okText="Cancel E-way Bill" okButtonProps={{ danger: true, loading: ewayBillCancelLoading }}
-                        >
-                          <ActionButton action="cancel" text="Cancel E-way Bill" size="small" danger loading={ewayBillCancelLoading} />
-                        </Popconfirm>
-                      </Col>
-                    )}
-                  </Row>
-                </Card>
-              )}
 
               {/* Activity & Attachments — Tabbed */}
               {(notes.length > 0 || po?.status !== PO_STATUS.DRAFT) && (
