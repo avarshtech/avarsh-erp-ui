@@ -17,6 +17,7 @@ import {
 import { formatNumber } from '../../../utils/formatters';
 import AdjustmentFilterCard from '../adjustment/AdjustmentFilterCard';
 import { TRANSFER_STATUS, TRANSFER_STATUS_CONFIG, getTransferStatusLabel } from './transferConstants';
+import { savedLineRowId } from './transferLines';
 
 const { Text } = Typography;
 
@@ -82,8 +83,9 @@ const StockTransferForm = () => {
       vehicleNumber: t.vehicleNumber,
       remarks: t.remarks,
     });
+    // Keyed as the stock list keys its rows, so a reopened draft's roll reads Update, not Add (U244)
     setLines((t.lines || []).map((l) => ({
-      key: l.id,
+      key: savedLineRowId(l),
       lineType: l.lineType,
       fabricStockId: l.fabricStockId,
       itemId: l.itemId,
