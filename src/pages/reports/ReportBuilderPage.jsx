@@ -20,6 +20,7 @@ import { getModuleColor } from '../../utils/reportConstants';
 import { reportFiltersOf, toServerFilters } from './reportFilters';
 import { cappedExportText, rowsKey, rowsLeftOut } from './reportExport';
 import { toastUnlessHandled } from '../../utils/apiError';
+import { reportFailureText } from './reportErrors';
 
 const ReportBuilderPage = () => {
   const { id } = useParams();
@@ -102,17 +103,18 @@ const ReportBuilderPage = () => {
         sortDirection: sorter?.direction || null,
         page: page - 1,
         size: pageSize,
-      });
+      }, { silent: true });
       setResults({ columns: res.columns || [], data: res.rows || [] });
       setPagination({ current: page, pageSize, total: res.totalRows || 0 });
       lastRun.current = { key: rowsKey(rows), total: res.totalRows || 0 };
       setConfigCollapsed(true);
-    } catch {
-      // Error shown by axiosInstance
+    } catch (err) {
+      // Silent: a failed run came back with the database's own text, generated SQL included.
+      message.error(reportFailureText(err));
     } finally {
       setExecuting(false);
     }
-  }, [id, selectedFields, filterValues, reportFilters, sortConfig]);
+  }, [id, selectedFields, filterValues, reportFilters, sortConfig, message]);
 
   const handleTableChange = useCallback((pag, _filters, sorter) => {
     const newSort = sorter?.field

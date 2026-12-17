@@ -7,6 +7,7 @@ import { executeReport, getReportDefinitions } from '../../services/core/reportS
 import { formatCount, formatInr } from '../../utils/formatters';
 import OrderPnlStatement from './components/OrderPnlStatement';
 import { ORDER_PNL_CODE, isProvisional, statementOf, totalsOf } from './orderPnl';
+import { reportFailureText } from './reportErrors';
 
 const { Text } = Typography;
 
@@ -35,10 +36,14 @@ export default function OrderPnlPage() {
       const definition = list.find((d) => d.reportCode === ORDER_PNL_CODE);
       if (!definition) throw new Error('The Order Profit & Loss report is not set up on this server yet.');
       setDefinitionId(definition.id);
-      const result = await executeReport({ reportDefId: definition.id, page: 0, size: 1000, sortColumn: 'order_no', sortDirection: 'DESC' });
+      // Silent: the page shows a failure inline, and a failed run's own text is the database's, SQL included.
+      const result = await executeReport(
+        { reportDefId: definition.id, page: 0, size: 1000, sortColumn: 'order_no', sortDirection: 'DESC' },
+        { silent: true },
+      );
       setRows(result?.rows || []);
     } catch (e) {
-      setError(e?.response?.data?.message || e.message);
+      setError(reportFailureText(e));
     } finally {
       setLoading(false);
     }
