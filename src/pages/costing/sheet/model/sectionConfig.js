@@ -109,12 +109,3 @@ export const SECTION_CONFIG = {
     details: [],
   },
 };
-
-/** The note each section writes to (the two trim sections share one). */
-export const SECTION_NOTE = {
-  fabric: 'fabric',
-  localTrim: 'trims',
-  importedTrim: 'trims',
-  manufacturing: 'manufacturing',
-  overhead: 'overhead',
-};

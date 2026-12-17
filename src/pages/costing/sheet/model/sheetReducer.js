@@ -110,8 +110,6 @@ export function sheetReducer(state, action) {
       // One undo step for a batch of changes that follows (the Help Genie's), which then pass
       // skipUndo. Not an edit in itself, so the sheet does not turn dirty.
       return { ...state, undo: pushUndo(state, action.header) };
-    case 'CLEAR_HIGHLIGHT':
-      return state.highlight.length ? { ...state, highlight: [] } : state;
     default: {
       const next = reduce(state, action);
       return next === state ? state : { ...next, rev: state.rev + 1 };

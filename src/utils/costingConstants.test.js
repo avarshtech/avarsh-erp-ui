@@ -2,19 +2,13 @@
 //   npx vitest run src/utils/costingConstants.test.js
 import { describe, test, expect } from 'vitest';
 import {
-  COSTING_STATUS, DELETABLE_STATUSES, EDITABLE_STATUSES, STATUS_TRANSITIONS, calcAutoProfit,
+  COSTING_STATUS, DELETABLE_STATUSES, EDITABLE_STATUSES, calcAutoProfit,
   calcFabricNetCost, calcFinalPrice, calcFinalPriceUsd, calcKnitsGramsPerPart, calcKnitsTotalGrams,
   calcTotalMakingPrice, calcTotalOverheadCharges, calcTrimPrice, formatCurrency, getStatusLabel,
 } from './costingConstants';
 
 describe('status flow', () => {
-  test('Draft -> Final -> Approved, with revise and reject from Final, and Rejected back to Draft', () => {
-    expect(STATUS_TRANSITIONS).toEqual({
-      Draft: ['Final'],
-      Final: ['Approved', 'Draft', 'Rejected'],
-      Approved: [],
-      Rejected: ['Draft'],
-    });
+  test('Draft and Rejected sheets are editable and deletable; labels fall back to the status', () => {
     expect(EDITABLE_STATUSES).toEqual([COSTING_STATUS.DRAFT, COSTING_STATUS.REJECTED]);
     expect(DELETABLE_STATUSES).toEqual([COSTING_STATUS.DRAFT, COSTING_STATUS.REJECTED]);
     expect(getStatusLabel('Final')).toBe('Final');

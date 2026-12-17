@@ -361,13 +361,6 @@ export const deleteAttachment = async (fileId) => {
   await axiosInstance.delete(`/files/${fileId}`);
 };
 
-// ==================== SCENARIOS ====================
-
-export const getScenarios = async (costSheetId) => {
-  const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/${costSheetId}/scenarios`);
-  return response.data ?? [];
-};
-
 // ==================== TEMPLATES ====================
 
 export const getTemplates = async () => {
