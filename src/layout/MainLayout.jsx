@@ -1053,7 +1053,8 @@ const MainLayoutInner = () => {
                         {currentUser?.name || 'User'}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {currentUser?.roleName || 'User'}
+                        {/* The session carries the role's name as `role` (authService.buildUserSession) */}
+                        {currentUser?.role || 'User'}
                       </div>
                     </div>
                   )}
