@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { numericInputProps, integerInputProps } from '../../utils/inputHelpers';
 import {
   Modal,
@@ -46,7 +46,7 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
     }
   }
 
-  const handleFieldChange = (key, field, value) => {
+  const handleFieldChange = useCallback((key, field, value) => {
     setParts((prev) =>
       prev.map((p) => {
         if (p.key !== key) return p;
@@ -66,7 +66,7 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
         return updated;
       })
     );
-  };
+  }, []);
 
   const handleAddPart = () => {
     setParts((prev) => [
@@ -83,9 +83,9 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
     ]);
   };
 
-  const handleDeletePart = (key) => {
+  const handleDeletePart = useCallback((key) => {
     setParts((prev) => prev.filter((p) => p.key !== key));
-  };
+  }, []);
 
   const totalGrams = useMemo(() => calcKnitsTotalGrams(parts), [parts]);
 
@@ -99,7 +99,8 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
     onApply(totalGrams, parts);
   };
 
-  const columns = [
+  // Built once: the cells call the stable handlers above, so typing does not rebuild them
+  const columns = useMemo(() => [
     {
       title: 'S.No',
       width: 55,
@@ -213,7 +214,7 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
         </Popconfirm>
       ),
     },
-  ];
+  ], [handleFieldChange, handleDeletePart]);
 
   return (
     <Modal

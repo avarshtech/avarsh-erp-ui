@@ -9,6 +9,14 @@ import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
+// The selected BOM's lines (static, so built once)
+const LINE_COLUMNS = [
+  { title: 'Item', dataIndex: 'itemName', ellipsis: true, render: (v, r) => r.variantName || v },
+  { title: 'Category', dataIndex: 'categoryName', width: 120, render: (v) => <Tag>{v || '-'}</Tag> },
+  { title: 'Consumption', dataIndex: 'consumptionPerGarment', width: 120, render: (v, r) => v ? `${Number(v).toFixed(4)} ${r.uom || ''}` : '-' },
+  { title: 'Code', dataIndex: 'itemCode', width: 100, render: (v, r) => r.variantCode || v },
+];
+
 const BomImportModal = ({ open, onClose, onApply, styleId }) => {
   const { message } = App.useApp();
   const [loading, setLoading] = useState(false);
@@ -96,13 +104,6 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
     onClose();
   };
 
-  const columns = [
-    { title: 'Item', dataIndex: 'itemName', ellipsis: true, render: (v, r) => r.variantName || v },
-    { title: 'Category', dataIndex: 'categoryName', width: 120, render: (v) => <Tag>{v || '-'}</Tag> },
-    { title: 'Consumption', dataIndex: 'consumptionPerGarment', width: 120, render: (v, r) => v ? `${Number(v).toFixed(4)} ${r.uom || ''}` : '-' },
-    { title: 'Code', dataIndex: 'itemCode', width: 100, render: (v, r) => r.variantCode || v },
-  ];
-
   return (
     <Modal
       title={<Space><ImportOutlined /> Import from BOM</Space>}
@@ -141,7 +142,7 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
               </Text>
               <Table
                 dataSource={selectedBom.lines || []}
-                columns={columns}
+                columns={LINE_COLUMNS}
                 pagination={false}
                 size="small"
                 rowKey="id"

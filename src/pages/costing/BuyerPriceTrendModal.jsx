@@ -34,7 +34,7 @@ const BuyerPriceTrendModal = ({ open, onClose, buyerId, buyerName }) => {
   const stats = useMemo(() => trendStats(data), [data]);
   const unit = stats?.perPiece ? ' / pc' : '';
 
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Style #', dataIndex: 'styleNo', width: 130,
       render: (v) => <Text strong>{v || '-'}</Text>,
@@ -66,7 +66,7 @@ const BuyerPriceTrendModal = ({ open, onClose, buyerId, buyerName }) => {
         );
       },
     },
-  ];
+  ], [stats]);
 
   return (
     <Modal

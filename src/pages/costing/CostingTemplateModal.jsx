@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { App, Modal, Table, Tag, Typography, Space, Empty, Spin, Input, Button, Popconfirm } from 'antd';
 import { SaveOutlined, DeleteOutlined, FolderOpenOutlined } from '@ant-design/icons';
 import { getTemplates, saveTemplate, deleteTemplate } from '../../services/costing/costingService';
@@ -37,12 +37,12 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
   }, [open, mode, message]);
 
   // The sheet reports the result itself (including how many rates it refreshed).
-  const handleLoad = (template) => {
+  const handleLoad = useCallback((template) => {
     onApply(template.templateData);
     onClose();
-  };
+  }, [onApply, onClose]);
 
-  const handleDelete = async (id) => {
+  const handleDelete = useCallback(async (id) => {
     try {
       await deleteTemplate(id);
       setTemplates((prev) => prev.filter((t) => t.id !== id));
@@ -50,7 +50,7 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
     } catch (e) {
       toastUnlessHandled(message, e, 'Failed to delete template');
     }
-  };
+  }, [message]);
 
   const handleSave = async () => {
     if (!saveName.trim()) { message.warning('Please enter a template name'); return; }
@@ -71,7 +71,7 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
     }
   };
 
-  const columns = [
+  const columns = useMemo(() => [
     { title: 'Template Name', dataIndex: 'templateName', render: (v) => <Text strong>{v}</Text> },
     { title: 'Garment Type', dataIndex: 'garmentType', width: 140, render: (v) => v ? <Tag>{v}</Tag> : '-' },
     { title: 'Description', dataIndex: 'description', ellipsis: true },
@@ -85,7 +85,7 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
         </Space>
       ),
     },
-  ];
+  ], [handleLoad, handleDelete]);
 
   if (mode === 'save') {
     return (

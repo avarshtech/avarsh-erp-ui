@@ -11,7 +11,7 @@
  *   "Use this value"    → sets consumption on the current fabric row for that specific size
  *   "Apply average"     → sets average consumption on the current fabric row
  */
-import { useState } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   App, Modal, Upload, Button, Spin, Alert, Tag, Table, Typography,
   Space, Row, Col, Divider, Statistic, Tooltip,
@@ -66,10 +66,10 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
   };
 
   /** Apply a single specific size's consumption to the parent fabric row */
-  const handleApplyValue = (size, value) => {
+  const handleApplyValue = useCallback((size, value) => {
     onApply({ splitBySizes: false, consumption: value, uom: result.uom });
-    handleClose();
-  };
+    onClose();
+  }, [onApply, onClose, result]);
 
   /** Apply the average across all sizes to the parent fabric row */
   const handleApplyAverage = () => {
@@ -121,7 +121,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
 
   const isKnits = result?.classification === 'Knits';
 
-  const sizeColumns = [
+  const sizeColumns = useMemo(() => [
     {
       title: 'Size',
       dataIndex: 'size',
@@ -170,13 +170,12 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
         </Tooltip>
       ),
     }] : []),
-  ];
+  ], [result, isKnits, onOpenKnitsCalc, handleApplyValue]);
 
   // ── Parts breakdown columns (first 6 sizes shown) ───────────────────────────
 
-  const shownSizes = (result?.sizes || []).slice(0, 6);
   const partsData  = (result?.parts || []).map((p, i) => ({ ...p, key: i }));
-  const partsColumns = [
+  const partsColumns = useMemo(() => [
     {
       title: 'Panel / Part',
       dataIndex: 'partName',
@@ -187,7 +186,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       dataIndex: 'numberOfPieces',
       width: 45,
     },
-    ...shownSizes.map((s) => ({
+    ...(result?.sizes || []).slice(0, 6).map((s) => ({
       title: s,
       width: 70,
       render: (_, r) => (
@@ -196,7 +195,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
         </Text>
       ),
     })),
-  ];
+  ], [result]);
 
   // The row every Apply button writes into: the one the calculator was opened from. Shown on
   // both steps, so a lining figure is not applied to the shell row by mistake.
