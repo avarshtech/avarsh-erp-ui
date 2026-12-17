@@ -12,9 +12,10 @@ const ENDPOINTS = {
 /**
  * Get all users with optional pagination
  * @param {Object} params - Query parameters (page, size, sort)
+ * @param {Object} [config] - axios request options, e.g. `{ silent: true }` for a caller that reports the failure itself
  * @returns {Promise<Object>} Response with users array
  */
-export const getUsers = async (params = {}) => {
+export const getUsers = async (params = {}, config = {}) => {
   const queryParams = new URLSearchParams();
   if (params.page !== undefined) queryParams.append('page', params.page);
   if (params.size !== undefined) queryParams.append('size', params.size);
@@ -24,7 +25,7 @@ export const getUsers = async (params = {}) => {
   }
   const queryString = queryParams.toString();
   const url = queryString ? `${ENDPOINTS.USERS}?${queryString}` : ENDPOINTS.USERS;
-  const response = await axiosInstance.get(url);
+  const response = await axiosInstance.get(url, config);
   return response.data;
 };
 

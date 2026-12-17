@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Drawer, Form, Input, Select, InputNumber, Switch, Button, Card, Space,
-  Typography, Row, Col, Tooltip, App,
+  Typography, Row, Col, Tooltip, App, Alert,
 } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { getRoles } from '../../services/admin/roleService';
@@ -14,12 +14,17 @@ import FlowSummaryPreview from './components/FlowSummaryPreview';
 import FlowConditionEditor from './components/FlowConditionEditor';
 import FlowLevelPipeline from './components/FlowLevelPipeline';
 import FlowLockedBanner from './components/FlowLockedBanner';
-import { toastUnlessHandled } from '../../utils/apiError';
+import { errorText, toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 const { TextArea } = Input;
 
 const DEFAULT_LEVEL = { approverType: 'ROLE', allowReferBack: true, allowReject: true };
+
+// Why an approver list is empty: a refusal names the right it needs, anything else the error.
+const listGap = (what, moduleName, err) => (err?.response?.status === 403
+  ? `The ${what} list needs the View right on ${moduleName}.`
+  : `The ${what} list could not be loaded: ${errorText(err, 'unknown error')}.`);
 
 const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow }) => {
   const { message } = App.useApp();
@@ -28,6 +33,8 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
   const [submitting, setSubmitting] = useState(false);
   const [roles, setRoles] = useState([]);
   const [users, setUsers] = useState([]);
+  const [rolesError, setRolesError] = useState(null);
+  const [usersError, setUsersError] = useState(null);
   const [loadedFlow, setLoadedFlow] = useState(null);
   const entityType = Form.useWatch('entityType', form);
 
@@ -41,16 +48,23 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
 
   useEffect(() => {
     if (!open) return;
-    // Load roles and users independently — one failure shouldn't block the other
-    getRoles()
-      .then((data) => setRoles(Array.isArray(data) ? data.filter((r) => r.status !== 'INACTIVE') : []))
-      .catch((err) => console.error('Failed to load roles', err));
-    getUsers()
+    // Load roles and users independently — one failure shouldn't block the other.
+    // Silent: an approval-flow admin need not hold View on Role & Access or User
+    // Management, and a refusal there raised an error toast on every open. The
+    // drawer says instead, beside the levels, which list is missing and why.
+    getRoles({ silent: true })
+      .then((data) => {
+        setRoles(Array.isArray(data) ? data.filter((r) => r.status !== 'INACTIVE') : []);
+        setRolesError(null);
+      })
+      .catch(setRolesError);
+    getUsers({}, { silent: true })
       .then((data) => {
         const list = Array.isArray(data) ? data : (data.content || data.data || []);
         setUsers(list.filter((u) => u.isActive !== false));
+        setUsersError(null);
       })
-      .catch((err) => console.error('Failed to load users', err));
+      .catch(setUsersError);
   }, [open]);
 
   useEffect(() => {
@@ -79,7 +93,7 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
             })) || [DEFAULT_LEVEL],
           });
         })
-        .catch(() => message.error('Failed to load flow details'))
+        .catch((err) => toastUnlessHandled(message, err, 'Failed to load flow details'))
         .finally(() => setLoading(false));
     } else {
       form.resetFields();
@@ -215,6 +229,18 @@ const ApprovalFlowForm = ({ open, onClose, onSuccess, editingFlow, onSwitchFlow 
           <FlowConditionEditor entityType={entityType} />
         </Card>
         <Card size="small" title="Approval Levels">
+          {(rolesError || usersError) && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              title="Some approvers cannot be picked here"
+              description={[
+                rolesError && listGap('role', 'Role & Access', rolesError),
+                usersError && listGap('user', 'User Management', usersError),
+              ].filter(Boolean).join(' ')}
+            />
+          )}
           <FlowLevelPipeline roles={roles} users={users} disabled={locked || readOnly} />
         </Card>
       </Form>
