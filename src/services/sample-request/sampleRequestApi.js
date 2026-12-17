@@ -133,12 +133,13 @@ export const recordFeedback = async (id, dto) => (await axiosInstance.put(`${BAS
  *
  * Posted through the shared upload helper so the multipart boundary is set
  * rather than the instance's JSON content type. Answers 503 AI_NOT_CONFIGURED
- * where no extraction key is configured.
+ * where no extraction key is configured. `extra` carries request options such
+ * as `silent`, for a caller that reports the failure itself.
  */
-export const parseCommentSheet = async (id, file) => {
+export const parseCommentSheet = async (id, file, extra = {}) => {
   const form = new FormData();
   form.append('file', file);
-  return upload(`${BASE}/${id}/comment-sheet/parse`, form);
+  return upload(`${BASE}/${id}/comment-sheet/parse`, form, null, extra);
 };
 
 /**

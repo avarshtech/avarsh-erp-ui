@@ -53,8 +53,8 @@ const DispatchView = ({ open, dispatchId, onClose, onEdit }) => {
   const handleDownload = useCallback(async (file) => {
     try {
       await downloadStoredFile(file);
-    } catch {
-      message.error(`Failed to download ${file.originalFilename || 'the document'}`);
+    } catch (e) {
+      toastUnlessHandled(message, e, `Failed to download ${file.originalFilename || 'the document'}`);
     }
   }, [message]);
 

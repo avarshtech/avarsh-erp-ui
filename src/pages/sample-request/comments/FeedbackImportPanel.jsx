@@ -3,7 +3,7 @@ import { App, Card, Upload, Button, Table, Alert, Space, Typography, Steps, Spin
 import { FileSearchOutlined, InboxOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { parseCommentSheet } from '../../../services/sample-request/sampleRequestService';
-import { toastUnlessHandled, errorText } from '../../../utils/apiError';
+import { errorText } from '../../../utils/apiError';
 import feedbackImportColumns from './feedbackImportColumns';
 
 const { Text } = Typography;
@@ -38,7 +38,8 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
     if (file.size > 5 * 1024 * 1024) { message.error(`${file.name} exceeds 5 MB`); return Upload.LIST_IGNORE; }
     setParsing(true);
     try {
-      const result = await parseCommentSheet(srId, file);
+      // Silent: this screen reports the failure itself, once (below)
+      const result = await parseCommentSheet(srId, file, { silent: true });
       setParsed(result);
       // High + Medium pre-ticked; Low + Unmapped confirmed deliberately
       setTicked(Object.fromEntries(result.rows.map((r) => [r.key, ['HIGH', 'MEDIUM'].includes(r.confidence)])));
@@ -48,9 +49,11 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
       onSourceFile?.(file);
     } catch (e) {
       // Nothing to retry against when the extractor is not configured, so it is
-      // said once and left on screen; the manual form below still works.
+      // said once and left on screen, with no toast; the manual form below still
+      // works. Anything else is toasted here (an expired session is the session
+      // guard's to report).
       if (e?.response?.data?.error === 'AI_NOT_CONFIGURED') setUnavailable(errorText(e));
-      else toastUnlessHandled(message, e, 'Failed to read the comment sheet');
+      else if (e?.response?.status !== 401) message.error(errorText(e, 'Failed to read the comment sheet'));
     } finally { setParsing(false); }
     return false;
   };

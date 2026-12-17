@@ -285,7 +285,7 @@ const SampleInvoiceForm = () => {
     }));
     setStep(0);
     fetchEligible(type)
-      .catch(() => message.error('Failed to load eligible SRs'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load eligible SRs'))
       .finally(() => setSelecting(false));
   }, [fetchEligible, message]);
 

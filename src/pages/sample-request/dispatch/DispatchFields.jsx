@@ -6,6 +6,7 @@ import { UploadOutlined, DownloadOutlined, PaperClipOutlined } from '@ant-design
 import dayjs from 'dayjs';
 import { DELIVERY_METHODS, DELIVERY_METHOD_LABELS, DISPATCH_MODE_OPTIONS } from '../../../utils/sampleRequestConstants';
 import { downloadStoredFile } from '../../../services/core/fileService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { TextArea } = Input;
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
@@ -115,8 +116,8 @@ const DispatchFields = ({
   const handleDownload = useCallback(async (doc) => {
     try {
       await downloadStoredFile(doc);
-    } catch {
-      message.error(`Failed to download ${doc.originalFilename || 'the document'}`);
+    } catch (e) {
+      toastUnlessHandled(message, e, `Failed to download ${doc.originalFilename || 'the document'}`);
     }
   }, [message]);
 
