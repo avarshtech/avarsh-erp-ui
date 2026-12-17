@@ -30,13 +30,9 @@ import {
   CloseCircleOutlined,
   StopOutlined,
   RollbackOutlined,
-  SendOutlined,
-  ClockCircleOutlined,
-  FileTextOutlined,
   ExclamationCircleOutlined,
   UserOutlined,
   SettingOutlined,
-  InboxOutlined,
   PaperClipOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -174,16 +170,16 @@ const StageCompleteModal = ({ open, onCancel, poDate, isUpdating, onComplete, me
   );
 };
 
-// Status config — keys are DB enum values (kept for activity rendering and hero header bg/text)
+// The hero header's tint per status (keys are DB enum values). Status tags use PO_STATUS_CONFIG.
 const STATUS_CONFIG = {
-  [PO_STATUS.DRAFT]: { color: 'default', icon: <FileTextOutlined />, bg: '#f5f5f5', text: '#8c8c8c' },
-  [PO_STATUS.PENDING_APPROVAL]: { color: 'gold', icon: <ClockCircleOutlined />, bg: '#fffbe6', text: '#d48806' },
-  [PO_STATUS.SENT_TO_SUPPLIER]: { color: 'magenta', icon: <SendOutlined />, bg: '#fff0f6', text: '#eb2f96' },
-  [PO_STATUS.PARTIALLY_RECEIVED]: { color: 'purple', icon: <InboxOutlined />, bg: '#f9f0ff', text: 'var(--btn-duplicate-color)' },
-  [PO_STATUS.COMPLETED]: { color: 'green', icon: <CheckCircleOutlined />, bg: '#f6ffed', text: 'var(--success-color)' },
-  [PO_STATUS.REJECTED]: { color: 'red', icon: <CloseCircleOutlined />, bg: '#fff2f0', text: 'var(--error-color)' },
-  [PO_STATUS.CANCELLED]: { color: 'volcano', icon: <StopOutlined />, bg: '#fff7e6', text: '#fa541c' },
-  [PO_STATUS.REFERRED_BACK]: { color: 'orange', icon: <RollbackOutlined />, bg: '#fff7e6', text: 'var(--warning-color)' },
+  [PO_STATUS.DRAFT]: { bg: '#f5f5f5', text: '#8c8c8c' },
+  [PO_STATUS.PENDING_APPROVAL]: { bg: '#fffbe6', text: '#d48806' },
+  [PO_STATUS.SENT_TO_SUPPLIER]: { bg: '#fff0f6', text: '#eb2f96' },
+  [PO_STATUS.PARTIALLY_RECEIVED]: { bg: '#f9f0ff', text: 'var(--btn-duplicate-color)' },
+  [PO_STATUS.COMPLETED]: { bg: '#f6ffed', text: 'var(--success-color)' },
+  [PO_STATUS.REJECTED]: { bg: '#fff2f0', text: 'var(--error-color)' },
+  [PO_STATUS.CANCELLED]: { bg: '#fff7e6', text: '#fa541c' },
+  [PO_STATUS.REFERRED_BACK]: { bg: '#fff7e6', text: 'var(--warning-color)' },
 };
 
 const REJECTION_CATEGORIES = [
@@ -714,14 +710,12 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
         return <Text style={{ flex: 1 }}>{note.text}</Text>;
       }
       if (data?.type === 'status_change') {
-        const fromCfg = STATUS_CONFIG[data.from] || { color: 'default' };
-        const toCfg = STATUS_CONFIG[data.to] || { color: 'default' };
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Tag color={fromCfg.color} icon={fromCfg.icon} style={{ margin: 0 }}>{getStatusLabel(data.from)}</Tag>
+              <StatusTag status={data.from} config={PO_STATUS_CONFIG} getLabel={getStatusLabel} style={{ margin: 0 }} />
               <span style={{ fontSize: 18, color: 'var(--text-secondary, #888)', lineHeight: 1 }}>→</span>
-              <Tag color={toCfg.color} icon={toCfg.icon} style={{ margin: 0 }}>{getStatusLabel(data.to)}</Tag>
+              <StatusTag status={data.to} config={PO_STATUS_CONFIG} getLabel={getStatusLabel} style={{ margin: 0 }} />
               <Text type="secondary" style={{ fontSize: 12 }}>by {data.by}</Text>
             </div>
             {data.rejectionCategoryLabel && (
@@ -1202,7 +1196,7 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   // ========================
   // Render
   // ========================
-  const statusCfg = STATUS_CONFIG[po?.status] || { color: 'default', bg: '#f5f5f5', text: '#8c8c8c' };
+  const statusCfg = STATUS_CONFIG[po?.status] || { bg: '#f5f5f5', text: '#8c8c8c' };
 
   return (
     <>
