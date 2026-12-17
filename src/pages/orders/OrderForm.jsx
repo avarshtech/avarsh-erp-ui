@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { memo, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   App,
   Form,
@@ -340,7 +340,13 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
 
 // ==================== SIZE BREAKDOWN TABLE ====================
 
-const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePresets = [] }) => {
+/**
+ * One line's size matrix. Memoised, with the parent's stable `onLineChange(lineKey, changes)`: a keystroke in
+ * one line, or anywhere else in the form, no longer re-renders every other line's matrix.
+ */
+const SizeBreakdownTable = memo(function SizeBreakdownTable({
+  line, currency, onLineChange: onChangeLine, readOnly, sizePresets = [],
+}) {
   const { message } = App.useApp();
   const {
     sizes = [],
@@ -350,6 +356,7 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
     customSizes = [],
   } = line;
 
+  const onLineChange = (changes) => onChangeLine(line.key, changes);
   const currSymbol = getCurrencySymbol(currency);
   const [bulkPrice, setBulkPrice] = useState(line.basePrice || 0);
 
@@ -697,7 +704,7 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
       )}
     </div>
   );
-};
+});
 
 // ==================== QUICK-ADD SIZE PRESET MODAL ====================
 
@@ -2441,7 +2448,7 @@ const OrderForm = () => {
                     <SizeBreakdownTable
                       line={line}
                       currency={formCurrency}
-                      onLineChange={(changes) => handleLineChange(line.key, changes)}
+                      onLineChange={handleLineChange}
                       sizePresets={sizePresetsList}
                     />
                   </div>
