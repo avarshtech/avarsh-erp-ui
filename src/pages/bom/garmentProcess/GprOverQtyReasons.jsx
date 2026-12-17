@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Alert, Input, Typography } from 'antd';
 import { cellKey, overQtyCells } from '../../../utils/garmentProcessCalc';
+import { formatCount } from '../../../utils/formatters';
 
 const { Text } = Typography;
 
@@ -23,7 +24,8 @@ const GprOverQtyReasons = memo(function GprOverQtyReasons({ line, order, editabl
             const key = cellKey(color, size);
             return (
               <div key={key} style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 8, alignItems: 'center' }}>
-                <Text>{color} {size}: {Number(line.qty[color]?.[size]).toLocaleString('en-IN')} of {Number(order.qtyMatrix[color]?.[size]).toLocaleString('en-IN')}</Text>
+                {/* A size the colour was not ordered in has no order qty: it reads 0, not NaN */}
+                <Text>{color} {size}: {formatCount(line.qty[color]?.[size])} of {formatCount(order.qtyMatrix[color]?.[size])}</Text>
                 {editable
                   ? <Input size="small" name={`over-${line.key}-${key}`} aria-label={`Reason for ${color} ${size} above order quantity`} maxLength={300}
                       placeholder="Reason (mandatory to submit)" value={line.overQtyReasons?.[key] || ''} onChange={(e) => onReason(key, e.target.value)} />
