@@ -1,9 +1,7 @@
-import { Button, Input, InputNumber, Tag, Tooltip, Typography } from 'antd';
-import { DeleteOutlined, DownOutlined, RightOutlined } from '@ant-design/icons';
+import { Button, Typography } from 'antd';
+import { DownOutlined, RightOutlined } from '@ant-design/icons';
 import ColorDot from '../../../components/ColorDot';
-import { lineTotal, needsReason, processLabel, varianceOf } from '../../../utils/cutPanelCalc';
-import { CPR_WRN } from '../../../utils/cutPanelConstants';
-import { QtyInput, SeqInput } from './CprGridInputs';
+import { AllowCell, LineTotalCell, ProcessCell, QtyCell, ReasonCell, RemoveButton, SeqInput } from './CprGridInputs';
 import { formatCount } from '../../../utils/formatters';
 
 const { Text } = Typography;
@@ -41,9 +39,7 @@ export const buildGridColumns = ({ order, editable, orderAllowancePct, handlers,
     },
     {
       title: 'Process', key: 'process', width: 170, fixed: 'left', onCell: hideOn('group', 'ref'),
-      render: (_, row) => (row.type !== 'line' ? null : (
-        <span>{processLabel(row)} {row.isManualOverride && <Tag color="warning" style={{ marginLeft: 4 }}>Edited</Tag>}</span>
-      )),
+      render: (_, row) => (row.type !== 'line' ? null : <ProcessCell row={row} />),
     },
     {
       title: 'Seq', key: 'seq', width: 70, align: 'center', onCell: hideOn('group', 'ref'),
@@ -53,9 +49,7 @@ export const buildGridColumns = ({ order, editable, orderAllowancePct, handlers,
     },
     {
       title: 'Allow %', key: 'allow', width: 90, align: 'right', onCell: hideOn('group', 'ref'),
-      render: (_, row) => (row.type !== 'line' ? null : editable
-        ? <InputNumber size="small" name={`allow-${row.key}`} aria-label={`${processLabel(row)} allowance percent`} min={0} max={100} precision={2} controls={false} value={row.allowancePct} onChange={(v) => handlers.onAllow(row.key, v ?? 0)} style={{ width: 70 }} />
-        : Number(row.allowancePct).toFixed(2)),
+      render: (_, row) => (row.type !== 'line' ? null : <AllowCell row={row} editable={editable} onAllow={handlers.onAllow} />),
     },
     ...sizes.map((size, idx) => ({
       title: size, key: `size-${size}`, width: 90, align: 'right', onCell: hideOn('group'),
@@ -64,7 +58,7 @@ export const buildGridColumns = ({ order, editable, orderAllowancePct, handlers,
         if (row.type === 'group') return null;
         return row.type === 'ref'
           ? <Text type="secondary">{formatCount(row.base[size])}</Text>
-          : <QtyInput row={row} size={size} idx={idx} editable={editable} onQty={handlers.onQty} focusNext={focusNext} />;
+          : <QtyCell row={row} size={size} idx={idx} editable={editable} onQty={handlers.onQty} focusNext={focusNext} />;
       },
     })),
     {
@@ -73,26 +67,17 @@ export const buildGridColumns = ({ order, editable, orderAllowancePct, handlers,
         if (row.type === 'group') return null;
         return row.type === 'ref'
           ? <Text type="secondary">{formatCount(Object.values(row.base).reduce((s, v) => s + (v || 0), 0))}</Text>
-          : <strong>{formatCount(lineTotal(row))}</strong>;
+          : <LineTotalCell row={row} />;
       },
     },
     {
       title: 'Reason', key: 'reason', width: 220, onCell: hideOn('group'),
-      render: (_, row) => {
-        if (row.type !== 'line' || !needsReason(row, orderAllowancePct)) return row.type === 'line' ? <Text type="secondary">—</Text> : null;
-        const v = varianceOf(row);
-        const why = [v > 0 && `${CPR_WRN.WRN_01} (+${formatCount(v)})`, v < 0 && `${CPR_WRN.WRN_02} (${formatCount(v)})`,
-          Number(row.allowancePct) !== Number(orderAllowancePct) && CPR_WRN.WRN_04].filter(Boolean).join('; ');
-        return editable
-          ? <Tooltip title={why}><Input size="small" name={`reason-${row.key}`} aria-label={`Reason for ${processLabel(row)} variance`} placeholder="Reason required" status={row.varianceReason?.trim() ? undefined : 'warning'} value={row.varianceReason} maxLength={300} onChange={(e) => handlers.onReason(row.key, e.target.value)} /></Tooltip>
-          : <Tooltip title={why}><Text>{row.varianceReason || '—'}</Text></Tooltip>;
-      },
+      render: (_, row) => (row.type !== 'line' ? null
+        : <ReasonCell row={row} orderAllowancePct={orderAllowancePct} editable={editable} onReason={handlers.onReason} />),
     },
     {
       title: '', key: 'remove', width: 50, fixed: 'right', onCell: hideOn('group'),
-      render: (_, row) => (row.type === 'line' && editable
-        ? <Button type="text" danger size="small" icon={<DeleteOutlined />} aria-label={`Remove ${processLabel(row)} line`} onClick={() => handlers.onRemove(row.key)} />
-        : null),
+      render: (_, row) => (row.type === 'line' && editable ? <RemoveButton row={row} onRemove={handlers.onRemove} /> : null),
     },
   ];
 };

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { App, Button, Skeleton, Space } from 'antd';
 import { HistoryOutlined, PartitionOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -65,6 +65,9 @@ const CutPanelForm = () => {
   const lines = doc?.lines;
   const fabrics = useMemo(() => order?.fabrics || [], [order]);
   const totals = useMemo(() => cprTotals(lines || [], order?.sizes || []), [lines, order]);
+  // The summary panels catch up just after a keystroke is painted, not inside it (U054).
+  // Document and order are deferred together, so the panels never pair one with the other's predecessor.
+  const summaryView = useDeferredValue(useMemo(() => ({ doc, order }), [doc, order]));
 
   const { save, submit, saveChanges, remove } = actions;
   const { startEdit, cancelEdit } = mode;
@@ -112,8 +115,8 @@ const CutPanelForm = () => {
         )}
         {order && <CprRequirementGrid doc={doc} order={order} editable={editable} handlers={gridHandlers} />}
       </div>
-      {order && (
-        <CprSummarySection doc={doc} order={order} showChecks={editable}
+      {summaryView.doc && summaryView.order && (
+        <CprSummarySection doc={summaryView.doc} order={summaryView.order} showChecks={editable}
           onPrint={print} onExport={() => exportCprCsv(doc, order)} />
       )}
 
