@@ -39,7 +39,7 @@ const GarmentProcessForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const {
-    doc, order, activeKey, dirty, dispatch, loading, orders, siblings, selectOrder, orderLoading, reload,
+    doc, order, activeKey, dirty, dispatch, loading, loadFailure, retryLoad, orders, siblings, selectOrder, orderLoading, reload,
   } = useGarmentProcessRequirement(id);
   const { clearDirty } = useUnsavedChanges(dirty);
   const canEdit = hasPermission(GPR_MODULE_ID, doc?.id ? 'update' : 'add');
@@ -68,7 +68,7 @@ const GarmentProcessForm = () => {
   }), [dispatch, activeKey]);
 
   if (loading) return <Skeleton active paragraph={{ rows: 12 }} />;
-  if (!doc) return <RequirementNotFound listPath={LIST_PATH} />;
+  if (!doc) return <RequirementNotFound listPath={LIST_PATH} onRetry={loadFailure === 'failed' ? retryLoad : undefined} />;
 
   return (
     <div className="animate-fade-in-up">

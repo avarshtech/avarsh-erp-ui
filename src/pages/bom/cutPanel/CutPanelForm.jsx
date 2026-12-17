@@ -41,7 +41,9 @@ const CutPanelForm = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { message } = App.useApp();
-  const { doc, order, dirty, dispatch, loading, orders, siblings, selectOrder, orderLoading, reload } = useCutPanelRequirement(id);
+  const {
+    doc, order, dirty, dispatch, loading, loadFailure, retryLoad, orders, siblings, selectOrder, orderLoading, reload,
+  } = useCutPanelRequirement(id);
   const { clearDirty } = useUnsavedChanges(dirty);
   const isSaved = Boolean(doc?.id);
   const can = useMemo(() => ({
@@ -82,7 +84,7 @@ const CutPanelForm = () => {
   };
 
   if (loading) return <Skeleton active paragraph={{ rows: 12 }} />;
-  if (!doc) return <RequirementNotFound listPath={LIST_PATH} />;
+  if (!doc) return <RequirementNotFound listPath={LIST_PATH} onRetry={loadFailure === 'failed' ? retryLoad : undefined} />;
 
   return (
     <div className="animate-fade-in-up">
