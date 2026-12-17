@@ -418,7 +418,9 @@ test.describe.serial('Buyer — CRUD', () => {
 
     // Owner decision on U290: a buyer is deactivated only when none of its orders is open or in progress
     test('a buyer with an open order is not deactivated, and the screen names the order', async ({ page }) => {
-      const { data } = await api.get('/orders/search', { page: 0, size: 100, sort: 'id', direction: 'desc' });
+      // Oldest first: the seeded orders are in the working branch the screen searches. Orders other
+      // suites add in a second branch (the branch suite) are newer, and the screen does not see them.
+      const { data } = await api.get('/orders/search', { page: 0, size: 100, sort: 'id', direction: 'asc' });
       const open = (data?.content || []).find((o) => o.buyerId && !['COMPLETED', 'CANCELLED'].includes(o.status));
       test.skip(!open, 'the seed has no open order');
       const { data: buyer } = await api.get(`/buyers/${open.buyerId}`);
@@ -428,11 +430,18 @@ test.describe.serial('Buyer — CRUD', () => {
       await searchBuyers(page, buyer.name);
       const row = page.locator('.ant-table-row').filter({ hasText: buyer.name }).first();
       await row.locator('.anticon-delete').click();
-      await page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click();
+      const [searched] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/orders/search') && r.request().method() === 'GET'),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click(),
+      ]);
+      // The orders the screen found: the dialog names the newest of them (and counts the rest)
+      const seen = ((await searched.json())?.content || [])
+        .filter((o) => Number(o.buyerId) === Number(buyer.id) && !['COMPLETED', 'CANCELLED'].includes(o.status));
+      expect(seen.length).toBeGreaterThan(0);
 
       const dialog = page.locator('.ant-modal-confirm').filter({ hasText: `${buyer.name} has open orders` });
       await expect(dialog).toBeVisible({ timeout: 10000 });
-      await expect(dialog).toContainText(open.orderNo);
+      await expect(dialog).toContainText(seen[0].orderNo);
       await dialog.getByRole('button', { name: 'OK' }).click();
       expect(deleted).toBe(false);
       await expect(row.getByText('Active', { exact: true })).toBeVisible();
