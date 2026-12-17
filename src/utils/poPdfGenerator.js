@@ -435,6 +435,8 @@ const buildPOHtml = (po, org, termsContent, supplier, variantImages = {}) => {
       margin-top: 8px;
       overflow: hidden;
     }
+    /* A revised delivery date is a fifth cell: five columns keep the strip on one row */
+    .po-details-grid.with-revised { grid-template-columns: repeat(5, 1fr); }
     .po-detail-item { background: white; padding: 6px 8px; text-align: center; }
     .po-detail-item .label { font-size: 7px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
     .po-detail-item .value { font-size: 9px; font-weight: 600; color: #1e293b; margin-top: 2px; }
@@ -682,7 +684,7 @@ const buildPOHtml = (po, org, termsContent, supplier, variantImages = {}) => {
         </div>
       </div>
     </div>
-    <div class="po-details-grid">
+    <div class="po-details-grid${po.revisedDeliveryDate ? ' with-revised' : ''}">
       <div class="po-detail-item">
         <div class="label">PO Date</div>
         <div class="value">${formatDate(po.poDate)}</div>

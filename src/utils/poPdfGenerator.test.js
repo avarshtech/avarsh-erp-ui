@@ -65,3 +65,21 @@ describe('Supplier PO print window', () => {
     await expect(generatePOPdf(po, known)).resolves.toBe(false);
   });
 });
+
+describe('Supplier PO print details strip', () => {
+  const lines = [line({ sgst: 2.5, cgst: 2.5, igst: 0 })];
+
+  // U413: a revised date made five cells in a four-column grid, so Tax Type wrapped alone onto a second row.
+  test('a PO with a revised delivery date lays the strip out in five columns', async () => {
+    const html = await print({ grandTotal: 1050, deliveryDate: '2026-11-01', revisedDeliveryDate: '2026-11-15', lineItems: lines });
+    expect(html).toContain('<div class="po-details-grid with-revised">');
+    expect(html).toContain('.po-details-grid.with-revised { grid-template-columns: repeat(5, 1fr); }');
+    expect(html).toContain('<div class="label">Revised Delivery Date</div>');
+  });
+
+  test('a PO without one keeps the four-column strip', async () => {
+    const html = await print({ grandTotal: 1050, deliveryDate: '2026-11-01', lineItems: lines });
+    expect(html).toContain('<div class="po-details-grid">');
+    expect(html).not.toContain('Revised Delivery Date');
+  });
+});
