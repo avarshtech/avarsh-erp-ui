@@ -120,8 +120,9 @@ const WorkOrderForm = () => {
       setSaved(wo);
       const o = await hydrateOrder(wo.orderId, wo.branchId);
       if (!o) return;
-      getWorkOrderCoverage(wo.orderId, id).then(setCoverage);
-      getWorkOrderJobWorkGaps(wo.orderId).then(setJobWorkGaps);
+      // The interceptor says why either read failed; the form stays usable without them
+      getWorkOrderCoverage(wo.orderId, id).then(setCoverage).catch(() => {});
+      getWorkOrderJobWorkGaps(wo.orderId).then(setJobWorkGaps).catch(() => {});
       if (o && wo.allowancePercent != null && o.allowancePercent !== wo.allowancePercent) {
         setAllowanceWarn({ stored: wo.allowancePercent, live: o.allowancePercent });
       }
@@ -139,6 +140,10 @@ const WorkOrderForm = () => {
         processingUnitType: wo.processingUnitType, processingUnitId: wo.processingUnitId, processingUnitName: wo.processingUnitName,
         sewingLineId: wo.sewingLineId, samMinutes: wo.samMinutes, targetDailyOutput: wo.targetDailyOutput, remarks: wo.remarks,
       });
+    }).catch((e) => {
+      // The work order, its order or its cutting POs could not be read: nothing to edit, so back to the list (U183)
+      toastUnlessHandled(message, e, 'Could not load the Work Order');
+      navigate(listPath(LIST));
     }).finally(() => setBooting(false));
   }, [id, isEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -112,7 +112,7 @@ const CuttingPoForm = () => {
       const o = await hydrateFromOrder(po.orderId, po.cadConsumptionPerPc, po.totalPlannedQty, po.branchId);
       if (!o) return;
       setItems(po.items || []);
-      getCuttingPoCoverage(po.orderId, id).then(setCoverage);
+      getCuttingPoCoverage(po.orderId, id).then(setCoverage).catch(() => { /* the interceptor has said why */ });
       // The field and Save carry the PO's own allowance (its rows were planned with it), not the order's
       // default as it is today (U144)
       if (po.allowancePercent != null) setOrder((cur) => ({ ...cur, allowancePercent: po.allowancePercent }));
@@ -127,6 +127,10 @@ const CuttingPoForm = () => {
         markerFileUrl: po.markerFileUrl, markerEfficiency: po.markerEfficiency, remarks: po.remarks,
       });
       loadMarkerFile(po.id).then((stored) => setMarker((m) => ({ ...m, stored })));
+    }).catch((e) => {
+      // The PO or its order could not be read, so there is nothing to edit: back to the list (U183)
+      toastUnlessHandled(message, e, 'Could not load the Cutting PO');
+      navigate(listPath(LIST));
     }).finally(() => setBooting(false));
   }, [id, isEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 

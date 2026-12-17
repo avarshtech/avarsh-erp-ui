@@ -48,24 +48,33 @@ const FinishingPoForm = () => {
       if (!alive) return undefined;
       if (!record) { message.error('Finishing PO not found'); return navigate(listPath(LIST)); }
       setPo(record);
-      // Only the units of the branch this PO is made at (it follows its work order)
-      getProcessingUnits('UNIT', record.branchId).then((list) => { if (alive) setUnits(list); });
-      setItems(record.items || []);
-      const pp = await getPpApprovalStatus(record.orderId);
-      if (!alive) return undefined;
-      setPpStatus(pp);
-      if ((record.processes || []).some((p) => p.processName === FINISHING_PROCESS.PACKING)) {
-        const rows = await getStockByBom(record, 'packing', { plannedQty: record.totalPlannedQty, branchId: record.branchId });
-        if (!alive) return undefined;
-        setStock(rows);
-      }
-      return setInitialValues({
+      // The PO's own values go in before the lookups below: one of them failing must not leave the form
+      // empty, or the next Save would clear the rate, dates and remarks (U183)
+      setInitialValues({
         plannedStartDate: record.plannedStartDate ? dayjs(record.plannedStartDate) : null,
         plannedEndDate: record.plannedEndDate ? dayjs(record.plannedEndDate) : null,
         processingUnitId: record.processingUnitId,
         vendorRate: record.vendorRate, vendorDeliveryDate: record.vendorDeliveryDate ? dayjs(record.vendorDeliveryDate) : null,
         remarks: record.remarks,
       });
+      // Only the units of the branch this PO is made at (it follows its work order)
+      getProcessingUnits('UNIT', record.branchId).then((list) => { if (alive) setUnits(list); }).catch(() => {});
+      setItems(record.items || []);
+      // Each lookup on its own: the interceptor says why one failed, and the form stays usable without it
+      const pp = await getPpApprovalStatus(record.orderId).catch(() => null);
+      if (!alive) return undefined;
+      setPpStatus(pp);
+      if ((record.processes || []).some((p) => p.processName === FINISHING_PROCESS.PACKING)) {
+        const rows = await getStockByBom(record, 'packing', { plannedQty: record.totalPlannedQty, branchId: record.branchId }).catch(() => null);
+        if (!alive) return undefined;
+        if (rows) setStock(rows);
+      }
+      return undefined;
+    }).catch((e) => {
+      // The PO itself could not be read, so there is nothing to edit: back to the list (U183)
+      if (!alive) return;
+      toastUnlessHandled(message, e, 'Could not load the Finishing PO');
+      navigate(listPath(LIST));
     }).finally(() => { if (alive) setBooting(false); });
     return () => { alive = false; };
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,7 +89,9 @@ const FinishingPoForm = () => {
     setItems(newItems);
     const total = newItems.reduce((s, i) => s + (i.plannedQty || 0), 0);
     if (po && (po.processes || []).some((p) => p.processName === FINISHING_PROCESS.PACKING)) {
-      getStockByBom(po, 'packing', { plannedQty: total, branchId: po.branchId }).then(setStock);
+      getStockByBom(po, 'packing', { plannedQty: total, branchId: po.branchId })
+        .then(setStock)
+        .catch(() => { /* the interceptor has said why; the panel keeps its rows */ });
     }
   };
 
