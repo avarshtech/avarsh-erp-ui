@@ -2,6 +2,7 @@ import { Modal, Table, InputNumber, Typography, Space, Tag, Button, Tooltip, Row
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { HolderOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
 import { numericInputProps } from '../../utils/inputHelpers';
+import { formatAmount } from '../../utils/formatters';
 import { calcPurchaseQty, calcPurchaseWidth, CONSUMPTION_MODE, buildOrderQtyGrid, calcMatrixTotal, variantPurchaseWidths } from '../../utils/bomConstants';
 
 const { Text } = Typography;
@@ -128,7 +129,7 @@ const ProcessAllowanceModal = ({
   const variantWidths = isVariantPerSize
     ? variantPurchaseWidths(sizes, variantMapping, availableVariants, totalShrinkage)
     : [];
-  const inches = (n) => (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const inches = (n) => formatAmount(Number(n) || 0, { maxDecimals: 2 });
   const purchaseQty = calcPurchaseQty(baseQty, totalLossPercent, totalRejPercent + totalShipmentPercent);
 
   const columns = [
@@ -638,24 +639,24 @@ const ProcessAllowanceModal = ({
               <Space orientation="vertical" size={2} style={{ width: '100%' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text>Total Consumption</Text>
-                  <Text>{totalConsumption.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  <Text>{formatAmount(totalConsumption, { maxDecimals: 2 })}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Text type="secondary" style={{ fontSize: 12 }}>+ Process loss ({totalLossPercent.toLocaleString(undefined, { maximumFractionDigits: 2 })}%)</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{totalLoss.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>+ Process loss ({formatAmount(totalLossPercent, { maxDecimals: 2 })}%)</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{formatAmount(totalLoss, { maxDecimals: 2 })}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>+ Rejection</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{totalRejection.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{formatAmount(totalRejection, { maxDecimals: 2 })}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>+ Shipment</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{totalShipment.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{formatAmount(totalShipment, { maxDecimals: 2 })}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #e8e8e8)', paddingTop: 6, marginTop: 4 }}>
                   <Text strong>Purchase Qty</Text>
                   <Text strong style={{ fontSize: 15, color: 'var(--primary-color, #6366f1)' }}>
-                    {(totalConsumption + totalLoss + totalRejection + totalShipment).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    {formatAmount(totalConsumption + totalLoss + totalRejection + totalShipment, { maxDecimals: 2 })}
                   </Text>
                 </div>
               </Space>
@@ -663,11 +664,11 @@ const ProcessAllowanceModal = ({
           })() : (
             <Text>
               <Text strong>Purchase Qty</Text> = Base Qty ({baseQty.toLocaleString('en-IN')})
-              {' '}+ Loss ({((baseQty * totalLossPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })})
-              {' '}+ Rejection ({((baseQty * totalRejPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })})
-              {' '}+ Shipment ({((baseQty * totalShipmentPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}) ={' '}
+              {' '}+ Loss ({formatAmount((baseQty * totalLossPercent) / 100, { maxDecimals: 2 })})
+              {' '}+ Rejection ({formatAmount((baseQty * totalRejPercent) / 100, { maxDecimals: 2 })})
+              {' '}+ Shipment ({formatAmount((baseQty * totalShipmentPercent) / 100, { maxDecimals: 2 })}) ={' '}
               <Text strong style={{ color: 'var(--primary-color, #6366f1)' }}>
-                {purchaseQty.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                {formatAmount(purchaseQty, { maxDecimals: 2 })}
               </Text>
             </Text>
           )}

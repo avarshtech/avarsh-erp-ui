@@ -296,12 +296,12 @@ const ConsumptionMatrixDialog = ({
                       colorReqTotal += req;
                       return (
                         <td key={size} style={{ ...tdStyle, textAlign: 'center', fontWeight: 600, padding: '4px 6px', borderBottom: '2px solid var(--border-color, #e8e8e8)' }}>
-                          {req ? req.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                          {req ? formatAmount(req, { maxDecimals: 2 }) : '—'}
                         </td>
                       );
                     })}
                     <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 700, color: 'var(--primary-color, #6366f1)', padding: '4px 6px', borderBottom: '2px solid var(--border-color, #e8e8e8)', ...stickyLastCol }}>
-                      {colorReqTotal ? colorReqTotal.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                      {colorReqTotal ? formatAmount(colorReqTotal, { maxDecimals: 2 }) : '—'}
                     </td>
                   </tr>
                 </Fragment>
@@ -316,14 +316,14 @@ const ConsumptionMatrixDialog = ({
                 });
                 return (
                   <td key={size} style={{ ...tdStyle, textAlign: 'center', fontWeight: 600, padding: '6px' }}>
-                    {colTotal ? colTotal.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                    {colTotal ? formatAmount(colTotal, { maxDecimals: 2 }) : '—'}
                   </td>
                 );
               })}
               <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 700, fontSize: 14, color: 'var(--primary-color, #6366f1)', padding: '6px', ...stickyLastCol, background: 'var(--bg-secondary, #f6f8fa)' }}>
                 {(() => {
                   const t = calcMatrixTotal(matrix, qtyGrid);
-                  return t ? t.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—';
+                  return t ? formatAmount(t, { maxDecimals: 2 }) : '—';
                 })()}
               </td>
             </tr>
@@ -423,7 +423,7 @@ const ConsumptionMatrixDialog = ({
             background: 'var(--bg-secondary, #f6f8fa)',
           }}>
             Total Consumption: <span style={{ color: 'var(--primary-color, #6366f1)' }}>
-              {grandTotal ? grandTotal.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+              {grandTotal ? formatAmount(grandTotal, { maxDecimals: 2 }) : '—'}
             </span> {uom?.toUpperCase()}
           </div>
         </>

@@ -35,6 +35,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
 import { toastUnlessHandled } from '../../utils/apiError';
+import { formatAmount } from '../../utils/formatters';
 import { useTheme } from '../../context/ThemeContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import useBusyAction from '../../hooks/useBusyAction';
@@ -1953,7 +1954,7 @@ const BOMForm = () => {
             return (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <Text style={{ fontSize: 12 }}>
-                  {total ? total.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                  {total ? formatAmount(total, { maxDecimals: 2 }) : '—'}
                   {consumptionUom ? <Text type="secondary" style={{ fontSize: 10, marginLeft: 3 }}>{consumptionUom}</Text> : null}
                 </Text>
                 <Tooltip title="Edit consumption matrix">
@@ -2160,7 +2161,7 @@ const BOMForm = () => {
           if (!applies) {
             return (
               <Text style={{ fontSize: 12 }}>
-                {total.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                {formatAmount(total, { maxDecimals: 2 })}{' '}
                 <Text type="secondary" style={{ fontSize: 10 }}>{consumptionUom}</Text>
               </Text>
             );
@@ -2172,13 +2173,13 @@ const BOMForm = () => {
             <Tooltip title={formatConversionLabel(record.primaryUom, record.secondaryUom, factor)}>
               <div style={{ lineHeight: 1.3 }}>
                 <Text style={{ fontSize: 12 }}>
-                  {converted.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                  {formatAmount(converted, { maxDecimals: 2 })}{' '}
                   <Text type="secondary" style={{ fontSize: 10 }}>{purchaseUom}</Text>
                 </Text>
                 {total > 0 && (
                   <div>
                     <Text type="secondary" style={{ fontSize: 10 }}>
-                      {total.toLocaleString(undefined, { maximumFractionDigits: 2 })} {consumptionUom} ÷ {Number(factor).toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                      {formatAmount(total, { maxDecimals: 2 })} {consumptionUom} ÷ {formatAmount(Number(factor), { maxDecimals: 6 })}
                     </Text>
                   </div>
                 )}
@@ -2216,7 +2217,7 @@ const BOMForm = () => {
           if (!applies) {
             return (
               <Text style={{ fontSize: 12 }}>
-                {purchaseQty.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                {formatAmount(purchaseQty, { maxDecimals: 2 })}{' '}
                 <Text type="secondary" style={{ fontSize: 10 }}>{consumptionUom}</Text>
               </Text>
             );
@@ -2229,7 +2230,7 @@ const BOMForm = () => {
           return (
             <Tooltip title={formatConversionLabel(record.primaryUom, record.secondaryUom, factor)}>
               <Text style={{ fontSize: 12 }}>
-                {converted.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                {formatAmount(converted, { maxDecimals: 2 })}{' '}
                 <Text type="secondary" style={{ fontSize: 10 }}>{purchaseUom}</Text>
               </Text>
             </Tooltip>

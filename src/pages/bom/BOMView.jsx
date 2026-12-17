@@ -18,7 +18,7 @@ import StatusSteps from '../../components/StatusSteps';
 import DraftWatermark from '../../components/DraftWatermark';
 import { ActionButton } from '../../components/buttons';
 import { BOM_STATUS_CONFIG, BOM_STATUS_FLOW } from '../../utils/statusConfig';
-import { formatNumber } from '../../utils/formatters';
+import { formatAmount, formatNumber } from '../../utils/formatters';
 import { toastUnlessHandled } from '../../utils/apiError';
 import { hasPermission } from '../../utils/permissions';
 import SampleOrderTag from '../../components/SampleOrderTag';
@@ -209,7 +209,7 @@ const BOMView = ({ open, bomData, onClose }) => {
     return {
       qty: convertToPrimary(totalQty, factor),
       uom: (record.purchaseUom || '').toUpperCase(),
-      working: `${formatNumber(totalQty, 2)} ${consumptionUom} ÷ ${factor.toLocaleString(undefined, { maximumFractionDigits: 6 })}`,
+      working: `${formatNumber(totalQty, 2)} ${consumptionUom} ÷ ${formatAmount(factor, { maxDecimals: 6 })}`,
     };
   };
 
@@ -314,7 +314,7 @@ const BOMView = ({ open, bomData, onClose }) => {
               <Text strong style={{ fontSize: 14 }}>
                 {isMatrix
                   ? (line.totalQty ? formatNumber(line.totalQty, 2) : '\u2014')
-                  : (line.consumptionPerGarment != null ? Number(line.consumptionPerGarment).toLocaleString(undefined, { maximumFractionDigits: 4 }) : '\u2014')
+                  : (line.consumptionPerGarment != null ? formatAmount(Number(line.consumptionPerGarment), { maxDecimals: 4 }) : '\u2014')
                 }
                 {' '}<Text type="secondary" style={{ fontSize: 10 }}>{(line.uom || '').toUpperCase()}</Text>
               </Text>
