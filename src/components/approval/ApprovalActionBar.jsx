@@ -10,6 +10,7 @@ import ApprovalReasonDialog from '../ApprovalReasonDialog';
 import { getApprovalHistory, processApprovalAction } from '../../services/core/approvalFlowService';
 import { getCurrentUser } from '../../services/auth/authService';
 import { APPROVAL_STATUS } from '../../utils/approvalFlowConstants';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -163,7 +164,7 @@ const ApprovalActionBar = ({
       await loadRequest();
       onActionComplete?.(updated);
     } catch (error) {
-      message.error(error?.response?.data?.message || `Failed to ${activeAction.label.toLowerCase()}`);
+      toastUnlessHandled(message, error, `Failed to ${activeAction.label.toLowerCase()}`);
     } finally {
       setSubmitting(false);
     }
