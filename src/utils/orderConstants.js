@@ -37,9 +37,6 @@ export const EDITABLE_STATUSES = [ORDER_STATUS.DRAFT, ORDER_STATUS.REFERRED_BACK
 // Statuses that allow deletion
 export const DELETABLE_STATUSES = [ORDER_STATUS.DRAFT];
 
-// Statuses where refer-back and cancel are allowed
-export const ACTIONABLE_STATUSES = [ORDER_STATUS.CONFIRMED];
-
 // ==================== DROPDOWN DATA ====================
 
 export const COMPONENT_OPTIONS = [

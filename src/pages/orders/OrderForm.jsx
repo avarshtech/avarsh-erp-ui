@@ -364,7 +364,7 @@ const SizeBreakdownTable = memo(function SizeBreakdownTable({
 
   const onLineChange = (changes) => onChangeLine(line.key, changes);
   const currSymbol = getCurrencySymbol(currency);
-  const [bulkPrice, setBulkPrice] = useState(line.basePrice || 0);
+  const [bulkPrice, setBulkPrice] = useState(0);
 
   // Apply bulk price to all sizes
   const handleApplyBulkPrice = () => {
@@ -385,7 +385,7 @@ const SizeBreakdownTable = memo(function SizeBreakdownTable({
     const newSizes = preset === 'CUSTOM' ? customSizes : (presetData?.sizes || []);
     const newSizePrices = {};
     newSizes.forEach((s) => {
-      newSizePrices[s] = sizePrices[s] || line.basePrice || 0;
+      newSizePrices[s] = sizePrices[s] || 0;
     });
     // Remap existing color row quantities to new sizes
     const newColorRows = colorRows.map((row) => {
@@ -412,7 +412,7 @@ const SizeBreakdownTable = memo(function SizeBreakdownTable({
   const handleCustomSizesChange = (tags) => {
     const newSizePrices = {};
     tags.forEach((s) => {
-      newSizePrices[s] = sizePrices[s] || line.basePrice || 0;
+      newSizePrices[s] = sizePrices[s] || 0;
     });
     const newColorRows = colorRows.map((row) => {
       const newQty = {};
@@ -853,7 +853,6 @@ const orderDateOf = (order) => (order?.orderDate ? dayjs(order.orderDate) : dayj
 
 const createEmptyLine = () => ({
   key: nextRowKey('line'),
-  lineId: null, // backend ID — null for new lines
   buyerPoNo: '',
   destination: '',
   dispatchDate: null,
@@ -1062,7 +1061,6 @@ const OrderForm = () => {
     if (order.components?.length > 0) setFormComponents(order.components);
     const lines = (order.orderLines || []).map((l) => ({
       key: l.id ? `line_${l.id}` : nextRowKey('line'),
-      lineId: l.id || null,
       buyerPoNo: l.buyerPoNo || '',
       destination: l.destination || '',
       dispatchDate: l.dispatchDate ? dayjs(l.dispatchDate) : null,
@@ -1163,9 +1161,6 @@ const OrderForm = () => {
       message.warning('At least one order line is required');
       return;
     }
-    // Clean up blob URL for the removed line
-    const removed = orderLines.find((l) => l.key === lineKey);
-    if (removed?._imagePreviewUrl) URL.revokeObjectURL(removed._imagePreviewUrl);
     setOrderLines((prev) => prev.filter((l) => l.key !== lineKey));
     setActiveKeys((prev) => prev.filter((k) => k !== lineKey));
     setIsDirty(true);
