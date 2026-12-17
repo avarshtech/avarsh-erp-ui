@@ -940,8 +940,12 @@ const OrderForm = () => {
 
   // Fetch recently created costings (suggestions) — only relevant when creating a new order
   useEffect(() => {
-    if (isEdit) return;
-    getRecentCostSheets({ silent: true }).then(setRecentCostings).catch(() => setRecentCostings([]));
+    if (isEdit) return undefined;
+    let ignore = false;
+    getRecentCostSheets({ silent: true })
+      .then((rows) => { if (!ignore) setRecentCostings(rows); })
+      .catch(() => { if (!ignore) setRecentCostings([]); });
+    return () => { ignore = true; };
   }, [isEdit]);
 
   const recentCostingItems = useMemo(
@@ -1106,12 +1110,16 @@ const OrderForm = () => {
   }, [id, form]);
 
   // Load existing order for edit. Always from the API: the list's row in history state can be
-  // older than the record (and survives F5), so editing it would save a stale version.
+  // older than the record (and survives F5), so editing it would save a stale version. An answer
+  // that arrives after the form moved on (New Order, or another order) is dropped, so it can never
+  // fill the next form.
   useEffect(() => {
-    if (!id) return;
+    if (!id) return undefined;
+    let ignore = false;
     const loadOrder = async () => {
       try {
         const order = await getOrderById(id);
+        if (ignore) return;
         if (!EDITABLE_STATUSES.includes(order.status)) {
           message.warning('This order cannot be edited in its current status');
           navigate(listPath('/orders/list'));
@@ -1119,14 +1127,16 @@ const OrderForm = () => {
         }
         populateForm(order);
       } catch (e) {
+        if (ignore) return;
         toastUnlessHandled(message, e, 'Failed to load order');
         navigate(listPath('/orders/list'));
       } finally {
         // Defer so React paints the form with populated values before hiding the skeleton
-        requestAnimationFrame(() => setPageLoading(false));
+        if (!ignore) requestAnimationFrame(() => setPageLoading(false));
       }
     };
     loadOrder();
+    return () => { ignore = true; };
   }, [id, populateForm, navigate]);
 
   // Recalculate line totals
