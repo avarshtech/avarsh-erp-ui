@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { App, Table, Tag, Button, Space, Tabs, Input, Drawer, Descriptions, Typography } from 'antd';
 import { PlusOutlined, CheckOutlined, CloseOutlined, StopOutlined } from '@ant-design/icons';
@@ -7,6 +7,7 @@ import { getLeavesByStatus, approveLeave, rejectLeave, cancelLeave } from '../..
 import { hasPermission } from '../../../utils/permissions';
 import { LEAVE_STATUS } from '../../../utils/hrConstants';
 import PageHeader from '../../../components/PageHeader';
+import useBusyAction from '../../../hooks/useBusyAction';
 import LeaveApplyDrawer from './LeaveApplyDrawer';
 
 const statusMap = Object.fromEntries(LEAVE_STATUS.map((s) => [s.value, s]));
@@ -30,6 +31,10 @@ const LeaveApplicationList = () => {
   // approve meant a role granted one but not the other got the wrong buttons.
   const canReject = hasPermission('hr-leave', 'reject');
   const canUpdate = hasPermission('hr-leave', 'update');
+  // The id being approved, so only that row's Approve spins and the other
+  // row actions wait until it settles.
+  const { setBusy, busyProps } = useBusyAction();
+  const approving = useRef(false);
 
   // Load leave types for the drawer
   useEffect(() => {
@@ -62,14 +67,23 @@ const LeaveApplicationList = () => {
   }, [fetchData]);
 
   const handleApprove = useCallback(async (id) => {
+    // A double-click sent two approvals: the first succeeded and the second came
+    // back as an "already approved" error, so the user saw both outcomes. The ref
+    // stops the second click even before the button re-renders as busy.
+    if (approving.current) return;
+    approving.current = true;
+    setBusy(`approve-${id}`);
     try {
       await approveLeave(id);
       message.success('Leave approved');
       fetchData();
     } catch {
       // axiosInstance already toasts the server's message; adding another here showed two.
+    } finally {
+      approving.current = false;
+      setBusy(null);
     }
-  }, [fetchData, message]);
+  }, [fetchData, message, setBusy]);
 
   const handleReject = useCallback(async (id) => {
     let rejectReason = '';
@@ -177,17 +191,17 @@ const LeaveApplicationList = () => {
         return (
           <Space size="small">
             {record.status === 'PENDING' && canApprove && (
-              <Button type="link" size="small" icon={<CheckOutlined />} onClick={(e) => { e.stopPropagation(); handleApprove(record.id); }}>
+              <Button type="link" size="small" icon={<CheckOutlined />} {...busyProps(`approve-${record.id}`)} onClick={(e) => { e.stopPropagation(); handleApprove(record.id); }}>
                 Approve
               </Button>
             )}
             {record.status === 'PENDING' && canReject && (
-              <Button type="link" size="small" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); handleReject(record.id); }}>
+              <Button type="link" size="small" danger icon={<CloseOutlined />} {...busyProps(`reject-${record.id}`)} onClick={(e) => { e.stopPropagation(); handleReject(record.id); }}>
                 Reject
               </Button>
             )}
             {cancellable && canUpdate && (
-              <Button type="link" size="small" icon={<StopOutlined />} onClick={(e) => { e.stopPropagation(); handleCancel(record); }}>
+              <Button type="link" size="small" icon={<StopOutlined />} {...busyProps(`cancel-${record.id}`)} onClick={(e) => { e.stopPropagation(); handleCancel(record); }}>
                 Cancel
               </Button>
             )}
@@ -195,7 +209,7 @@ const LeaveApplicationList = () => {
         );
       },
     },
-  ], [canApprove, canReject, canUpdate, handleApprove, handleReject, handleCancel]);
+  ], [canApprove, canReject, canUpdate, handleApprove, handleReject, handleCancel, busyProps]);
 
   const tabItems = useMemo(() => [
     { key: 'ALL', label: 'All' },

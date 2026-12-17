@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Table, Tag, Button, Space, Tabs, Drawer, Form, Select, Input, Descriptions, Alert, Tooltip } from 'antd';
 import DateInput from '../../../components/DateInput';
 import TimeInput from '../../../components/TimeInput';
@@ -10,6 +10,7 @@ import { hasPermission } from '../../../utils/permissions';
 import { LEAVE_STATUS, GATE_PASS_TYPE } from '../../../utils/hrConstants';
 import useEmployeePicker from '../useEmployeePicker';
 import PageHeader from '../../../components/PageHeader';
+import useBusyAction from '../../../hooks/useBusyAction';
 
 const statusMap = Object.fromEntries(LEAVE_STATUS.map((s) => [s.value, s]));
 
@@ -33,6 +34,10 @@ const GatePassList = () => {
   // Either right is enough to act on a pending request; the buttons
   // themselves are gated separately below.
   const canDecide = canApprove || canReject;
+  // The id being approved, so only that row's Approve spins and the other
+  // row actions wait until it settles.
+  const { setBusy, busyProps } = useBusyAction();
+  const approving = useRef(false);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -53,6 +58,12 @@ const GatePassList = () => {
   }, [fetchData]);
 
   const handleApprove = useCallback(async (id) => {
+    // A double-click sent two approvals: the first succeeded and the second came
+    // back as an "already approved" error, so the user saw both outcomes. The ref
+    // stops the second click even before the button re-renders as busy.
+    if (approving.current) return;
+    approving.current = true;
+    setBusy(`approve-${id}`);
     try {
       await approveGatePass(id);
       message.success('Gate pass approved');
@@ -60,8 +71,11 @@ const GatePassList = () => {
       fetchData();
     } catch {
       // axiosInstance already toasts the server's message; adding another here showed two.
+    } finally {
+      approving.current = false;
+      setBusy(null);
     }
-  }, [fetchData, message]);
+  }, [fetchData, message, setBusy]);
 
   const openDetail = useCallback((record) => {
     setSelected(record);
@@ -184,12 +198,12 @@ const GatePassList = () => {
         return (
           <Space size="small">
             {canApprove && (
-              <Button type="link" size="small" icon={<CheckOutlined />} onClick={(e) => { e.stopPropagation(); handleApprove(record.id); }}>
+              <Button type="link" size="small" icon={<CheckOutlined />} {...busyProps(`approve-${record.id}`)} onClick={(e) => { e.stopPropagation(); handleApprove(record.id); }}>
                 Approve
               </Button>
             )}
             {canReject && (
-              <Button type="link" size="small" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); handleReject(record.id); }}>
+              <Button type="link" size="small" danger icon={<CloseOutlined />} {...busyProps(`reject-${record.id}`)} onClick={(e) => { e.stopPropagation(); handleReject(record.id); }}>
                 Reject
               </Button>
             )}
@@ -197,7 +211,7 @@ const GatePassList = () => {
         );
       },
     },
-  ], [canApprove, canReject, canDecide, handleApprove, handleReject]);
+  ], [canApprove, canReject, canDecide, handleApprove, handleReject, busyProps]);
 
   const tabItems = useMemo(() => [
     { key: 'ALL', label: 'All' },
@@ -243,12 +257,12 @@ const GatePassList = () => {
           selected?.status === 'PENDING' && canDecide && (
             <Space>
               {canReject && (
-                <Button danger icon={<CloseOutlined />} onClick={() => handleReject(selected.id)}>
+                <Button danger icon={<CloseOutlined />} {...busyProps(`reject-${selected.id}`)} onClick={() => handleReject(selected.id)}>
                   Reject
                 </Button>
               )}
               {canApprove && (
-                <Button type="primary" icon={<CheckOutlined />} onClick={() => handleApprove(selected.id)}>
+                <Button type="primary" icon={<CheckOutlined />} {...busyProps(`approve-${selected.id}`)} onClick={() => handleApprove(selected.id)}>
                   Approve
                 </Button>
               )}
