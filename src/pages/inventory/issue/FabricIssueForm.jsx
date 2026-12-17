@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { App, Form, Input, Select, DatePicker, Card, Row, Col, Typography, Tag, Skeleton, Divider, Progress } from 'antd';
-import { useNavigate, useParams } from 'react-router-dom';
+import { App, Form, Input, Select, DatePicker, Card, Row, Col, Typography, Divider, Progress } from 'antd';
+import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { hasPermission, getCurrentUser } from '../../../utils/permissions';
 import PageHeader from '../../../components/PageHeader';
@@ -8,7 +8,6 @@ import { ActionButton } from '../../../components/buttons';
 import {
   getIssueCuttingPos,
   getIssuableRolls,
-  getIssue,
   createFabricIssue,
 } from '../../../services/inventory/materialIssueService';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
@@ -25,19 +24,10 @@ const { TextArea } = Input;
 const lineKey = (index) => String(index);
 const lineIndexOf = (key) => Number(key);
 
-const ReadOnlyField = ({ label, value }) => (
-  <div>
-    <Text type="secondary" style={{ fontSize: 13, display: 'block', marginBottom: 4 }}>{label}</Text>
-    <Text strong>{value || '—'}</Text>
-  </div>
-);
-
 const FabricIssueForm = () => {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const { id } = useParams();
   const [form] = Form.useForm();
-  const isEdit = Boolean(id);
 
   const [cuttingPOs, setCuttingPOs] = useState([]);
   const [selectedPO, setSelectedPO] = useState(null);
@@ -45,8 +35,6 @@ const FabricIssueForm = () => {
   const [availableRolls, setAvailableRolls] = useState([]);
   const [selectedRollIds, setSelectedRollIds] = useState([]);
   const [rollSplits, setRollSplits] = useState({});
-  const [editRecord, setEditRecord] = useState(null);
-  const [loadingEdit, setLoadingEdit] = useState(Boolean(id));
   const [isDirty, setIsDirty] = useState(false);
   const { clearDirty } = useUnsavedChanges(isDirty);
 
@@ -55,48 +43,6 @@ const FabricIssueForm = () => {
       .then((res) => setCuttingPOs(res.content || []))
       .catch(() => message.error('Failed to load approved Cutting POs'));
   }, [message]);
-
-  // Edit-mode hydration: once cutting POs are loaded, fetch the issue record
-  // and replay the user's original selections (PO → line → rolls → selection).
-  useEffect(() => {
-    if (!isEdit || !cuttingPOs.length) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const record = await getIssue(id);
-        if (cancelled || !record) return;
-        setEditRecord(record);
-        setLoadingEdit(false);
-        const po = cuttingPOs.find((p) => p.cuttingPONumber === record.cuttingPO);
-        if (!po) return;
-        const lineIndex = po.lines.findIndex((l) => l.orderNumber === record.cuttingPOLine);
-        const line = lineIndex >= 0 ? po.lines[lineIndex] : null;
-        setSelectedPO(po);
-        setSelectedLine(line);
-        form.setFieldsValue({
-          cuttingPO: po.id,
-          cuttingPOLine: line ? lineKey(lineIndex) : undefined,
-          receivedBy: record.receivedBy,
-          issueDate: record.issueDate ? dayjs(record.issueDate) : dayjs(),
-          issuedBy: record.issuedBy,
-          remarks: record.remarks,
-        });
-        if (line) {
-          const rolls = await getIssuableRolls(line.orderNumber, line.fabricCode, po.branchId);
-          if (cancelled) return;
-          setAvailableRolls(rolls);
-          const preselected = rolls
-            .filter((r) => (record.rolls || []).some((ir) => ir.rollId === r.rollId))
-            .map((r) => r.id);
-          setSelectedRollIds(preselected);
-        }
-      } catch {
-        message.error('Failed to load issue for edit');
-        setLoadingEdit(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [isEdit, id, cuttingPOs, form, message]);
 
   const poOptions = useMemo(
     () => cuttingPOs.map((po) => ({ label: `${po.cuttingPONumber} — ${po.style}`, value: po.id })),
@@ -220,13 +166,9 @@ const FabricIssueForm = () => {
 
   const [saving, setSaving] = useState(false);
 
+  // Issues are physical stock movements: this form only creates one. A saved issue is viewed from the
+  // list and can be cancelled there, never amended.
   const handleSubmit = useCallback(() => {
-    // Issues are physical stock movements — once COMPLETED they cannot be
-    // amended, only viewed (a cancel/reversal flow is a future enhancement).
-    if (isEdit) {
-      message.info('Completed issues cannot be amended — create a new issue instead');
-      return;
-    }
     form.validateFields().then(async (values) => {
       if (!selectedRollIds.length) {
         message.warning('Select at least one roll to issue');
@@ -256,54 +198,21 @@ const FabricIssueForm = () => {
         setSaving(false);
       }
     }).catch(() => message.warning('Please fill all required fields'));
-  }, [form, message, navigate, clearDirty, selectedRollIds, uomMismatch, selectedPO, selectedLine, selectedRolls, isEdit]);
+  }, [form, message, navigate, clearDirty, selectedRollIds, uomMismatch, selectedPO, selectedLine, selectedRolls]);
 
   const currentUserName = getCurrentUser()?.name || '—';
 
   return (
     <div className="animate-fade-in-up">
       <PageHeader
-        title={
-          isEdit ? (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <span>Edit Fabric Issue</span>
-              {editRecord?.issueNumber && (
-                <Tag
-                  color="processing"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    height: 26,
-                    padding: '0 10px',
-                    fontSize: 13,
-                    lineHeight: 1,
-                    margin: 0,
-                  }}
-                >
-                  {editRecord.issueNumber}
-                </Tag>
-              )}
-            </span>
-          ) : 'New Fabric Issue'
-        }
+        title="New Fabric Issue"
         backPath="/inventory/issue"
         style={{ position: 'sticky', top: 64, zIndex: 10 }}
       >
-        {hasPermission('inventory-issue', isEdit ? 'update' : 'add') && (
+        {hasPermission('inventory-issue', 'add') && (
           <ActionButton action="save" text="Issue" loading={saving} onClick={handleSubmit} />
         )}
       </PageHeader>
-      {isEdit && loadingEdit ? (
-        <>
-          <Card style={{ marginBottom: 24 }}>
-            <Skeleton active paragraph={{ rows: 4 }} />
-          </Card>
-          <Card style={{ marginBottom: 24 }}>
-            <Skeleton active paragraph={{ rows: 6 }} />
-          </Card>
-        </>
-      ) : (
       <Form form={form} layout="vertical" onValuesChange={() => setIsDirty(true)}>
         <Row gutter={24} align="stretch" style={{ marginBottom: 24 }}>
           <Col xs={24} lg={16}>
@@ -333,17 +242,7 @@ const FabricIssueForm = () => {
                   </Form.Item>
                 </Col>
               </Row>
-              {isEdit && (
-                <Row gutter={24}>
-                  <Col xs={24}>
-                    <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-                      <ReadOnlyField label="Issue Date" value={form.getFieldValue('issueDate')?.format?.('DD-MMM-YYYY')} />
-                      <ReadOnlyField label="Issued By" value={form.getFieldValue('issuedBy') || currentUserName} />
-                    </div>
-                  </Col>
-                </Row>
-              )}
-              {/* Hidden fields carry submit-time values without rendering inputs in add mode */}
+              {/* Hidden fields carry submit-time values without rendering inputs */}
               <Form.Item name="issueDate" initialValue={dayjs()} hidden><DatePicker /></Form.Item>
               <Form.Item name="issuedBy" initialValue={currentUserName} hidden><Input /></Form.Item>
               {selectedLine && (
@@ -391,7 +290,6 @@ const FabricIssueForm = () => {
           <Form.Item name="remarks" noStyle><TextArea rows={3} placeholder="Issue remarks or special instructions" /></Form.Item>
         </Card>
       </Form>
-      )}
     </div>
   );
 };

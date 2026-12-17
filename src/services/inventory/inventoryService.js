@@ -1,18 +1,17 @@
 /**
  * Inventory Module Service.
  *
- * GRN and QC sections are wired to the real Spring Boot API in `erp-purchase`.
- * Stock, Issue, Adjustment, Dashboard, and item-variant lookup remain on mocks
- * until those modules land. Defect Type and Trims QC Criteria masters delegate
- * to their dedicated services (`defectTypeService`, `trimsQCCriteriaService`).
+ * GRN, QC, stock, adjustment and dashboard calls go to the real Spring Boot API
+ * in `erp-purchase`; reads fall back to local mocks only while
+ * USE_MOCK_INVENTORY_DATA is true. Material issues live in materialIssueService.
+ * Defect Type and Trims QC Criteria masters delegate to their dedicated services
+ * (`defectTypeService`, `trimsQCCriteriaService`).
  */
 import axiosInstance from '../core/axiosInstance';
 import {
-  MOCK_FABRIC_STOCK, MOCK_ACCESSORIES_STOCK, MOCK_FABRIC_ISSUES, MOCK_ACCESSORIES_ISSUES,
-  MOCK_ADJUSTMENTS, MOCK_PRODUCTION_ORDERS, MOCK_DASHBOARD_STATS,
+  MOCK_FABRIC_STOCK, MOCK_ACCESSORIES_STOCK, MOCK_ADJUSTMENTS, MOCK_DASHBOARD_STATS,
   MOCK_PURCHASE_ORDERS_FOR_GRN,
   MOCK_FABRIC_GRNS, MOCK_ACCESSORIES_GRNS, MOCK_FABRIC_QC, MOCK_TRIMS_QC,
-  MOCK_APPROVED_CUTTING_POS, MOCK_APPROVED_WORK_ORDERS,
 } from './inventoryMockData';
 import { getVariantsByIds } from '../master/variantService';
 import { getActiveDefectTypes as fetchActiveDefectTypes } from '../master/defectTypeService';
@@ -372,14 +371,6 @@ export const enrichPOWithReceipts = async (po, excludeGrnId = null) => {
   return { ...po, items };
 };
 
-// Cross-GRN duplicate checks run server-side now. Kept as a no-op for any legacy caller.
-export const getAllGRNsForValidation = async () => {
-  if (import.meta.env.DEV) {
-    console.warn('[inventoryService] getAllGRNsForValidation() is deprecated — server enforces cross-GRN validation.');
-  }
-  return [];
-};
-
 // ─── Variant lookup (real API) ───────────────────────────────────────────────
 // Adapts ItemVariantDTO to the shape GRN/QC screens consume (attributes.width/gsm,
 // primaryUom/secondaryUom, color/size, category).
@@ -538,9 +529,6 @@ export const cancelGRN = async (grnId, reason, version) => {
   const response = await axiosInstance.post(`${GRN_ENDPOINT}/${grnId}/cancel`, { reason, version });
   return adaptGRN(response.data ?? response);
 };
-
-// PO ↔ GRN status interlock runs server-side inside GRNService.
-export const updatePOStatusFromGRN = async () => { /* no-op — server owns it */ };
 
 // ─── Reversal workflow ─────────────────────────────────────────────────────────
 // Creator requests reversal → manager approves or rejects.
@@ -967,34 +955,6 @@ export const getAccessoriesStock = async (params = {}) => {
   };
 };
 
-// ─── ISSUE (mock) ──────────────────────────────────────────────────────────────
-export const getFabricIssueList = async () => { await delay(); return { content: MOCK_FABRIC_ISSUES, totalElements: MOCK_FABRIC_ISSUES.length }; };
-export const getAccessoriesIssueList = async () => { await delay(); return { content: MOCK_ACCESSORIES_ISSUES, totalElements: MOCK_ACCESSORIES_ISSUES.length }; };
-export const getFabricIssueById = async (id) => {
-  await delay(50);
-  return MOCK_FABRIC_ISSUES.find((i) => String(i.id) === String(id)) || null;
-};
-export const getAccessoriesIssueById = async (id) => {
-  await delay(50);
-  return MOCK_ACCESSORIES_ISSUES.find((i) => String(i.id) === String(id)) || null;
-};
-export const getProductionOrders = async () => { await delay(); return MOCK_PRODUCTION_ORDERS; };
-
-// Cutting PO lookup for Fabric Material Issue. The mock already represents the
-// server's filtered response: APPROVED status and not fully issued. When the
-// Cutting PO module's API lands, this function will call the real endpoint and
-// the server will enforce the filter.
-export const getApprovedCuttingPOs = async () => {
-  await delay();
-  return { content: MOCK_APPROVED_CUTTING_POS, totalElements: MOCK_APPROVED_CUTTING_POS.length };
-};
-
-// Work Order lookup for Accessories Material Issue — same pattern.
-export const getApprovedWorkOrders = async () => {
-  await delay();
-  return { content: MOCK_APPROVED_WORK_ORDERS, totalElements: MOCK_APPROVED_WORK_ORDERS.length };
-};
-
 // ─── ADJUSTMENT ───────────────────────────────────────────────────────────────
 const ADJUSTMENT_ENDPOINT = '/stock-adjustments';
 
@@ -1137,32 +1097,10 @@ export const getAdjustableVariants = async ({ categoryId, subCategoryId, itemTyp
   }));
 };
 
-// Mock persistence. Assigns a slash-format adjustmentNumber based on current FY.
-const fyLabel = (date) => {
-  const d = date || new Date();
-  const year = d.getFullYear();
-  const month = d.getMonth() + 1;
-  const startYear = month >= 4 ? year : year - 1;
-  return `${String(startYear).slice(-2)}-${String(startYear + 1).slice(-2)}`;
-};
-
-let _nextAdjId = MOCK_ADJUSTMENTS.length + 1000;
+// A write, so it always goes to the API (the mock flag only covers reads); the server numbers and dates it.
 export const saveAdjustment = async (payload) => {
-  if (!USE_MOCK_INVENTORY_DATA) {
-    const response = await axiosInstance.post(ADJUSTMENT_ENDPOINT, payload);
-    return response.data ?? response;
-  }
-  await delay();
-  _nextAdjId += 1;
-  const today = new Date();
-  const record = {
-    id: _nextAdjId,
-    adjustmentNumber: `ADJ/${fyLabel(today)}/${_nextAdjId}`,
-    adjustmentDate: today.toISOString().slice(0, 10),
-    ...payload,
-  };
-  MOCK_ADJUSTMENTS.unshift(record);
-  return record;
+  const response = await axiosInstance.post(ADJUSTMENT_ENDPOINT, payload);
+  return response.data ?? response;
 };
 
 // ─── DASHBOARD ─────────────────────────────────────────────────────────────────
