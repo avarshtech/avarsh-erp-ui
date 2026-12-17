@@ -4,6 +4,18 @@ import DateInput from '../../../components/DateInput';
 import dayjs from 'dayjs';
 import { createLoan } from '../../../services/hr/loanService';
 import useEmployeePicker from '../useEmployeePicker';
+import { MAX_INSTALMENTS, emiError, startDateError, instalmentsError } from './loanRules';
+
+// A loan's figures have to agree with each other. Nothing checked them, so a
+// 10,000 loan saved with a 15,000 EMI and 12 instalments; payroll then took the
+// whole loan out of one month's salary. `errorOf` gets the form's getFieldValue
+// and the field's own value, and says nothing until the fields it reads are filled.
+const agreesWith = (errorOf) => ({ getFieldValue }) => ({
+  validator: (_, value) => {
+    const error = errorOf(getFieldValue, value);
+    return error ? Promise.reject(new Error(error)) : Promise.resolve();
+  },
+});
 
 const LoanDrawer = ({ open, onClose, onSuccess }) => {
   const { message } = App.useApp();
@@ -72,14 +84,38 @@ const LoanDrawer = ({ open, onClose, onSuccess }) => {
         <Form.Item name="amount" label="Loan Amount" rules={[{ required: true, message: 'Enter amount' }]}>
           <InputNumber style={{ width: '100%' }} min={1} prefix={'\u20B9'} formatter={(v) => v ? Number(v).toLocaleString('en-IN') : ''} />
         </Form.Item>
-        <Form.Item name="dueStartDate" label="EMI Start Date" rules={[{ required: true, message: 'Select start date' }]}>
+        <Form.Item
+          name="dueStartDate"
+          label="EMI Start Date"
+          dependencies={['loanDate']}
+          rules={[
+            { required: true, message: 'Select start date' },
+            agreesWith((get, v) => startDateError(get('loanDate'), v)),
+          ]}
+        >
           <DateInput style={{ width: '100%' }} />
         </Form.Item>
-        <Form.Item name="emiAmount" label="EMI Amount" rules={[{ required: true, message: 'Enter EMI amount' }]}>
+        <Form.Item
+          name="emiAmount"
+          label="EMI Amount"
+          dependencies={['amount']}
+          rules={[
+            { required: true, message: 'Enter EMI amount' },
+            agreesWith((get, v) => emiError(get('amount'), v)),
+          ]}
+        >
           <InputNumber style={{ width: '100%' }} min={1} prefix={'\u20B9'} formatter={(v) => v ? Number(v).toLocaleString('en-IN') : ''} />
         </Form.Item>
-        <Form.Item name="totalInstallments" label="Total Installments" rules={[{ required: true, message: 'Enter installments' }]}>
-          <InputNumber style={{ width: '100%' }} min={1} max={120} />
+        <Form.Item
+          name="totalInstallments"
+          label="Total Installments"
+          dependencies={['amount', 'emiAmount']}
+          rules={[
+            { required: true, message: 'Enter installments' },
+            agreesWith((get, v) => instalmentsError(get('amount'), get('emiAmount'), v)),
+          ]}
+        >
+          <InputNumber style={{ width: '100%' }} min={1} max={MAX_INSTALMENTS} />
         </Form.Item>
         <Form.Item name="purpose" label="Purpose">
           <Input.TextArea rows={3} placeholder="Loan purpose (optional)" maxLength={500} showCount />
