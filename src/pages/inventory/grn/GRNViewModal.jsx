@@ -128,6 +128,11 @@ const GRNViewModal = ({ open, onClose, grn: initialGrn, onUpdated }) => {
     }
   };
 
+  // A blocked pop-up is said, not left to look like nothing happened (U247)
+  const printGrn = async () => {
+    if ((await generateGRNPdf(grn)) === false) message.warning('Allow pop-ups to print the GRN');
+  };
+
   const isFabric = grn?.type === 'Fabric';
   const accent = HERO_ACCENT[grn?.status] || 'var(--primary-color)';
 
@@ -163,7 +168,7 @@ const GRNViewModal = ({ open, onClose, grn: initialGrn, onUpdated }) => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 8px' }}>
           <Space size="middle">
             {grn && grn.status !== GRN_STATUS.DRAFT && (
-              <ActionButton action="print" text="Print GRN" onClick={() => generateGRNPdf(grn)} />
+              <ActionButton action="print" text="Print GRN" onClick={printGrn} />
             )}
             <GRNApprovalActions grn={grn} onUpdated={handleGrnUpdated} />
           </Space>

@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/admin/organisationService';
 import { getFabricGRN } from '../services/inventory/inventoryService';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
+import { escAttr, escInline, openPrintWindow } from './printDoc';
 
 /**
  * Fabric QC PDF Generator — "Fabric Inspection Report"
@@ -13,6 +14,8 @@ import sristiLogo from '../assets/images/sristi_logo.jpeg';
  * Usage:
  *   import { generateFabricQCPdf } from '../utils/fabricQCPdfGenerator';
  *   await generateFabricQCPdf(qc);
+ *
+ * Resolves to false when the browser blocked the print window.
  */
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -32,16 +35,6 @@ const formatDate = (d) => {
 const formatDateTime = (d) => {
   if (!d) return '—';
   return dayjs(d).format('DD-MMM-YYYY HH:mm:ss');
-};
-
-const escapeHtml = (val) => {
-  if (val === null || val === undefined) return '';
-  return String(val)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 };
 
 // ─── Pivot defects into (roll × defectType) matrix ────────────────────────────
@@ -151,7 +144,7 @@ const buildFabricQCHtml = (qc, grn, org) => {
 
   // Build defect matrix header
   const defectHeaderCols = typeOrder
-    .map((t) => `<th class="def-col" title="${escapeHtml(t)}">${escapeHtml(t)}</th>`)
+    .map((t) => `<th class="def-col" title="${escAttr(t)}">${escInline(t)}</th>`)
     .join('');
 
   // Build defect matrix body rows
@@ -160,11 +153,11 @@ const buildFabricQCHtml = (qc, grn, org) => {
     const countCells = row.counts.map((c) => `<td class="num">${c > 0 ? c : ''}</td>`).join('');
     matrixRows += `
       <tr>
-        <td class="num">${escapeHtml(row.rollNumber)}</td>
-        <td class="num mono">${escapeHtml(row.itemCode || '—')}</td>
+        <td class="num">${escInline(row.rollNumber)}</td>
+        <td class="num mono">${escInline(row.itemCode || '—')}</td>
         <td class="num">${formatNum(row.qty, 3)}</td>
-        <td class="num">${row.width ?? '—'}</td>
-        <td class="num">${row.gsm ?? '—'}</td>
+        <td class="num">${escInline(row.width ?? '—')}</td>
+        <td class="num">${escInline(row.gsm ?? '—')}</td>
         <td class="num">${row.actualWidth != null ? formatNum(row.actualWidth, 2) : '—'}</td>
         <td class="num">${row.actualGsm != null ? formatNum(row.actualGsm, 2) : '—'}</td>
         ${countCells}
@@ -187,7 +180,7 @@ const buildFabricQCHtml = (qc, grn, org) => {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Fabric QC ${escapeHtml(reportNo)}</title>
+<title>Fabric QC ${escInline(reportNo)}</title>
 <style>
   @page { size: A4 landscape; margin: 12mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -427,41 +420,41 @@ const buildFabricQCHtml = (qc, grn, org) => {
       <div class="brand">
         <img src="${sristiLogo}" alt="Logo" onerror="this.style.display='none'">
         <div class="company-info">
-          <h1>${escapeHtml(companyName)}</h1>
+          <h1>${escInline(companyName)}</h1>
           <div class="tagline">Fabric Inspection Report</div>
-          ${orgAddress ? `<div class="org-addr">${escapeHtml(orgAddress)}</div>` : ''}
+          ${orgAddress ? `<div class="org-addr">${escInline(orgAddress)}</div>` : ''}
           <div class="org-ids">
-            ${orgGstin ? `<strong>GSTIN</strong> ${escapeHtml(orgGstin)}` : ''}
+            ${orgGstin ? `<strong>GSTIN</strong> ${escInline(orgGstin)}` : ''}
             ${orgGstin && orgPan ? '<span class="sep">·</span>' : ''}
-            ${orgPan ? `<strong>PAN</strong> ${escapeHtml(orgPan)}` : ''}
-            ${orgPhone ? `<span class="sep">·</span><strong>Tel</strong> ${escapeHtml(orgPhone)}` : ''}
-            ${orgEmail ? `<span class="sep">·</span><strong>Email</strong> ${escapeHtml(orgEmail)}` : ''}
+            ${orgPan ? `<strong>PAN</strong> ${escInline(orgPan)}` : ''}
+            ${orgPhone ? `<span class="sep">·</span><strong>Tel</strong> ${escInline(orgPhone)}` : ''}
+            ${orgEmail ? `<span class="sep">·</span><strong>Email</strong> ${escInline(orgEmail)}` : ''}
           </div>
         </div>
       </div>
       <div class="doc-meta">
         <div class="date">Date: ${formatDate(qc.inspectionDate)}</div>
-        <div class="report-no">REPORT # ${escapeHtml(reportNo)}</div>
+        <div class="report-no">REPORT # ${escInline(reportNo)}</div>
       </div>
     </div>
 
     <!-- Metadata grid -->
     <div class="meta-grid">
       <div class="meta-card">
-        <div class="row"><div class="label">Fabric</div><div class="value">${escapeHtml(fabricDesc)}</div></div>
-        <div class="row"><div class="label">Buyer</div><div class="value">${escapeHtml(buyer)}</div></div>
-        <div class="row"><div class="label">Style #</div><div class="value mono">${escapeHtml(style)}</div></div>
-        <div class="row"><div class="label">Color</div><div class="value">${escapeHtml(color)}</div></div>
+        <div class="row"><div class="label">Fabric</div><div class="value">${escInline(fabricDesc)}</div></div>
+        <div class="row"><div class="label">Buyer</div><div class="value">${escInline(buyer)}</div></div>
+        <div class="row"><div class="label">Style #</div><div class="value mono">${escInline(style)}</div></div>
+        <div class="row"><div class="label">Color</div><div class="value">${escInline(color)}</div></div>
       </div>
       <div class="meta-card">
-        <div class="row"><div class="label">PO #</div><div class="value mono">${escapeHtml(poNumber)}</div></div>
+        <div class="row"><div class="label">PO #</div><div class="value mono">${escInline(poNumber)}</div></div>
         <div class="row"><div class="label">PO Qty</div><div class="value">${formatNum(poQty, 3)}</div></div>
         <div class="row"><div class="label">Recd Qty</div><div class="value">${formatNum(rcvdQty, 3)}</div></div>
         <div class="row"><div class="label">Checked Qty</div><div class="value">${formatNum(checkedQty, 3)}</div></div>
       </div>
       <div class="meta-card">
-        <div class="row"><div class="label">PO Width</div><div class="value">${poWidth}"</div></div>
-        <div class="row"><div class="label">PO GSM</div><div class="value">${poGsm}</div></div>
+        <div class="row"><div class="label">PO Width</div><div class="value">${escInline(poWidth)}"</div></div>
+        <div class="row"><div class="label">PO GSM</div><div class="value">${escInline(poGsm)}</div></div>
         <div class="row"><div class="label">Recd Rolls</div><div class="value">${rcvdRolls}</div></div>
         <div class="row"><div class="label">Recd On</div><div class="value">${formatDate(rcvdOn)}</div></div>
       </div>
@@ -502,7 +495,7 @@ const buildFabricQCHtml = (qc, grn, org) => {
         <div class="label">Formula (4-point system)</div>
         <div class="formula">
           Avg Points = (Total Points × 36 × 100) / (Usable Yards × Usable Width)<br>
-          = (${totalPoints} × 36 × 100) / (${formatNum(totalYards, 3)} × ${poWidth})
+          = (${totalPoints} × 36 × 100) / (${formatNum(totalYards, 3)} × ${escInline(poWidth)})
         </div>
       </div>
       <div class="metric-box">
@@ -512,7 +505,7 @@ const buildFabricQCHtml = (qc, grn, org) => {
       </div>
       <div class="status-box">
         <div class="label">Overall Result</div>
-        <div class="status-value">${escapeHtml(overallLabel)}</div>
+        <div class="status-value">${escInline(overallLabel)}</div>
       </div>
     </div>
 
@@ -524,11 +517,11 @@ const buildFabricQCHtml = (qc, grn, org) => {
       </div>
       <div class="stat-card pass">
         <div class="lbl">Rolls Passed</div>
-        <div class="val">${qc.rollsPassed ?? '—'}</div>
+        <div class="val">${escInline(qc.rollsPassed ?? '—')}</div>
       </div>
       <div class="stat-card fail">
         <div class="lbl">Rolls Failed</div>
-        <div class="val">${qc.rollsFailed ?? '—'}</div>
+        <div class="val">${escInline(qc.rollsFailed ?? '—')}</div>
       </div>
       <div class="stat-card">
         <div class="lbl">Defects Logged</div>
@@ -550,7 +543,7 @@ const buildFabricQCHtml = (qc, grn, org) => {
         ${isConditionalPass ? 'Conditional Pass — Approver Note' : 'Approval Note'}
       </div>
       <div style="font-size: 9.5px; color: #1f2937; line-height: 1.5;">
-        ${escapeHtml(qc.approvalReason || '')}
+        ${escInline(qc.approvalReason || '')}
       </div>
     </div>` : ''}
 
@@ -558,11 +551,11 @@ const buildFabricQCHtml = (qc, grn, org) => {
     <div class="signatures">
       <div class="sig-block">
         <div class="sig-title">Inspected By</div>
-        <div class="sig-sub">${escapeHtml(qc.inspector || '')}</div>
+        <div class="sig-sub">${escInline(qc.inspector || '')}</div>
       </div>
       <div class="sig-block">
         <div class="sig-title">${isConditionalPass ? 'Conditional Pass By' : 'Approved By'}</div>
-        <div class="sig-sub">${escapeHtml(qc.approver || 'Quality Manager')}</div>
+        <div class="sig-sub">${escInline(qc.approver || 'Quality Manager')}</div>
       </div>
       <div class="sig-block">
         <div class="sig-title">Received By</div>
@@ -600,19 +593,9 @@ export const generateFabricQCPdf = async (qcData, options = {}) => {
 
     const html = buildFabricQCHtml(qcData, grn, org);
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      console.error('Pop-up blocked. Please allow pop-ups to print the Fabric QC report.');
-      return;
-    }
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.onload = () => {
-      setTimeout(() => printWindow.print(), 500);
-    };
-    setTimeout(() => {
-      try { printWindow.print(); } catch { /* ignore */ }
-    }, 2000);
+    // Printed once, when the window has loaded; false when the browser blocked the pop-up, so the
+    // caller can say so (U247)
+    return openPrintWindow(html, { delayMs: 500 });
   } catch (error) {
     console.error('Failed to generate Fabric QC PDF:', error);
     throw error;

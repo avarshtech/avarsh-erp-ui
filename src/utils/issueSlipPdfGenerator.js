@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/admin/organisationService';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
+import { escInline, openPrintWindow } from './printDoc';
 
 /**
  * Issue Slip PDF Generator — Fabric & Accessories issue / gate pass document.
@@ -9,6 +10,8 @@ import sristiLogo from '../assets/images/sristi_logo.jpeg';
  *   import { generateFabricIssueSlipPdf, generateAccessoriesIssueSlipPdf } from '../utils/issueSlipPdfGenerator';
  *   await generateFabricIssueSlipPdf(record);
  *   await generateAccessoriesIssueSlipPdf(record);
+ *
+ * Each resolves to false when the browser blocked the print window.
  */
 
 // ─── Format helpers ──────────────────────────────────────────────────────────
@@ -22,19 +25,9 @@ const formatNumber = (val, digits = 2) => {
 const formatDate = (d) => (d ? dayjs(d).format('DD MMM YYYY') : '—');
 const formatDateTime = (d) => (d ? dayjs(d).format('DD MMM YYYY, HH:mm') : '—');
 
-const escapeHtml = (v) => {
-  if (v === null || v === undefined) return '';
-  return String(v)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-};
-
 const valueOrDash = (v) => {
   if (v === null || v === undefined || v === '') return '—';
-  return escapeHtml(v);
+  return escInline(v);
 };
 
 // ─── Totals aggregation (per UoM) ────────────────────────────────────────────
@@ -90,16 +83,16 @@ const renderFabricItemsTable = (rows) => {
     <tr>
       <td class="num">${r.sl}</td>
       <td class="desc">
-        <div class="desc-main">${escapeHtml(r.primary)}</div>
+        <div class="desc-main">${escInline(r.primary)}</div>
         <div class="pill-row">
-          <span class="pill">Roll ${escapeHtml(r.rollNumber)}</span>
-          <span class="pill pill-muted">Shade · ${escapeHtml(r.shadeLot)}</span>
-          ${r.hsn && r.hsn !== '—' ? `<span class="pill pill-muted">HSN ${escapeHtml(r.hsn)}</span>` : ''}
+          <span class="pill">Roll ${escInline(r.rollNumber)}</span>
+          <span class="pill pill-muted">Shade · ${escInline(r.shadeLot)}</span>
+          ${r.hsn && r.hsn !== '—' ? `<span class="pill pill-muted">HSN ${escInline(r.hsn)}</span>` : ''}
         </div>
       </td>
       <td class="num qty-cell">
         <span class="qty">${formatNumber(r.qty, 2)}</span>
-        <span class="uom">${escapeHtml(r.uom)}</span>
+        <span class="uom">${escInline(r.uom)}</span>
       </td>
     </tr>`
     )
@@ -127,19 +120,19 @@ const renderAccessoryItemsTable = (rows) => {
     <tr>
       <td class="num">${r.sl}</td>
       <td class="desc">
-        <div class="desc-main">${escapeHtml(r.primary)}</div>
+        <div class="desc-main">${escInline(r.primary)}</div>
         <div class="pill-row">
-          <span class="pill">${escapeHtml(r.itemCode)}</span>
-          ${r.color ? `<span class="pill pill-muted">Color · ${escapeHtml(r.color)}</span>` : ''}
-          ${r.size ? `<span class="pill pill-muted">Size · ${escapeHtml(r.size)}</span>` : ''}
-          ${r.lot && r.lot !== '—' ? `<span class="pill pill-muted">Lot · ${escapeHtml(r.lot)}</span>` : ''}
-          ${r.hsn && r.hsn !== '—' ? `<span class="pill pill-muted">HSN ${escapeHtml(r.hsn)}</span>` : ''}
+          <span class="pill">${escInline(r.itemCode)}</span>
+          ${r.color ? `<span class="pill pill-muted">Color · ${escInline(r.color)}</span>` : ''}
+          ${r.size ? `<span class="pill pill-muted">Size · ${escInline(r.size)}</span>` : ''}
+          ${r.lot && r.lot !== '—' ? `<span class="pill pill-muted">Lot · ${escInline(r.lot)}</span>` : ''}
+          ${r.hsn && r.hsn !== '—' ? `<span class="pill pill-muted">HSN ${escInline(r.hsn)}</span>` : ''}
         </div>
       </td>
       <td class="num">${r.bomQty == null ? '—' : formatNumber(r.bomQty, 0)}</td>
       <td class="num qty-cell">
         <span class="qty">${formatNumber(r.qty, r.uom === 'cones' || r.uom === 'pcs' ? 0 : 2)}</span>
-        <span class="uom">${escapeHtml(r.uom)}</span>
+        <span class="uom">${escInline(r.uom)}</span>
       </td>
     </tr>`
     )
@@ -228,7 +221,7 @@ const buildHtml = (issue, type, rows, org) => {
       (t) => `
       <div class="total-pill">
         <span class="total-value">${formatNumber(t.qty, t.uom === 'cones' || t.uom === 'pcs' ? 0 : 2)}</span>
-        <span class="total-uom">${escapeHtml(t.uom || 'units')}</span>
+        <span class="total-uom">${escInline(t.uom || 'units')}</span>
       </div>`
     )
     .join('');
@@ -239,7 +232,7 @@ const buildHtml = (issue, type, rows, org) => {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>${escapeHtml(meta.docTitle)} — ${escapeHtml(issue.issueNumber || '')}</title>
+<title>${escInline(meta.docTitle)} — ${escInline(issue.issueNumber || '')}</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -684,7 +677,7 @@ const buildHtml = (issue, type, rows, org) => {
 </style>
 </head>
 <body>
-  <div class="watermark">${escapeHtml(watermark)}</div>
+  <div class="watermark">${escInline(watermark)}</div>
   <div class="page">
 
     <!-- Header -->
@@ -692,24 +685,24 @@ const buildHtml = (issue, type, rows, org) => {
       <div class="brand">
         <img src="${sristiLogo}" alt="Logo" onerror="this.style.display='none'">
         <div>
-          <h1>${escapeHtml(companyName)}</h1>
-          ${addressLine1 ? `<div class="addr">${escapeHtml(addressLine1)}</div>` : ''}
-          ${cityStatePin ? `<div class="addr">${escapeHtml(cityStatePin)}</div>` : ''}
+          <h1>${escInline(companyName)}</h1>
+          ${addressLine1 ? `<div class="addr">${escInline(addressLine1)}</div>` : ''}
+          ${cityStatePin ? `<div class="addr">${escInline(cityStatePin)}</div>` : ''}
           <div class="ids">
-            ${orgGstin ? `<strong>GSTIN</strong> ${escapeHtml(orgGstin)}` : ''}
+            ${orgGstin ? `<strong>GSTIN</strong> ${escInline(orgGstin)}` : ''}
             ${orgGstin && orgPan ? '<span class="sep">·</span>' : ''}
-            ${orgPan ? `<strong>PAN</strong> ${escapeHtml(orgPan)}` : ''}
-            ${companyPhone ? `<span class="sep">·</span><strong>Tel</strong> ${escapeHtml(companyPhone)}` : ''}
-            ${companyEmail ? `<span class="sep">·</span><strong>Email</strong> ${escapeHtml(companyEmail)}` : ''}
+            ${orgPan ? `<strong>PAN</strong> ${escInline(orgPan)}` : ''}
+            ${companyPhone ? `<span class="sep">·</span><strong>Tel</strong> ${escInline(companyPhone)}` : ''}
+            ${companyEmail ? `<span class="sep">·</span><strong>Email</strong> ${escInline(companyEmail)}` : ''}
           </div>
         </div>
       </div>
       <div class="doc-meta">
-        <div class="doc-eyebrow">${escapeHtml(meta.accentLabel)}</div>
-        <div class="doc-title">${escapeHtml(meta.docTitle)}</div>
-        <div class="doc-sub">${escapeHtml(meta.docSubtitle)}</div>
+        <div class="doc-eyebrow">${escInline(meta.accentLabel)}</div>
+        <div class="doc-title">${escInline(meta.docTitle)}</div>
+        <div class="doc-sub">${escInline(meta.docSubtitle)}</div>
         <div class="doc-serial">
-          <span class="lbl">No.</span>${escapeHtml(issue.issueNumber || '—')}
+          <span class="lbl">No.</span>${escInline(issue.issueNumber || '—')}
         </div>
       </div>
     </div>
@@ -721,7 +714,7 @@ const buildHtml = (issue, type, rows, org) => {
         <div class="rib-value">${valueOrDash(issue.style)}</div>
       </div>
       <div class="rib-item">
-        <div class="rib-label">${escapeHtml(meta.jobLabel)}</div>
+        <div class="rib-label">${escInline(meta.jobLabel)}</div>
         <div class="rib-value">${valueOrDash(jobNumber)}</div>
       </div>
       <div class="rib-item">
@@ -741,28 +734,28 @@ const buildHtml = (issue, type, rows, org) => {
         ${orderReference ? `
         <div class="row">
           <div class="label">${orderReferenceLabel}</div>
-          <div class="value mono">${escapeHtml(orderReference)}</div>
+          <div class="value mono">${escInline(orderReference)}</div>
         </div>` : ''}
         ${buyerPO ? `
         <div class="row">
           <div class="label">Buyer PO</div>
-          <div class="value mono">${escapeHtml(buyerPO)}</div>
+          <div class="value mono">${escInline(buyerPO)}</div>
         </div>` : ''}
         ${garmentName ? `
         <div class="row">
           <div class="label">Garment</div>
-          <div class="value">${escapeHtml(garmentName)}</div>
+          <div class="value">${escInline(garmentName)}</div>
         </div>` : ''}
         ${isFabric && issue.fabric ? `
         <div class="row">
           <div class="label">Fabric</div>
-          <div class="value">${escapeHtml(issue.fabric)}</div>
+          <div class="value">${escInline(issue.fabric)}</div>
         </div>` : ''}
         ${productionUnitRow}
         ${dispatchedVia ? `
         <div class="row">
           <div class="label">Dispatched Via</div>
-          <div class="value">${escapeHtml(dispatchedVia)}</div>
+          <div class="value">${escInline(dispatchedVia)}</div>
         </div>` : ''}
       </div>
 
@@ -770,7 +763,7 @@ const buildHtml = (issue, type, rows, org) => {
         <h3>Handover</h3>
         <div class="row">
           <div class="label">Process Stage</div>
-          <div class="value">${escapeHtml(meta.processStage)}</div>
+          <div class="value">${escInline(meta.processStage)}</div>
         </div>
         <div class="row">
           <div class="label">Delivery Date</div>
@@ -805,7 +798,7 @@ const buildHtml = (issue, type, rows, org) => {
     <div class="notice-row">
       <div class="remarks">
         <div class="rem-label">Remarks</div>
-        <div class="rem-text">${issue.remarks ? escapeHtml(issue.remarks) : '—'}</div>
+        <div class="rem-text">${issue.remarks ? escInline(issue.remarks) : '—'}</div>
       </div>
       <div class="notice">
         <div class="notice-title">Not for Sale</div>
@@ -815,7 +808,7 @@ const buildHtml = (issue, type, rows, org) => {
 
     <!-- Footer -->
     <div class="footer">
-      <div>Computer-generated document · <span class="fl-accent">${escapeHtml(meta.docTitle)}</span></div>
+      <div>Computer-generated document · <span class="fl-accent">${escInline(meta.docTitle)}</span></div>
       <div>Printed ${formatDateTime(new Date())}</div>
     </div>
 
@@ -846,19 +839,9 @@ export const generateIssueSlipPdf = async (issueData, type, options = {}) => {
 
     const html = buildHtml(issueData, issueType, rows, org);
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      console.error('Pop-up blocked. Please allow pop-ups to print the issue slip.');
-      return;
-    }
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.onload = () => {
-      setTimeout(() => printWindow.print(), 500);
-    };
-    setTimeout(() => {
-      try { printWindow.print(); } catch { /* ignore */ }
-    }, 2000);
+    // Printed once, when the window has loaded; false when the browser blocked the pop-up, so the
+    // caller can say so (U247)
+    return openPrintWindow(html, { delayMs: 500 });
   } catch (error) {
     console.error('Failed to generate issue slip PDF:', error);
     throw error;

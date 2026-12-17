@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/admin/organisationService';
 import { getSupplierById } from '../services/master/supplierService';
+import { escInline, openPrintWindow } from './printDoc';
 
 /**
  * Return to Supplier (Return DC) print generator (CRD_INV_004).
@@ -11,6 +12,8 @@ import { getSupplierById } from '../services/master/supplierService';
  *
  *   import { generateReturnDcPdf } from '../utils/returnToSupplierPdfGenerator';
  *   await generateReturnDcPdf(returnData);
+ *
+ * Resolves to false when the browser blocked the print window.
  */
 
 // ─── Format helpers ──────────────────────────────────────────────────────────
@@ -24,12 +27,6 @@ const formatQty = (val) => {
 };
 const formatDate = (d) => (d ? dayjs(d).format('DD-MMM-YYYY') : '—');
 const formatDateTime = (d) => (d ? dayjs(d).format('DD-MMM-YYYY HH:mm') : '—');
-const escapeHtml = (val) => {
-  if (val === null || val === undefined) return '';
-  return String(val)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-};
 
 // ─── Number to Indian Rupee Words (reused pattern) ───────────────────────────
 const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
@@ -99,20 +96,20 @@ const buildHtml = (rtn, org, supplier) => {
     const tax = Number(it.taxValue || 0);
     const total = Number(it.totalAmount || taxable + tax);
     const descParts = [];
-    if (it.description) descParts.push(`<strong>${escapeHtml(it.description)}</strong>`);
-    if (it.variantCode) descParts.push(`<span class="attr">Code: ${escapeHtml(it.variantCode)}</span>`);
-    if (it.rollNumber) descParts.push(`<span class="attr">Roll: ${escapeHtml(it.rollNumber)}</span>`);
-    if (it.size) descParts.push(`<span class="attr">Size: ${escapeHtml(it.size)}</span>`);
-    if (it.color) descParts.push(`<span class="attr">Color: ${escapeHtml(it.color)}</span>`);
-    if (it.qcNumber) descParts.push(`<span class="attr">QC: ${escapeHtml(it.qcNumber)}</span>`);
-    if (it.grnNumber) descParts.push(`<span class="attr">GRN: ${escapeHtml(it.grnNumber)}</span>`);
-    if (it.rejectionReason) descParts.push(`<span class="reason">Reason: ${escapeHtml(it.rejectionReason)}</span>`);
+    if (it.description) descParts.push(`<strong>${escInline(it.description)}</strong>`);
+    if (it.variantCode) descParts.push(`<span class="attr">Code: ${escInline(it.variantCode)}</span>`);
+    if (it.rollNumber) descParts.push(`<span class="attr">Roll: ${escInline(it.rollNumber)}</span>`);
+    if (it.size) descParts.push(`<span class="attr">Size: ${escInline(it.size)}</span>`);
+    if (it.color) descParts.push(`<span class="attr">Color: ${escInline(it.color)}</span>`);
+    if (it.qcNumber) descParts.push(`<span class="attr">QC: ${escInline(it.qcNumber)}</span>`);
+    if (it.grnNumber) descParts.push(`<span class="attr">GRN: ${escInline(it.grnNumber)}</span>`);
+    if (it.rejectionReason) descParts.push(`<span class="reason">Reason: ${escInline(it.rejectionReason)}</span>`);
 
     return `
       <tr>
         <td class="num">${idx + 1}</td>
         <td>${descParts.join('<br/>')}</td>
-        <td class="num">${formatQty(qty)}${it.uom ? ' ' + escapeHtml(it.uom) : ''}</td>
+        <td class="num">${formatQty(qty)}${it.uom ? ' ' + escInline(it.uom) : ''}</td>
         <td class="num">${formatCurrency(rate)}</td>
         <td class="num">${formatCurrency(taxable)}</td>
         <td class="num">${formatCurrency(tax)}</td>
@@ -127,7 +124,7 @@ const buildHtml = (rtn, org, supplier) => {
 <html>
 <head>
 <meta charset="UTF-8" />
-<title>${escapeHtml(rtn.returnNumber || 'Return DC')}</title>
+<title>${escInline(rtn.returnNumber || 'Return DC')}</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #1f2937; margin: 0; padding: 0; background: #fff; }
@@ -192,15 +189,15 @@ const buildHtml = (rtn, org, supplier) => {
   <div class="page">
     <div class="doc-header">
       <div>
-        <div class="company-name">${escapeHtml(companyName)}</div>
-        <div class="company-addr">${escapeHtml(companyAddr)}</div>
-        ${orgGstin ? `<div class="company-addr">GSTIN: ${escapeHtml(orgGstin)}</div>` : ''}
+        <div class="company-name">${escInline(companyName)}</div>
+        <div class="company-addr">${escInline(companyAddr)}</div>
+        ${orgGstin ? `<div class="company-addr">GSTIN: ${escInline(orgGstin)}</div>` : ''}
       </div>
       <div class="doc-title">
         <h1>RETURN DC</h1>
         <span class="badge">${typeBadge}</span>
         <div class="doc-meta">
-          <div><strong>${escapeHtml(rtn.returnNumber || '')}</strong></div>
+          <div><strong>${escInline(rtn.returnNumber || '')}</strong></div>
           <div>Date: ${formatDate(rtn.returnDate)}</div>
         </div>
       </div>
@@ -209,17 +206,17 @@ const buildHtml = (rtn, org, supplier) => {
     <div class="meta-grid">
       <div class="meta-card">
         <h3>Returned To (Supplier)</h3>
-        <div class="name">${escapeHtml(supplierName)}</div>
-        ${supplierAddr ? `<div class="row"><div class="label">Address</div><div class="value">${escapeHtml(supplierAddr)}</div></div>` : ''}
-        ${supplierGstin ? `<div class="row"><div class="label">GSTIN</div><div class="value">${escapeHtml(supplierGstin)}</div></div>` : ''}
+        <div class="name">${escInline(supplierName)}</div>
+        ${supplierAddr ? `<div class="row"><div class="label">Address</div><div class="value">${escInline(supplierAddr)}</div></div>` : ''}
+        ${supplierGstin ? `<div class="row"><div class="label">GSTIN</div><div class="value">${escInline(supplierGstin)}</div></div>` : ''}
       </div>
       <div class="meta-card">
         <h3>Reference</h3>
-        <div class="row"><div class="label">PO Number</div><div class="value">${escapeHtml(rtn.poNumber || '')}</div></div>
+        <div class="row"><div class="label">PO Number</div><div class="value">${escInline(rtn.poNumber || '')}</div></div>
         <div class="row"><div class="label">PO Date</div><div class="value">${formatDate(rtn.poDate)}</div></div>
-        ${rtn.grnRef ? `<div class="row"><div class="label">GRN Ref</div><div class="value">${escapeHtml(rtn.grnRef)}</div></div>` : ''}
-        ${rtn.preparedByName ? `<div class="row"><div class="label">Prepared By</div><div class="value">${escapeHtml(rtn.preparedByName)}</div></div>` : ''}
-        ${rtn.remarks ? `<div class="row"><div class="label">Remarks</div><div class="value">${escapeHtml(rtn.remarks)}</div></div>` : ''}
+        ${rtn.grnRef ? `<div class="row"><div class="label">GRN Ref</div><div class="value">${escInline(rtn.grnRef)}</div></div>` : ''}
+        ${rtn.preparedByName ? `<div class="row"><div class="label">Prepared By</div><div class="value">${escInline(rtn.preparedByName)}</div></div>` : ''}
+        ${rtn.remarks ? `<div class="row"><div class="label">Remarks</div><div class="value">${escInline(rtn.remarks)}</div></div>` : ''}
       </div>
     </div>
 
@@ -243,7 +240,7 @@ const buildHtml = (rtn, org, supplier) => {
     <div class="totals">
       <div class="words-box">
         <div class="label">Amount in Words</div>
-        <div class="words">${escapeHtml(amountInWords)}</div>
+        <div class="words">${escInline(amountInWords)}</div>
       </div>
       <table class="totals-table">
         <tr><td class="label">Subtotal</td><td class="value">${formatCurrency(subtotal)}</td></tr>
@@ -255,7 +252,7 @@ const buildHtml = (rtn, org, supplier) => {
     <div class="grand-total">
       <div>
         <div class="gt-label">Total Returned Qty</div>
-        <div class="gt-qty">${formatQty(totalQty)} ${escapeHtml(items[0]?.uom || '')}</div>
+        <div class="gt-qty">${formatQty(totalQty)} ${escInline(items[0]?.uom || '')}</div>
       </div>
       <div class="gt-value">${formatCurrency(grandTotal)}</div>
     </div>
@@ -263,13 +260,13 @@ const buildHtml = (rtn, org, supplier) => {
     ${debit ? `
     <div class="debit-note-card">
       <div class="label">Debit Note Raised</div>
-      <div class="dn-number">${escapeHtml(debit.debitNoteNumber)} &nbsp;·&nbsp; ${formatDate(debit.debitNoteDate)} &nbsp;·&nbsp; ${formatCurrency(debit.grandTotal)}</div>
+      <div class="dn-number">${escInline(debit.debitNoteNumber)} &nbsp;·&nbsp; ${formatDate(debit.debitNoteDate)} &nbsp;·&nbsp; ${formatCurrency(debit.grandTotal)}</div>
     </div>` : ''}
 
     <div class="signatures">
       <div class="sig-block">
         <div class="sig-title">Prepared By</div>
-        <div class="sig-sub">${escapeHtml(rtn.preparedByName || '')}</div>
+        <div class="sig-sub">${escInline(rtn.preparedByName || '')}</div>
       </div>
       <div class="sig-block">
         <div class="sig-title">Store / QC</div>
@@ -277,7 +274,7 @@ const buildHtml = (rtn, org, supplier) => {
       </div>
       <div class="sig-block">
         <div class="sig-title">Authorised Signatory</div>
-        <div class="sig-sub">${escapeHtml(companyName)}</div>
+        <div class="sig-sub">${escInline(companyName)}</div>
       </div>
     </div>
 
@@ -308,19 +305,9 @@ export const generateReturnDcPdf = async (returnData, options = {}) => {
 
     const html = buildHtml(returnData, org, supplier);
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      console.error('Pop-up blocked. Allow pop-ups to print the Return DC.');
-      return;
-    }
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.onload = () => {
-      setTimeout(() => printWindow.print(), 400);
-    };
-    setTimeout(() => {
-      try { printWindow.print(); } catch { /* ignore */ }
-    }, 1500);
+    // Printed once, when the window has loaded; false when the browser blocked the pop-up, so the
+    // caller can say so (U247)
+    return openPrintWindow(html, { delayMs: 400 });
   } catch (err) {
     console.error('Failed to generate Return DC PDF:', err);
     throw err;

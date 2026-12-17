@@ -120,7 +120,10 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
         okText: 'Print Return DC',
         okButtonProps: { icon: <PrinterOutlined /> },
         cancelText: 'Close',
-        onOk: () => generateReturnDcPdf(result).catch(() => message.error('Failed to print Return DC')),
+        // A blocked pop-up is said, not left to look like nothing happened (U247)
+        onOk: () => generateReturnDcPdf(result)
+          .then((printed) => { if (printed === false) message.warning('Allow pop-ups to print the Return DC'); })
+          .catch(() => message.error('Failed to print Return DC')),
       });
 
       // Reset form + bubble up for history refresh

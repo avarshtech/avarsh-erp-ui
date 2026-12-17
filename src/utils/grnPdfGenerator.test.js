@@ -39,3 +39,23 @@ describe('GRN print tax', () => {
     expect(html).not.toContain('IGST');
   });
 });
+
+describe('GRN print window', () => {
+  const options = { organisation: { name: 'Org' }, supplier: { name: 'Supplier' }, po: { id: 7, lineItems: [{ id: 11, unitPrice: 100 }] } };
+
+  // U247: a blocked pop-up only logged to the console, and a loaded window printed twice.
+  test('a blocked pop-up resolves to false, so the screen can say so', async () => {
+    vi.stubGlobal('window', { open: () => null });
+    expect(await generateGRNPdf(grn, options)).toBe(false);
+  });
+
+  test('the window prints once, after it has loaded', async () => {
+    let prints = 0;
+    const win = { document: { write() {}, close() {} }, print: () => { prints += 1; } };
+    vi.stubGlobal('window', { open: () => win });
+    expect(await generateGRNPdf(grn, options)).toBe(true);
+    win.onload();
+    vi.runAllTimers();
+    expect(prints).toBe(1);
+  });
+});

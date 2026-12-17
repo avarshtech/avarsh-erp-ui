@@ -23,7 +23,8 @@ const ReturnToSupplierDetailDrawer = ({ returnId, open, onClose }) => {
     if (!data) return;
     setPrinting(true);
     try {
-      await generateReturnDcPdf(data);
+      // A blocked pop-up is said, not left to look like nothing happened (U247)
+      if ((await generateReturnDcPdf(data)) === false) message.warning('Allow pop-ups to print the Return DC');
     } catch (e) {
       message.error(e?.message || 'Failed to print Return DC');
     } finally {

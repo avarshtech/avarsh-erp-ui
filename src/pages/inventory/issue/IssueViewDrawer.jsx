@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Drawer, Table, Divider, Typography, Grid, Row, Col, Tag, Alert, Space } from 'antd';
+import { App, Drawer, Table, Divider, Typography, Grid, Row, Col, Tag, Alert, Space } from 'antd';
 import { ActionButton } from '../../../components/buttons';
 import { formatDate, formatNumber } from '../../../utils/formatters';
 import { generateIssueSlipPdf } from '../../../utils/issueSlipPdfGenerator';
@@ -62,6 +62,7 @@ const buildAccessoryItemColumns = () => [
 const SOURCE_SAMPLE = 'SAMPLE_REQUEST';
 
 const IssueViewDrawer = ({ open, onClose, record, type }) => {
+  const { message } = App.useApp();
   const screens = useBreakpoint();
   const isFabric = type === 'fabric';
   const isSample = record?.sourceType === SOURCE_SAMPLE;
@@ -74,6 +75,13 @@ const IssueViewDrawer = ({ open, onClose, record, type }) => {
   if (!record) return null;
 
   const cancelled = record.status === 'CANCELLED';
+
+  // A blocked pop-up is said, not left to look like nothing happened (U247)
+  const printSlip = async () => {
+    if ((await generateIssueSlipPdf(record, isFabric ? 'fabric' : 'accessories')) === false) {
+      message.warning('Allow pop-ups to print the issue slip');
+    }
+  };
 
   return (
     <Drawer
@@ -94,7 +102,7 @@ const IssueViewDrawer = ({ open, onClose, record, type }) => {
             <ActionButton
               action="print"
               text="Print Issue Slip"
-              onClick={() => generateIssueSlipPdf(record, isFabric ? 'fabric' : 'accessories')}
+              onClick={printSlip}
             />
           )}
           <ActionButton action="close" text="Close" onClick={onClose} />

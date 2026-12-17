@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Table, Card, Space, Input, DatePicker, Row, Col, Tag } from 'antd';
+import { App, Table, Card, Space, Input, DatePicker, Row, Col, Tag } from 'antd';
 import { SearchOutlined, AppstoreOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -23,6 +23,7 @@ const { RangePicker } = DatePicker;
 const ISSUE_FILTERS = { dateRange: null };
 
 const AccessoriesIssueList = ({ embedded = false }) => {
+  const { message } = App.useApp();
   const navigate = useNavigate();
   // The header switcher filters the register server-side (X-Branch-Id); reload when it changes
   const { activeBranchId } = useBranch();
@@ -58,6 +59,11 @@ const AccessoriesIssueList = ({ embedded = false }) => {
   }, []);
 
 
+  // A blocked pop-up is said, not left to look like nothing happened (U247)
+  const printSlip = useCallback(async (record) => {
+    if ((await generateAccessoriesIssueSlipPdf(record)) === false) message.warning('Allow pop-ups to print the issue slip');
+  }, [message]);
+
   const columns = useMemo(() => [
     { title: 'Issue #', dataIndex: 'issueNumber', key: 'issueNumber', width: 160, align: 'center', render: (val, record) => <RecordLink text={val} onClick={() => setViewDrawer({ open: true, record })} /> },
     { title: 'Date', dataIndex: 'issueDate', key: 'issueDate', width: 120, align: 'center', render: (v) => dayjs(v).format('DD-MMM-YYYY') },
@@ -92,7 +98,7 @@ const AccessoriesIssueList = ({ embedded = false }) => {
         <Space size={4}>
           <ActionButton action="view" size="small" onClick={() => setViewDrawer({ open: true, record })} />
           {record.status !== 'CANCELLED' && (
-            <ActionButton action="print" size="small" onClick={() => generateAccessoriesIssueSlipPdf(record)} />
+            <ActionButton action="print" size="small" onClick={() => printSlip(record)} />
           )}
           {record.status !== 'CANCELLED' && hasPermission('inventory-issue', 'update') && (
             <ActionButton action="cancel" size="small" onClick={() => setCancelModal({ open: true, record })} />
@@ -100,7 +106,7 @@ const AccessoriesIssueList = ({ embedded = false }) => {
         </Space>
       ),
     },
-  ], [branchColumn]);
+  ], [branchColumn, printSlip]);
 
   const drawer = (
     <>

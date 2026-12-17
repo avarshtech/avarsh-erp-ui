@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Modal, Row, Col, Card, Table, Tag, Typography, Avatar, Divider, Alert, Space, Skeleton } from 'antd';
+import { App, Modal, Row, Col, Card, Table, Tag, Typography, Avatar, Divider, Alert, Space, Skeleton } from 'antd';
 import useResponsive from '../../../hooks/useResponsive';
 import {
   ExperimentOutlined,
@@ -101,6 +101,7 @@ const trimsCriteriaColumns = [
  * succeeded but the follow-up refetch did not — the list must still reload.
  */
 const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', onUpdated }) => {
+  const { message } = App.useApp();
   const [qc, setQc] = useState(initialRecord);
   const { isMobile, isTablet } = useResponsive();
   const modalWidth = isMobile ? '100vw' : isTablet ? '94vw' : 1200;
@@ -114,6 +115,12 @@ const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', on
 
   const isFabric = type === 'fabric';
   const accent = HERO_ACCENT[qc?.status] || 'var(--primary-color)';
+
+  // A blocked pop-up is said, not left to look like nothing happened (U247)
+  const printReport = async () => {
+    const printed = await (isFabric ? generateFabricQCPdf(qc) : generateTrimsQCPdf(qc));
+    if (printed === false) message.warning('Allow pop-ups to print the QC report');
+  };
 
   const summary = useMemo(() => {
     if (!qc) return { rolls: 0, passed: 0, failed: 0, defects: 0, criteria: 0, ok: 0, notOk: 0 };
@@ -157,7 +164,7 @@ const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', on
               <ActionButton
                 action="print"
                 text="Print Report"
-                onClick={() => (isFabric ? generateFabricQCPdf(qc) : generateTrimsQCPdf(qc))}
+                onClick={printReport}
               />
             )}
             <QCApprovalActions qc={qc} type={type} onUpdated={handleQcUpdated} />

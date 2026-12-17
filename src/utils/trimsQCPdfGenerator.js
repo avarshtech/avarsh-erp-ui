@@ -2,13 +2,14 @@ import dayjs from 'dayjs';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/admin/organisationService';
 import { getAccessoriesGRN } from '../services/inventory/inventoryService';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
+import { escInline, openPrintWindow } from './printDoc';
 
 /**
  * Trims / Accessories QC PDF Generator — "Trims Checking Record"
  *
  * Matches the unit's manual TCR form layout: metadata + criteria
  * checklist + size-wise inspection table. Opens in a new window ready
- * to print.
+ * to print. Resolves to false when the browser blocked the print window.
  */
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -21,16 +22,6 @@ const formatNum = (val, digits = 0) => {
 
 const formatDate = (d) => (d ? dayjs(d).format('DD-MMM-YYYY') : '—');
 const formatDateTime = (d) => (d ? dayjs(d).format('DD-MMM-YYYY HH:mm:ss') : '—');
-
-const escapeHtml = (val) => {
-  if (val === null || val === undefined) return '';
-  return String(val)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-};
 
 // ─── HTML builder ─────────────────────────────────────────────────────────────
 
@@ -73,10 +64,10 @@ const buildTrimsQCHtml = (qc, grn, org) => {
     criteriaHtml += `
       <tr>
         <td class="num">${i + 1}</td>
-        <td>${escapeHtml(c.criteria || c.criterionName || '—')}</td>
+        <td>${escInline(c.criteria || c.criterionName || '—')}</td>
         <td class="center ok">${okMark}</td>
         <td class="center notok">${notOkMark}</td>
-        <td>${escapeHtml(c.remarks || '')}</td>
+        <td>${escInline(c.remarks || '')}</td>
       </tr>
     `;
   });
@@ -100,7 +91,7 @@ const buildTrimsQCHtml = (qc, grn, org) => {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Trims QC ${escapeHtml(qc.qcNumber || '')}</title>
+<title>Trims QC ${escInline(qc.qcNumber || '')}</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -306,21 +297,21 @@ const buildTrimsQCHtml = (qc, grn, org) => {
       <div class="brand">
         <img src="${sristiLogo}" alt="Logo" onerror="this.style.display='none'">
         <div class="company-info">
-          <h1>${escapeHtml(companyName)}</h1>
+          <h1>${escInline(companyName)}</h1>
           <div class="tagline">Trims Checking Record</div>
-          ${orgAddress ? `<div class="org-addr">${escapeHtml(orgAddress)}</div>` : ''}
+          ${orgAddress ? `<div class="org-addr">${escInline(orgAddress)}</div>` : ''}
           <div class="org-ids">
-            ${orgGstin ? `<strong>GSTIN</strong> ${escapeHtml(orgGstin)}` : ''}
+            ${orgGstin ? `<strong>GSTIN</strong> ${escInline(orgGstin)}` : ''}
             ${orgGstin && orgPan ? '<span class="sep">·</span>' : ''}
-            ${orgPan ? `<strong>PAN</strong> ${escapeHtml(orgPan)}` : ''}
-            ${orgPhone ? `<span class="sep">·</span><strong>Tel</strong> ${escapeHtml(orgPhone)}` : ''}
-            ${orgEmail ? `<span class="sep">·</span><strong>Email</strong> ${escapeHtml(orgEmail)}` : ''}
+            ${orgPan ? `<strong>PAN</strong> ${escInline(orgPan)}` : ''}
+            ${orgPhone ? `<span class="sep">·</span><strong>Tel</strong> ${escInline(orgPhone)}` : ''}
+            ${orgEmail ? `<span class="sep">·</span><strong>Email</strong> ${escInline(orgEmail)}` : ''}
           </div>
         </div>
       </div>
       <div class="doc-meta">
         <div class="date">Date: ${formatDate(qc.inspectionDate)}</div>
-        <div class="report-no">${escapeHtml(qc.qcNumber || '—')}</div>
+        <div class="report-no">${escInline(qc.qcNumber || '—')}</div>
         <div class="ref">SRI/QMS/TCR</div>
       </div>
     </div>
@@ -328,14 +319,14 @@ const buildTrimsQCHtml = (qc, grn, org) => {
     <!-- Metadata grid -->
     <div class="meta-grid">
       <div class="meta-card">
-        <div class="row"><div class="label">PO #</div><div class="value mono">${escapeHtml(poNumber)}</div></div>
-        <div class="row"><div class="label">Buyer</div><div class="value">${escapeHtml(buyer)}</div></div>
-        <div class="row"><div class="label">Style</div><div class="value mono">${escapeHtml(style)}</div></div>
-        <div class="row"><div class="label">Trim Name</div><div class="value">${escapeHtml(trimName)}</div></div>
+        <div class="row"><div class="label">PO #</div><div class="value mono">${escInline(poNumber)}</div></div>
+        <div class="row"><div class="label">Buyer</div><div class="value">${escInline(buyer)}</div></div>
+        <div class="row"><div class="label">Style</div><div class="value mono">${escInline(style)}</div></div>
+        <div class="row"><div class="label">Trim Name</div><div class="value">${escInline(trimName)}</div></div>
       </div>
       <div class="meta-card">
-        <div class="row"><div class="label">Supplier</div><div class="value">${escapeHtml(supplier)}</div></div>
-        <div class="row"><div class="label">DC # / Date</div><div class="value mono">${escapeHtml(dcNumber)} / ${formatDate(dcDate)}</div></div>
+        <div class="row"><div class="label">Supplier</div><div class="value">${escInline(supplier)}</div></div>
+        <div class="row"><div class="label">DC # / Date</div><div class="value mono">${escInline(dcNumber)} / ${formatDate(dcDate)}</div></div>
         <div class="row"><div class="label">Qty Ordered</div><div class="value">${formatNum(qtyOrdered)}</div></div>
         <div class="row"><div class="label">Qty Received (cum.)</div><div class="value">${formatNum(qtyReceived)}</div></div>
         <div class="row"><div class="label">Qty Checked (GRN)</div><div class="value">${formatNum(qtyChecked)}</div></div>
@@ -404,7 +395,7 @@ const buildTrimsQCHtml = (qc, grn, org) => {
         ${isConditionalPass ? 'Conditional Pass — Approver Note' : 'Approval Note'}
       </div>
       <div style="font-size: 9.5px; color: #1f2937; line-height: 1.5;">
-        ${escapeHtml(qc.approvalReason || '')}
+        ${escInline(qc.approvalReason || '')}
       </div>
     </div>` : ''}
 
@@ -412,11 +403,11 @@ const buildTrimsQCHtml = (qc, grn, org) => {
     <div class="signatures">
       <div class="sig-block">
         <div class="sig-title">Prepared By</div>
-        <div class="sig-sub">${escapeHtml(qc.inspector || '')}</div>
+        <div class="sig-sub">${escInline(qc.inspector || '')}</div>
       </div>
       <div class="sig-block">
         <div class="sig-title">${isConditionalPass ? 'Conditional Pass By' : 'Approved By'}</div>
-        <div class="sig-sub">${escapeHtml(qc.approver || 'Quality Manager')}</div>
+        <div class="sig-sub">${escInline(qc.approver || 'Quality Manager')}</div>
       </div>
     </div>
 
@@ -449,19 +440,9 @@ export const generateTrimsQCPdf = async (qcData, options = {}) => {
 
     const html = buildTrimsQCHtml(qcData, grn, org);
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      console.error('Pop-up blocked. Please allow pop-ups to print the Trims QC report.');
-      return;
-    }
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.onload = () => {
-      setTimeout(() => printWindow.print(), 500);
-    };
-    setTimeout(() => {
-      try { printWindow.print(); } catch { /* ignore */ }
-    }, 2000);
+    // Printed once, when the window has loaded; false when the browser blocked the pop-up, so the
+    // caller can say so (U247)
+    return openPrintWindow(html, { delayMs: 500 });
   } catch (error) {
     console.error('Failed to generate Trims QC PDF:', error);
     throw error;
