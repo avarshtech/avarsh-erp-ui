@@ -27,6 +27,7 @@ import StatusTag from '../../components/StatusTag';
 import PageHeader from '../../components/PageHeader';
 import { COSTING_STATUS_CONFIG } from '../../utils/statusConfig';
 import { comparableExtremes, hasMixedBasis, priceBasis } from './costingPriceBasis';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text, Title } = Typography;
 
@@ -46,8 +47,8 @@ const CostComparison = () => {
     try {
       const summaries = await getAllCostSheetSummaries();
       setAllSheets(summaries);
-    } catch {
-      message.error('Failed to load cost sheets');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load cost sheets');
     }
   };
 
@@ -65,8 +66,8 @@ const CostComparison = () => {
         selectedIds.map((id) => getCostSheetById(id))
       );
       if (seq === compareSeq.current) setComparisonData(sheets);
-    } catch {
-      if (seq === compareSeq.current) message.error('Failed to load comparison data');
+    } catch (e) {
+      if (seq === compareSeq.current) toastUnlessHandled(message, e, 'Failed to load comparison data');
     } finally {
       if (seq === compareSeq.current) setLoading(false);
     }

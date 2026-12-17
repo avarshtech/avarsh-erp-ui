@@ -21,6 +21,7 @@ import {
   CheckCircleOutlined, CalculatorOutlined,
 } from '@ant-design/icons';
 import { calculateConsumption } from '../../services/costing/costingService';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text, Paragraph } = Typography;
 
@@ -57,8 +58,8 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       consumptionCache.set(cacheKey, data);
       setResult(data);
       setStep('result');
-    } catch {
-      message.error('AI calculation failed. Ensure the measurement chart is clearly readable.');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'AI calculation failed. Ensure the measurement chart is clearly readable.');
     } finally {
       setLoading(false);
     }

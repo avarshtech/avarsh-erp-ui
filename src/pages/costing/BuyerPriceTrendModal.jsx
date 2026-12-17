@@ -4,6 +4,7 @@ import { BarChartOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { getBuyerPriceTrend } from '../../services/costing/costingService';
 import { trendPricePerPiece, trendStats } from './costingPriceBasis';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -20,14 +21,14 @@ const BuyerPriceTrendModal = ({ open, onClose, buyerId, buyerName }) => {
     setLoading(true);
     getBuyerPriceTrend(buyerId)
       .then((rows) => { if (!ignore) setData(rows); })
-      .catch(() => {
+      .catch((e) => {
         if (ignore) return;
         setData([]);
-        message.error('Failed to load price trend');
+        toastUnlessHandled(message, e, 'Failed to load price trend');
       })
       .finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
-  }, [open, buyerId]);
+  }, [open, buyerId, message]);
 
   // In USD per piece once the trend carries each sheet's pricing unit; until then, as sent.
   const stats = useMemo(() => trendStats(data), [data]);

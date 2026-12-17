@@ -98,8 +98,8 @@ const CostingList = () => {
       await deleteCostSheet(record.id);
       message.success(`${record.costingId} deleted successfully`);
       reload();
-    } catch {
-      message.error('Failed to delete cost sheet');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to delete cost sheet');
     } finally {
       setDeletingId(null);
     }
@@ -114,8 +114,8 @@ const CostingList = () => {
       message.success(`Duplicated as ${dup.costingId}`);
       if (onFirstPage) reload();
       else goToFirstPage();
-    } catch {
-      message.error('Failed to duplicate cost sheet');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to duplicate cost sheet');
     } finally {
       setDuplicatingId(null);
     }

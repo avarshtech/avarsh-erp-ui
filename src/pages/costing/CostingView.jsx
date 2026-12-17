@@ -21,6 +21,7 @@ import {
 import { RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
+import { toastUnlessHandled } from '../../utils/apiError';
 import dayjs from 'dayjs';
 import {
   getCostSheetById,
@@ -127,9 +128,9 @@ const CostingView = () => {
     try {
       const cs = await getCostSheetById(id);
       if (seq === loadSeq.current) setData(cs);
-    } catch {
+    } catch (e) {
       if (seq !== loadSeq.current) return;
-      message.error('Failed to load cost sheet');
+      toastUnlessHandled(message, e, 'Failed to load cost sheet');
       navigate(listPath('/costing/list'));
     } finally {
       if (seq === loadSeq.current) setLoading(false);
@@ -142,8 +143,8 @@ const CostingView = () => {
       const dup = await duplicateCostSheet(id);
       message.success(`Duplicated as ${dup.costingId}`);
       navigate(`/costing/edit/${dup.id}`);
-    } catch {
-      message.error('Failed to duplicate cost sheet');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to duplicate cost sheet');
     } finally {
       setDuplicating(false);
     }
@@ -156,7 +157,7 @@ const CostingView = () => {
       message.success('Cost sheet approved');
       loadData();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to approve cost sheet');
+      toastUnlessHandled(message, err, 'Failed to approve cost sheet');
     } finally {
       setApproving(false);
     }
@@ -174,8 +175,9 @@ const CostingView = () => {
       message.success('Cost sheet reverted to draft for revision');
       setReviseModalOpen(false);
       loadData();
-    } catch {
-      message.error('Failed to revise cost sheet');
+    } catch (e) {
+      // A version conflict has its own dialog; the interceptor has shown any other refusal
+      toastUnlessHandled(message, e, 'Failed to revise cost sheet');
     } finally {
       setRevising(false);
     }
@@ -189,7 +191,7 @@ const CostingView = () => {
       setRevertOpen(false);
       loadData();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to revert approval');
+      toastUnlessHandled(message, err, 'Failed to revert approval');
     } finally {
       setReverting(false);
     }
@@ -208,7 +210,7 @@ const CostingView = () => {
       setRejectReason('');
       loadData();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to reject cost sheet');
+      toastUnlessHandled(message, err, 'Failed to reject cost sheet');
     } finally {
       setRejecting(false);
     }
@@ -218,8 +220,8 @@ const CostingView = () => {
     setPrinting(true);
     try {
       if (!(await generateCostingPdf(data))) message.warning(PRINT_BLOCKED);
-    } catch {
-      message.error('Failed to generate print document');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to generate print document');
     } finally {
       setPrinting(false);
     }

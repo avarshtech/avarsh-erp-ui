@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { App, Modal, Table, Tag, Typography, Space, Empty, Spin, Input, Button, Popconfirm } from 'antd';
 import { SaveOutlined, DeleteOutlined, FolderOpenOutlined } from '@ant-design/icons';
 import { getTemplates, saveTemplate, deleteTemplate } from '../../services/costing/costingService';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -26,14 +27,14 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
     setLoading(true);
     getTemplates()
       .then((list) => { if (!ignore) setTemplates(list); })
-      .catch(() => {
+      .catch((e) => {
         if (ignore) return;
         setTemplates([]);
-        message.error('Failed to load templates');
+        toastUnlessHandled(message, e, 'Failed to load templates');
       })
       .finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
-  }, [open, mode]);
+  }, [open, mode, message]);
 
   // The sheet reports the result itself (including how many rates it refreshed).
   const handleLoad = (template) => {
@@ -46,8 +47,8 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
       await deleteTemplate(id);
       setTemplates((prev) => prev.filter((t) => t.id !== id));
       message.success('Template deleted');
-    } catch {
-      message.error('Failed to delete template');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to delete template');
     }
   };
 
@@ -63,8 +64,8 @@ const CostingTemplateModal = ({ open, onClose, onApply, mode = 'load', currentDa
       });
       message.success(`Template "${saveName}" saved`);
       onClose();
-    } catch {
-      message.error('Failed to save template');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save template');
     } finally {
       setSaving(false);
     }

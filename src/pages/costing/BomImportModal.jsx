@@ -5,6 +5,7 @@ import { getBomsByStyleId } from '../../services/costing/costingService';
 import { getVariantsByIds } from '../../services/master/variantService';
 import { importedRowUomFields } from './sheet/model/rowFactory';
 import { unwrapList } from './sheet/model/masterOptions';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -23,14 +24,14 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
     setSelectedBom(null);
     getBomsByStyleId(styleId)
       .then((data) => { if (!ignore) setBoms(data || []); })
-      .catch(() => {
+      .catch((e) => {
         if (ignore) return;
         setBoms([]);
-        message.error('Failed to load BOMs');
+        toastUnlessHandled(message, e, 'Failed to load BOMs');
       })
       .finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
-  }, [open, styleId]);
+  }, [open, styleId, message]);
 
   const [applying, setApplying] = useState(false);
 
