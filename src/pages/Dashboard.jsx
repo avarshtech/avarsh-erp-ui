@@ -35,7 +35,7 @@ const STATS_CONFIG = [
   { key: 'grnToday', title: 'GRN Today', icon: <InboxOutlined />, color: 'var(--error-color)', period: 'vs yesterday' },
 ];
 
-const Dashboard = () => {
+const DashboardContent = () => {
   const { isDarkMode } = useTheme();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -90,16 +90,6 @@ const Dashboard = () => {
   }, []);
 
   useEffect(() => { loadSummary(); }, [loadSummary]);
-
-  // If user doesn't have dashboard access, redirect to first accessible menu.
-  // The redirect is unconditional: getFirstAccessibleRoute is derived from the
-  // screen registry and falls back to /profile, so it can no longer return '/'
-  // for a user without dashboard access. It used to, for any role whose keys
-  // were missing from the hand-written table (all HR, all inventory, all TNA),
-  // and the old `!== '/'` guard then fell through and rendered the dashboard.
-  if (!hasModuleAccess('dashboard')) {
-    return <Navigate to={getFirstAccessibleRoute()} replace />;
-  }
 
   return (
     <div className="animate-fade-in-up">
@@ -221,5 +211,18 @@ const Dashboard = () => {
     </div>
   );
 };
+
+// If user doesn't have dashboard access, redirect to first accessible menu.
+// The redirect is unconditional: getFirstAccessibleRoute is derived from the
+// screen registry and falls back to /profile, so it can no longer return '/'
+// for a user without dashboard access. It used to, for any role whose keys
+// were missing from the hand-written table (all HR, all inventory, all TNA),
+// and the old `!== '/'` guard then fell through and rendered the dashboard.
+// The check comes before the content mounts, so none of its loads run: the
+// summary request used to go out anyway, and the server's 403 toasted "Access
+// denied" on the screen the user was sent to.
+const Dashboard = () => (hasModuleAccess('dashboard')
+  ? <DashboardContent />
+  : <Navigate to={getFirstAccessibleRoute()} replace />);
 
 export default Dashboard;
