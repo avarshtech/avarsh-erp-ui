@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Badge, Drawer, Popover, Segmented, Button, Space, Spin, Typography, App as AntdApp } from 'antd';
 import { BellOutlined, CheckOutlined, DeleteOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import useResponsive from '../hooks/useResponsive';
 import SwipeableNotificationItem from './SwipeableNotificationItem';
 import {
@@ -93,6 +93,37 @@ const NotificationCenter = () => {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [fetchCount]);
+
+  // A system notification the user clicked opens its page with ?notificationId= (sw.js), and
+  // is marked read here, where the token is. Not toasted when it fails: the user only opened
+  // a page. The id then leaves the address, from the route as it is by then, so that the
+  // page's own clean-up of its parameters (e.g. viewId, action) is not undone.
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedId = searchParams.get('notificationId');
+  const latestRoute = useRef(null);
+  useEffect(() => {
+    latestRoute.current = { searchParams, setSearchParams, state: location.state };
+  });
+  const linksRead = useRef(new Set());
+  useEffect(() => {
+    if (!linkedId || linksRead.current.has(linkedId)) return;
+    linksRead.current.add(linkedId);
+    markAsRead(linkedId, { silent: true })
+      .then(() => {
+        setNotifications((prev) => prev.map((n) => (String(n.id) === linkedId ? { ...n, isRead: true } : n)));
+        return fetchCount();
+      })
+      .then((n) => { if (n != null) setUnreadCount(n); })
+      .catch(() => {})
+      .finally(() => {
+        const route = latestRoute.current;
+        if (route?.searchParams.get('notificationId') !== linkedId) return;
+        const next = new URLSearchParams(route.searchParams);
+        next.delete('notificationId');
+        route.setSearchParams(next, { replace: true, state: route.state });
+      });
+  }, [linkedId, fetchCount]);
 
   // Listen for push notifications received while app is in foreground
   // (SW forwards them via postMessage instead of showing a system notification)

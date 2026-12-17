@@ -285,28 +285,28 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  // Mark as read when any action or body click happens
-  if (notificationId) {
-    fetch(`/api/v1/notifications/${notificationId}/read`, { method: 'PATCH' }).catch(() => {});
-  }
-
-  // No action button clicked (just tapped the notification body) — open/view
-  if (!action || action === 'view') {
-    event.waitUntil(openOrFocusWindow(url || '/'));
-    return;
-  }
+  // Any click marks the notification read. The page does it (NotificationCenter reads
+  // ?notificationId=): only the page holds the access token and knows the API's host, so a
+  // fetch from here went to the app's own origin without a token and never reached the API.
+  const base = url || '/';
 
   // Actionable buttons — open page with ?action= param (same as in-app panel)
   if (['approve', 'reject', 'refer_back', 'revise'].includes(action)) {
-    const separator = url?.includes('?') ? '&' : '?';
-    const targetUrl = `${url}${separator}action=${action}`;
-    event.waitUntil(openOrFocusWindow(targetUrl));
+    event.waitUntil(openOrFocusWindow(withQuery(base, { action, notificationId })));
     return;
   }
 
-  // Fallback — open the action URL
-  event.waitUntil(openOrFocusWindow(url || '/'));
+  // The body (no action button), View, or any other action — open the action URL
+  event.waitUntil(openOrFocusWindow(withQuery(base, { notificationId })));
 });
+
+/** `url` with each set value of `params` appended to its query string. */
+function withQuery(url, params) {
+  const pairs = Object.entries(params).filter(([, value]) => value != null && value !== '');
+  if (!pairs.length) return url;
+  const query = pairs.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+  return `${url}${url.includes('?') ? '&' : '?'}${query}`;
+}
 
 function openOrFocusWindow(url) {
   return self.clients

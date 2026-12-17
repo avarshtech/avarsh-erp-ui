@@ -25,8 +25,9 @@ export const getNotifications = (page = 0, size = 20, filters = {}) =>
 export const getUnreadCount = (config = {}) =>
   axiosInstance.get(`${BASE}/unread-count`, config).then((res) => res.data);
 
-export const markAsRead = (id) =>
-  axiosInstance.patch(`${BASE}/${id}/read`);
+// `config` carries request options such as { silent: true } (a read made for the user, not by them)
+export const markAsRead = (id, config = {}) =>
+  axiosInstance.patch(`${BASE}/${id}/read`, null, config);
 
 export const markAsUnread = (id) =>
   axiosInstance.patch(`${BASE}/${id}/unread`);
