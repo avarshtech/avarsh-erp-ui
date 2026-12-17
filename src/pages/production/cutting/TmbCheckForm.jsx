@@ -14,6 +14,7 @@ import {
 import { tmbRowInTolerance } from './tmbUtils';
 import TmbCheckGrid from './TmbCheckGrid';
 import { CUTTING, canSave } from '../shared/productionRights';
+import { withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 
 const layLabel = (l) => `${l.layRef} · ${l.markerNo || ''} · ${l.cuttingPoNo}`;
 // The newest lays, then the server's matches for a Cut PO number typed, so an older lay can still be checked.
@@ -39,7 +40,7 @@ const TmbCheckForm = () => {
     Promise.all([isEdit ? getTmbCheck(id) : Promise.resolve(null), getCutPos()])
       .then(([record, pos]) => {
         setCutPos(pos);
-        setCheck(record || {
+        setCheck(record ? { ...record, rows: withRowKeys(record.rows) } : {
           layAuditId: null, cuttingPoId: null, layNo: null, checkDate: dayjs().format('YYYY-MM-DD'),
           grain: '', approvedPattern: '', cuttingMc: '', qcSign: '', status: 'PENDING', rows: [],
         });
@@ -77,7 +78,7 @@ const TmbCheckForm = () => {
     if (failedRows.length === 0 && !check.qcSign) return message.warning('QC sign is required to close the check');
     setSaving(true);
     try {
-      const saved = await saveTmbCheck({ ...check, id: check.id });
+      const saved = await saveTmbCheck({ ...check, id: check.id, rows: withoutRowKeys(check.rows) });
       message.success(`TMB check for ${saved.layRef} saved as ${saved.status.toLowerCase()}`);
       navigate('/production/cutting?tab=tmb');
     } catch (e) {
@@ -149,7 +150,7 @@ const TmbCheckForm = () => {
           title="Part & Size Measurements (cm)"
           extra={(
             <Button icon={<PlusOutlined />} size="small"
-              onClick={() => patch({ rows: [...check.rows, { part: null, size: null, top: null, middle: null, bottom: null, pcs: null, comment: 'OK', action: 'Accept' }] })}>
+              onClick={() => patch({ rows: [...check.rows, withRowKey({ part: null, size: null, top: null, middle: null, bottom: null, pcs: null, comment: 'OK', action: 'Accept' })] })}>
               Add Row
             </Button>
           )}

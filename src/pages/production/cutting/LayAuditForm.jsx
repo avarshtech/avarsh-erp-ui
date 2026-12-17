@@ -10,6 +10,7 @@ import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import { getLayAudit, saveLayAudit, getCutPos, getRolls, listMarkersForPo, nextLayNo } from '../../../services/production/cuttingService';
 import LayAuditRollGrid from './LayAuditRollGrid';
 import { CUTTING, canSave } from '../shared/productionRights';
+import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -37,7 +38,7 @@ const LayAuditForm = () => {
     Promise.all([isEdit ? getLayAudit(id) : Promise.resolve(null), getCutPos()])
       .then(([record, pos]) => {
         setCutPos(pos);
-        setLay(record || {
+        setLay(record ? { ...record, rolls: withRowKeys(record.rolls) } : {
           cuttingPoId: defaultCutPoId(pos), markerId: null, layNo: null, layDate: dayjs().format('YYYY-MM-DD'),
           layLength: null, plies: null, width: null, startTime: null, endTime: null, rolls: [],
         });
@@ -80,7 +81,7 @@ const LayAuditForm = () => {
     if (!lay.rolls.length) return message.warning('Add at least one roll to the lay');
     setSaving(true);
     try {
-      const saved = await saveLayAudit({ ...lay, id: lay.id });
+      const saved = await saveLayAudit({ ...lay, id: lay.id, rolls: withoutRowKeys(lay.rolls) });
       message.success(`${saved.layRef} saved`);
       navigate('/production/cutting?tab=lay-audit');
     } catch (e) {

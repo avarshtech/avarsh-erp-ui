@@ -4,8 +4,9 @@ import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { FormSelect } from '../../../components/form';
 import { HOURS } from '../../../utils/sewingConstants';
 import { rowTotal, completedOf } from '../../../utils/sewingCalc';
+import { rowKeyOf, withRowKey } from '../shared/rowKeys';
 
-const blankRow = () => ({
+const blankRow = () => withRowKey({
   operatorId: null, operationId: null,
   hr1: null, hr2: null, hr3: null, hr4: null, hr5: null, hr6: null, hr7: null, hr8: null, ot: null,
 });
@@ -83,7 +84,7 @@ const HourlyGrid = ({ sheet, operators, operations, lastOperationId, targetPerDa
       )}
     >
       <Table
-        rowKey={(r) => sheet.rows.indexOf(r)}
+        rowKey={rowKeyOf}
         size="small"
         columns={columns}
         dataSource={sheet.rows}

@@ -8,8 +8,9 @@ import { getActiveParts } from '../../../services/master/partsService';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveReplacement } from '../../../services/production/sewingService';
 import { incompleteRowMessage, rowComplete } from '../shared/incompleteRows';
+import { rowKeyOf, withRowKey, withoutRowKeys } from '../shared/rowKeys';
 
-const blankPart = () => ({ size: null, serialNo: '', partId: null, reason: null, pieces: null });
+const blankPart = () => withRowKey({ size: null, serialNo: '', partId: null, reason: null, pieces: null });
 
 /** What a rejected part needs before it can go to cutting; the bundle serial is optional. */
 const PART_FIELDS = [
@@ -105,7 +106,7 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
         lineId,
         requestDate: dayjs().format('YYYY-MM-DD'),
         requestedBy: requestedBy || null,
-        parts: valid,
+        parts: withoutRowKeys(valid),
       });
       message.success(`${saved.requestNo} sent to cutting — ${saved.totalPieces} pcs`);
       setParts([]); setOrderId(null); setLineId(null); setRequestedBy('');
@@ -146,7 +147,7 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
           Add Rejected Part
         </Button>
       </Space>
-      <Table rowKey={(r) => parts.indexOf(r)} size="small" columns={columns} dataSource={parts} pagination={false}
+      <Table rowKey={rowKeyOf} size="small" columns={columns} dataSource={parts} pagination={false}
         locale={{ emptyText: 'Log each rejected piece with its bundle serial for traceability' }} />
     </Drawer>
   );

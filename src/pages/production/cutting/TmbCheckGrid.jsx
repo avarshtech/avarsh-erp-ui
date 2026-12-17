@@ -5,6 +5,7 @@ import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import { getActiveParts } from '../../../services/master/partsService';
 import { tmbRowInTolerance } from './tmbUtils';
+import { rowKeyOf } from '../shared/rowKeys';
 
 const POSITIONS = ['top', 'middle', 'bottom'];
 
@@ -75,7 +76,7 @@ const TmbCheckGrid = ({ check, sizes, onChange }) => {
 
   return (
     <Table
-      rowKey={(r) => check.rows.indexOf(r)}
+      rowKey={rowKeyOf}
       size="small"
       columns={columns}
       dataSource={check.rows}

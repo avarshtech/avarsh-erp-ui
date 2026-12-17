@@ -17,6 +17,7 @@ import {
 import MeasurementChartUpload from './MeasurementChartUpload';
 import { SEWING, can } from '../shared/productionRights';
 import useInspectorPicker from './useInspectorPicker';
+import { rowKeyOf, withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -58,7 +59,7 @@ const MeasurementReportForm = () => {
         ]);
         setOrders(ords);
         const first = ords.find((o) => o.id === defaultOrderId(ords));
-        setReport(record || {
+        setReport(record ? { ...record, points: withRowKeys(record.points) } : {
           orderId: first?.id,
           stage: null,
           size: first?.sizes?.[0],
@@ -92,7 +93,7 @@ const MeasurementReportForm = () => {
   const loadPoints = useCallback(async (orderId, size) => {
     if (!orderId || !size) return;
     try {
-      const points = await getMeasurementOpeningPoints(orderId, size);
+      const points = withRowKeys(await getMeasurementOpeningPoints(orderId, size));
       patch({ points });
       if (!points.length) message.warning('No measurement chart uploaded for this style yet');
     } catch { message.error('Failed to load the measurement chart'); }
@@ -174,7 +175,7 @@ const MeasurementReportForm = () => {
     if (!report.points.length) return message.warning('Load or add at least one measurement point');
     setSaving(true);
     try {
-      const saved = await saveMeasurement(report);
+      const saved = await saveMeasurement({ ...report, points: withoutRowKeys(report.points) });
       message.success(`${saved.reportNo} saved — overall ${saved.result.replace('_', ' ')}`);
       navigate('/production/sewing?tab=measurement');
     } catch (e) {
@@ -251,10 +252,10 @@ const MeasurementReportForm = () => {
               title="No measurement chart for this style and size"
               description="Upload the buyer's chart above, or add the points by hand below." />
           )}
-          <Table rowKey={(r) => report.points.indexOf(r)} size="small" columns={columns}
+          <Table rowKey={rowKeyOf} size="small" columns={columns}
             dataSource={report.points} pagination={false} scroll={{ x: 920 }} />
           <Button icon={<PlusOutlined />} size="small" style={{ marginTop: 12 }}
-            onClick={() => patch({ points: [...report.points, { point: '', spec: null, tolerance: 0.5, actual: null, remarks: '', manual: true }] })}>
+            onClick={() => patch({ points: [...report.points, withRowKey({ point: '', spec: null, tolerance: 0.5, actual: null, remarks: '', manual: true })] })}>
             Add Measurement Point
           </Button>
         </Card>

@@ -4,6 +4,7 @@ import { PlusOutlined, DeleteOutlined, ImportOutlined } from '@ant-design/icons'
 import { FormSelect } from '../../../components/form';
 import useSewingMasters from '../../../hooks/useSewingMasters';
 import { operationTargetPerHour, pitchOf, totalSamOf, operationRateTotal } from '../../../utils/sewingCalc';
+import { rowKeyOf, withRowKey } from '../shared/rowKeys';
 
 /**
  * PRD 4.1.2 + 4.1.3 — operation breakdown with SAM per operation and a
@@ -99,14 +100,14 @@ const OperationBreakdownGrid = ({ plan, onChange, onLoadSamSheet }) => {
           <Button icon={<PlusOutlined />} size="small"
             onClick={() => onChange((prev) => ({
               ...prev,
-              operations: [...prev.operations, { seq: prev.operations.length + 1, operationId: null, machineTypeId: null, sam: null, rate: null }],
+              operations: [...prev.operations, withRowKey({ seq: prev.operations.length + 1, operationId: null, machineTypeId: null, sam: null, rate: null })],
             }))}>
             Add Operation
           </Button>
         </Space>
       )}
     >
-      <Table rowKey={(r) => plan.operations.indexOf(r)} size="small" columns={columns} dataSource={plan.operations} pagination={false} scroll={{ x: 1000 }}
+      <Table rowKey={rowKeyOf} size="small" columns={columns} dataSource={plan.operations} pagination={false} scroll={{ x: 1000 }}
         locale={{ emptyText: 'Load the style’s SAM sheet, or add operations with SAM values — the balancing bars reveal the bottleneck' }}
         footer={() => (
           <Space size="large" wrap>

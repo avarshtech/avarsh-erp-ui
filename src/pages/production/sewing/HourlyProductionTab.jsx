@@ -12,6 +12,10 @@ import {
 } from '../../../services/production/sewingService';
 import HourlyGrid from './HourlyGrid';
 import { SEWING, can } from '../shared/productionRights';
+import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+
+/** A sheet as the grid edits it: every row with its client key. */
+const keyedSheet = (sheet) => ({ ...sheet, rows: withRowKeys(sheet.rows) });
 
 const LIGHT_KEY = { GREEN: 'green', YELLOW: 'yellow', RED: 'red' };
 
@@ -79,7 +83,7 @@ const HourlyProductionTab = () => {
     try {
       const loadedSheet = await getHourlySheet(slot);
       if (sheetRequest.current !== request) return;
-      setSheet(loadedSheet); setSheetSlot(slot); setOpened(true);
+      setSheet(keyedSheet(loadedSheet)); setSheetSlot(slot); setOpened(true);
     } catch {
       if (sheetRequest.current !== request) return;
       setSheetFailed(true);
@@ -138,7 +142,7 @@ const HourlyProductionTab = () => {
     shiftId: sheetSlot.shiftId,
     presentOperators: sheet.presentOperators,
     remarks: sheet.remarks,
-    rows: sheet.rows,
+    rows: withoutRowKeys(sheet.rows),
   }), [sheet, sheetSlot]);
 
   const handleSave = async () => {
@@ -152,7 +156,7 @@ const HourlyProductionTab = () => {
         conflicts.forEach((c) => message.error(c.message));
         return;
       }
-      setSheet(await saveHourlySheet(toPayload()));
+      setSheet(keyedSheet(await saveHourlySheet(toPayload())));
       setDirty(false);
       message.success('Hourly production saved');
     } catch (e) {

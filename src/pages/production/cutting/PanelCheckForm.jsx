@@ -14,6 +14,7 @@ import {
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { buildPanelCheckColumns } from './panelCheckColumns';
 import { CUTTING, canSave } from '../shared/productionRights';
+import { rowKeyOf, withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 
 // The newest panel issues, then the server's matches for a Panel PO number or process typed.
 const fetchIssues = (search) => listPanelIssues({ search, size: PICKER_SIZE });
@@ -41,8 +42,8 @@ const PanelCheckForm = () => {
     Promise.all([isEdit ? getPanelCheck(id) : Promise.resolve(null), getCutPos()])
       .then(([saved, pos]) => {
         setCutPos(pos);
-        setCheck(saved
-          || { panelIssueId: null, cuttingPoId: null, processName: null, checkDate: dayjs().format('YYYY-MM-DD'), correspondence: '', status: 'PENDING', rows: [] });
+        setCheck(saved ? { ...saved, rows: withRowKeys(saved.rows) }
+          : { panelIssueId: null, cuttingPoId: null, processName: null, checkDate: dayjs().format('YYYY-MM-DD'), correspondence: '', status: 'PENDING', rows: [] });
       })
       .catch(() => message.error('Failed to load panel check'))
       .finally(() => setLoading(false));
@@ -77,7 +78,7 @@ const PanelCheckForm = () => {
     const issue = issues.rows.find((i) => i.id === panelIssueId);
     patch({
       panelIssueId, cuttingPoId: issue?.cuttingPoId, processName: issue?.processName,
-      rows: (issue?.lines || []).map((l, i) => ({
+      rows: (issue?.lines || []).map((l, i) => withRowKey({
         size: l.size, orderRange: `1-${l.issueQty}`, bundleRange: `Lot-${i + 1}`, qty: l.issueQty,
         verified: false, quality: null, comments: '', action: null, qcSign: '',
       })),
@@ -99,7 +100,7 @@ const PanelCheckForm = () => {
     setSaving(true);
     try {
       // The verdict is the server's: any verified row that was not accepted fails the lot.
-      const saved = await savePanelCheck({ ...check, id: check.id });
+      const saved = await savePanelCheck({ ...check, id: check.id, rows: withoutRowKeys(check.rows) });
       message.success(`Panel check saved as ${saved.status.toLowerCase()}`);
       navigate('/production/cutting?tab=external');
     } catch (e) {
@@ -163,12 +164,12 @@ const PanelCheckForm = () => {
           )}
           extra={(
             <Button icon={<PlusOutlined />} size="small"
-              onClick={() => patch({ rows: [...check.rows, { size: po?.sizes?.[0], orderRange: '', bundleRange: '', qty: null, verified: false, quality: null, comments: '', action: null, qcSign: '' }] })}>
+              onClick={() => patch({ rows: [...check.rows, withRowKey({ size: po?.sizes?.[0], orderRange: '', bundleRange: '', qty: null, verified: false, quality: null, comments: '', action: null, qcSign: '' })] })}>
               Add Range
             </Button>
           )}
         >
-          <Table rowKey={(r) => check.rows.indexOf(r)} size="small" columns={columns} dataSource={check.rows} pagination={false} scroll={{ x: 1250 }}
+          <Table rowKey={rowKeyOf} size="small" columns={columns} dataSource={check.rows} pagination={false} scroll={{ x: 1250 }}
             rowClassName={(r) => (r.quality && r.quality !== 'OK' ? 'row-shortage' : '')}
             locale={{ emptyText: 'Select a panel issue to load its size ranges' }} />
         </Card>

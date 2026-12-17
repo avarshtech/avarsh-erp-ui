@@ -15,6 +15,10 @@ import {
 import SewingStatusTag from './SewingStatusTag';
 import OperationBreakdownGrid from './OperationBreakdownGrid';
 import { SEWING, can, canSave } from '../shared/productionRights';
+import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+
+/** A plan as the breakdown grid edits it: every operation with its client key. */
+const keyedPlan = (plan) => ({ ...plan, operations: withRowKeys(plan.operations) });
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -53,7 +57,7 @@ const SewingPlanForm = () => {
         setOrders(ords);
         const opening = ords.find((o) => o.id === defaultOrderId(ords));
         setDirty(false);
-        setPlan(record || {
+        setPlan(record ? keyedPlan(record) : {
           orderId: opening?.id, lineId: null, planDate: dayjs().format('YYYY-MM-DD'),
           startDate: dayjs().add(3, 'day').format('YYYY-MM-DD'), endDate: dayjs().add(25, 'day').format('YYYY-MM-DD'),
           totalQty: opening?.orderQty, operators: 6, helpers: 2, workingHours: 8,
@@ -99,7 +103,7 @@ const SewingPlanForm = () => {
     try {
       const suggested = await getSuggestedOperations(plan.orderId);
       if (!suggested.length) return message.info('No SAM sheet is maintained for this style yet');
-      patch({ operations: suggested });
+      patch({ operations: withRowKeys(suggested) });
       message.success(`${suggested.length} operations loaded from the SAM sheet`);
     } catch { message.error('Failed to load the SAM sheet'); }
   }, [plan?.orderId, patch, message]);
@@ -107,7 +111,7 @@ const SewingPlanForm = () => {
   const changeStatus = async (status, note) => {
     try {
       // The plan's own command, sent the version the screen holds; the answer carries the new one
-      setPlan(await setPlanStatus(plan.id, status, plan.version, plan.status));
+      setPlan(keyedPlan(await setPlanStatus(plan.id, status, plan.version, plan.status)));
       setDirty(false);
       message.success(note);
     } catch (e) { message.error(e?.response?.data?.message || 'Status change refused'); }
@@ -121,8 +125,8 @@ const SewingPlanForm = () => {
       // The plan in hand decides create or update, never the route: after a create the URL moves to
       // /plan/:id in a router transition, and a Save clicked meanwhile must update the new plan.
       const created = !plan.id;
-      const saved = await savePlan(plan);
-      setPlan(saved);
+      const saved = await savePlan({ ...plan, operations: withoutRowKeys(plan.operations) });
+      setPlan(keyedPlan(saved));
       setDirty(false);
       message.success(`${saved.planNo} saved`);
       if (created) navigate(`/production/sewing/plan/${saved.id}`, { replace: true });

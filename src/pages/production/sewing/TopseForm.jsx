@@ -13,6 +13,7 @@ import { topseTotals } from '../../../utils/sewingCalc';
 import { getTopse, saveTopse, getOrders } from '../../../services/production/sewingService';
 import useInspectorPicker from './useInspectorPicker';
 import { SEWING, can } from '../shared/productionRights';
+import { rowKeyOf, withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -45,7 +46,7 @@ const TopseForm = () => {
           getOrders(),
         ]);
         setOrders(ords);
-        setReport(record || {
+        setReport(record ? { ...record, defects: withRowKeys(record.defects) } : {
           orderId: defaultOrderId(ords), lineId: null, reportDate: dayjs().format('YYYY-MM-DD'),
           totalInspected: null, inspectorId: null, defects: [],
         });
@@ -140,7 +141,7 @@ const TopseForm = () => {
     if (report.defects.some((d) => !d.defectTypeId)) return message.warning('Every defect row needs a type');
     setSaving(true);
     try {
-      const saved = await saveTopse(report);
+      const saved = await saveTopse({ ...report, defects: withoutRowKeys(report.defects) });
       message.success(`${saved.reportNo} saved — DHU ${saved.dhuPct}% (${saved.trafficLight})`);
       navigate('/production/sewing?tab=topse');
     } catch (e) {
@@ -219,12 +220,12 @@ const TopseForm = () => {
               title="Defects Found (hour-wise)"
               extra={(
                 <Button icon={<PlusOutlined />} size="small"
-                  onClick={() => patch({ defects: [...report.defects, { hour: 1, category: defectCategories[0], defectTypeId: null, count: 1, rework: 0 }] })}>
+                  onClick={() => patch({ defects: [...report.defects, withRowKey({ hour: 1, category: defectCategories[0], defectTypeId: null, count: 1, rework: 0 })] })}>
                   Add Defect
                 </Button>
               )}
             >
-              <Table rowKey={(r) => report.defects.indexOf(r)} size="small" columns={columns} dataSource={report.defects} pagination={false}
+              <Table rowKey={rowKeyOf} size="small" columns={columns} dataSource={report.defects} pagination={false}
                 scroll={{ x: 750 }} locale={{ emptyText: 'Log every defect with hour, category, type, count and rework' }} />
             </Card>
           </Col>

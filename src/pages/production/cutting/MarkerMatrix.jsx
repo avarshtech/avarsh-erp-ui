@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import { allowanceQty, totalAllowanceQty } from '../../../utils/cuttingCalc';
+import { rowKeyOf } from '../shared/rowKeys';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -138,7 +139,7 @@ const MarkerMatrix = ({ po, plan, onPatchMarker, onAddMarker, onRemoveMarker, on
       )}
     >
       <Table
-        rowKey={(r) => (r.type === 'marker' ? `m-${r.idx}` : r.type)}
+        rowKey={(r) => (r.type === 'marker' ? rowKeyOf(r) : r.type)}
         size="small"
         columns={columns}
         dataSource={rows}

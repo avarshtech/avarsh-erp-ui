@@ -13,12 +13,13 @@ import CuttingStatusTag from './CuttingStatusTag';
 import MarkerMatrix from './MarkerMatrix';
 import SizeJumpAlert from './SizeJumpAlert';
 import { CUTTING, can, canSave } from '../shared/productionRights';
+import { withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
 );
 
-const blankMarker = () => ({
+const blankMarker = () => withRowKey({
   markerLength: null, markerHeight: null, efficiencyPct: null,
   layPlanDate: null, cutPlanDate: null, cuttingTableId: null, cadFile: '', ratio: {},
 });
@@ -49,7 +50,7 @@ const MarkerPlanForm = () => {
       try {
         const [record, pos] = await Promise.all([isEdit ? getMarkerPlan(id) : Promise.resolve(null), relaxedCutPos()]);
         setCutPos(pos);
-        setPlan(record || {
+        setPlan(record ? { ...record, markers: withRowKeys(record.markers) } : {
           cuttingPoId: defaultCutPoId(pos), planDate: dayjs().format('YYYY-MM-DD'),
           planStartDate: dayjs().format('YYYY-MM-DD'), planEndDate: dayjs().add(10, 'day').format('YYYY-MM-DD'),
           fabricWidthRaw: null, cuttableWidth: null, allowancePct: 5,
@@ -117,7 +118,7 @@ const MarkerPlanForm = () => {
         cuttableWidth: plan.cuttableWidth,
         allowancePct: plan.allowancePct,
         remarks: plan.remarks,
-        markers: plan.markers,
+        markers: withoutRowKeys(plan.markers),
       });
       message.success(`${saved.planNo} saved`);
       navigate('/production/cutting?tab=planning');
