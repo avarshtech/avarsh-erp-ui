@@ -39,7 +39,7 @@ const ConsumptionComparisonPanel = ({ rows = [], mode = 'editable', onChange, ca
       { title: 'BOM /Pc', dataIndex: 'bomPerPc', width: 110, align: 'right', render: (v, r) => withUom((v || 0).toFixed(3), r.perPcUom) },
       { title: 'CAD /Pc', key: 'cad', width: 150, align: 'right',
         render: (_, r, index) => rowCadEditable(index)
-          ? <InputNumber size="small" min={0} precision={3} value={r.cadPerPc} onChange={(v) => handleCad(index, v)} style={{ width: 110 }} suffix={r.perPcUom} {...numericInputProps} />
+          ? <InputNumber size="small" name={`cadPerPc-${r.key}`} aria-label={`CAD per piece ${r.variantCode || r.itemCode}`} min={0} precision={3} value={r.cadPerPc} onChange={(v) => handleCad(index, v)} style={{ width: 110 }} suffix={r.perPcUom} {...numericInputProps} />
           : withUom((r.cadPerPc || 0).toFixed(3), r.perPcUom) },
       { title: 'Variance %', key: 'variance', width: 120, align: 'right',
         render: (_, r) => {

@@ -81,7 +81,7 @@ const MaterialStockPanel = ({ rows = [], materialType = 'fabric', loading = fals
     { title: hint('Allocated', 'Reserved by other production POs: in full for this order, and for another order only what its own stock does not cover'),
       dataIndex: 'allocated', width: 140, align: 'right',
       render: (v, r) => (allocatedEditable
-        ? <InputNumber name={`allocated-${r.key}`} size="small" min={0} value={v} onChange={(val) => handleAllocated(r.key, val)} style={{ width: 120 }} suffix={stockUom(r)} {...numericInputProps} />
+        ? <InputNumber name={`allocated-${r.key}`} aria-label={`Allocated ${r.variantCode || r.itemCode}`} size="small" min={0} value={v} onChange={(val) => handleAllocated(r.key, val)} style={{ width: 120 }} suffix={stockUom(r)} {...numericInputProps} />
         : qty(v, stockUom(r))) },
     { title: 'Available', dataIndex: 'availableBalance', width: 150, align: 'right', render: (v, r) => <Text strong>{qty(v, stockUom(r))}</Text> },
     { title: 'Shortage / Surplus', dataIndex: 'shortageSurplus', width: 160, align: 'right',

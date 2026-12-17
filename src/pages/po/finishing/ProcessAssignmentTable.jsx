@@ -35,6 +35,8 @@ const ProcessAssignmentTable = ({ assignments, onChange, vendors = NO_VENDORS, c
       render: (_, r) => (
         <>
           <Radio.Group
+            name={`mode-${r.processKey}`}
+            aria-label={`${getProcessLabel(r.processKey)} assigned to`}
             optionType="button"
             value={r.mode}
             disabled={Boolean(covered[r.processKey])}
@@ -50,6 +52,8 @@ const ProcessAssignmentTable = ({ assignments, onChange, vendors = NO_VENDORS, c
       render: (_, r) => (
         <>
           <Select
+            name={`vendor-${r.processKey}`}
+            aria-label={`${getProcessLabel(r.processKey)} vendor`}
             style={{ width: '100%' }}
             placeholder="Select vendor"
             disabled={r.mode !== 'OUTSOURCE'}

@@ -341,7 +341,7 @@ const WorkOrderForm = () => {
       <>
         <Space style={{ marginBottom: 12 }} wrap>
           <Text type="secondary">Set same rate for all rows:</Text>
-          <InputNumber min={0} precision={2} value={bulkRate} onChange={setBulkRate} placeholder="Rate / Pc" style={{ width: 140 }} {...numericInputProps} />
+          <InputNumber name="bulkRate" aria-label="Rate per piece for all rows" min={0} precision={2} value={bulkRate} onChange={setBulkRate} placeholder="Rate / Pc" style={{ width: 140 }} {...numericInputProps} />
           <Button onClick={applyBulkRate}>Apply to all</Button>
         </Space>
         <SizeColorMatrix items={items} onChange={onItemsChange} editable allowanceEditable={false} plannedQtyEditable />
