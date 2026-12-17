@@ -19,6 +19,7 @@ import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import useDraftSaveShortcut from '../useDraftSaveShortcut';
 import FeedbackCapture from './FeedbackCapture';
+import { feedbackStateOf } from './feedbackState';
 
 const { Text } = Typography;
 
@@ -144,6 +145,8 @@ const CustomerCommentsPage = () => {
 
   // Never render a previous SR's feedback while the next one loads
   const fresh = detail && detail.id === dialog.id ? detail : null;
+  // Labelled by whether the decision closed the request, never by a decision a draft happens to hold
+  const freshFeedback = fresh ? feedbackStateOf(fresh) : null;
   // Terminal SRs are read-only — the footer then offers Close only
   const feedbackEditable = Boolean(fresh && EDITABLE_STATUSES.includes(fresh.status) && canUpdate);
 
@@ -210,9 +213,8 @@ const CustomerCommentsPage = () => {
     {
       title: 'Feedback', key: 'feedback', width: 115,
       render: (_, record) => {
-        // List rows carry feedbackState, not the feedback record (U335)
-        const state = record.feedbackState
-          ?? (record.feedback ? (record.feedback.decision ? 'RECORDED' : 'DRAFT') : 'NONE');
+        // List rows carry feedbackState, not the feedback record (U335); a draft's decision is not a record
+        const state = feedbackStateOf(record);
         if (state === 'RECORDED') {
           return <Tag color="green" style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}>Recorded</Tag>;
         }
@@ -301,9 +303,9 @@ const CustomerCommentsPage = () => {
           status: (
             <>
               <StatusTag status={fresh.status} config={SR_STATUS_CONFIG} getLabel={getSrStatusLabel} />
-              {fresh.feedback?.decision
+              {freshFeedback === 'RECORDED'
                 ? <Tag color="green">Feedback recorded</Tag>
-                : (fresh.feedback ? <Tag color="gold">Draft saved</Tag> : <Tag>Awaiting feedback</Tag>)}
+                : (freshFeedback === 'DRAFT' ? <Tag color="gold">Draft saved</Tag> : <Tag>Awaiting feedback</Tag>)}
             </>
           ),
           subtitle: [fresh.styleNo, fresh.garmentName, fresh.buyerName].filter(Boolean).join(' • '),
