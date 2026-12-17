@@ -424,7 +424,7 @@ const CostingView = () => {
             columns={fabricColumns}
             pagination={false}
             size="small"
-            rowKey="key"
+            rowKey="id"
             scroll={{ x: 1440 }}
             summary={() => (
               <Table.Summary fixed>
@@ -453,7 +453,7 @@ const CostingView = () => {
       children: (
         <>
           <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>Local Accessories</Text>
-          <Table dataSource={data.localTrims} columns={localTrimColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 860 }}
+          <Table dataSource={data.localTrims} columns={localTrimColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 860 }}
             summary={() => (
               <Table.Summary fixed>
                 <Table.Summary.Row style={summaryRowStyle}>
@@ -465,7 +465,7 @@ const CostingView = () => {
           />
           <Divider style={{ margin: '16px 0' }} />
           <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>Imported Accessories</Text>
-          <Table dataSource={data.importedTrims} columns={importedTrimColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 860 }}
+          <Table dataSource={data.importedTrims} columns={importedTrimColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 860 }}
             summary={() => (
               <Table.Summary fixed>
                 <Table.Summary.Row style={summaryRowStyle}>
@@ -493,7 +493,7 @@ const CostingView = () => {
       style: sectionHeaderStyle('#f59e0b'),
       children: (
         <>
-          <Table dataSource={data.manufacturingRows} columns={mfgColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
+          <Table dataSource={data.manufacturingRows} columns={mfgColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 640 }}
             summary={() => (
               <Table.Summary fixed>
                 <Table.Summary.Row style={summaryRowStyle}>
@@ -519,7 +519,7 @@ const CostingView = () => {
       style: sectionHeaderStyle('#ef4444'),
       children: (
         <>
-          <Table dataSource={data.overheadRows} columns={overheadColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
+          <Table dataSource={data.overheadRows} columns={overheadColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 640 }}
             summary={() => (
               <Table.Summary fixed>
                 <Table.Summary.Row style={summaryRowStyle}>
