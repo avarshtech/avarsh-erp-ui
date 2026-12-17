@@ -36,15 +36,18 @@ const STOCK_LABEL = { CUTTING: 'Fabric Stock', WORK_ORDER: 'Trim Stock', FINISHI
 // List rows carry no approval history; the record read by id does (U152)
 const FETCH_FULL = { CUTTING: getCuttingPo, WORK_ORDER: getWorkOrder, FINISHING: getFinishingPo };
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB') : '—');
+const NO_ROWS = [];
 const money = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
 
 /** Generic read-only PO view modal reused by all three PO lists. */
 const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const [stockRows, setStockRows] = useState([]);
+  // The stock and PP status as read for one record, shown only with that record: opening another PO never shows
+  // the previous one's Shortage or PP state (nor enables its Submit) while its own are read (U184)
+  const [stock, setStock] = useState({ of: null, rows: NO_ROWS });
   const [printing, setPrinting] = useState(false);
-  const [ppStatus, setPpStatus] = useState(null);
+  const [pp, setPp] = useState({ of: null, status: null });
   const [full, setFull] = useState(null);
   // A Cutting PO's CAD marker as stored in file storage (U150); older POs hold only its name
   const [markerFile, setMarkerFile] = useState(null);
@@ -55,11 +58,15 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
     if (!open || !record?.orderId) return;
     let active = true;
     // The PO's own reservation is not counted against it, so an approved PO is not shown short (U147)
+    // A failed read counts as read, with nothing in it: the interceptor has said why
     getStockByBom(record, KIND[poType], {
       cadPerPc: record.cadConsumptionPerPc, plannedQty: record.totalPlannedQty, branchId: record.branchId,
       excludeType: ENGINE_ENTITY_TYPE[poType], excludePoId: record.id,
-    }).then((rows) => active && setStockRows(rows));
-    getPpApprovalStatus(record.orderId).then((s) => active && setPpStatus(s));
+    }).then((rows) => active && setStock({ of: record, rows }))
+      .catch(() => active && setStock({ of: record, rows: NO_ROWS }));
+    getPpApprovalStatus(record.orderId)
+      .then((s) => active && setPp({ of: record, status: s }))
+      .catch(() => active && setPp({ of: record, status: null }));
     return () => { active = false; };
   }, [open, record, poType]);
 
@@ -83,6 +90,9 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
 
   if (!record) return null;
 
+  const stockRows = stock.of === record ? stock.rows : NO_ROWS;
+  const stockLoading = Boolean(open && record.orderId) && stock.of !== record;
+  const ppStatus = pp.of === record ? pp.status : null;
   const ppApproved = isPpApproved(ppStatus);
   const hasShortage = stockRows.some((r) => r.shortageSurplus < 0);
   // Consumption is settled on the cutting PO; the work order only carries it over
@@ -153,7 +163,9 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
           </Descriptions.Item>
         )}
         <Descriptions.Item label="Material Readiness">
-          <Tag color={hasShortage ? 'red' : 'green'}>{hasShortage ? 'Shortage' : 'Stock OK'}</Tag>
+          {stockLoading
+            ? <Tag>Checking stock…</Tag>
+            : <Tag color={hasShortage ? 'red' : 'green'}>{hasShortage ? 'Shortage' : 'Stock OK'}</Tag>}
         </Descriptions.Item>
         <Descriptions.Item label="PO Value">₹ {money(grandTotal)}</Descriptions.Item>
         {(markerFile || record.markerFileUrl) && (
@@ -175,7 +187,7 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
   const tabs = [
     { key: 'overview', label: 'Overview', children: overview },
     { key: 'matrix', label: 'Size-Color Matrix', children: <SizeColorMatrix items={matrixItems} onChange={() => {}} editable={false} /> },
-    { key: 'stock', label: STOCK_LABEL[poType], children: <MaterialStockPanel rows={stockRows} materialType={KIND[poType]} /> },
+    { key: 'stock', label: STOCK_LABEL[poType], children: <MaterialStockPanel rows={stockRows} materialType={KIND[poType]} loading={stockLoading} /> },
     { key: 'history', label: 'Approval History',
       children: <ProductionEngineHistory entityType={ENGINE_ENTITY_TYPE[poType]} entityId={record.id}
         legacyHistory={legacyHistoryOf(full?.id === record.id ? full : record)} /> },

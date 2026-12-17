@@ -52,6 +52,8 @@ const CuttingPoForm = () => {
   const [items, setItems] = useState([]);
   const [consumption, setConsumption] = useState([]);
   const [stock, setStock] = useState([]);
+  // The stock panel spins while its latest read is out, rather than reading 'No stock data' (U184)
+  const [stockLoading, setStockLoading] = useState(false);
   const [ppStatus, setPpStatus] = useState(null);
   const [coverage, setCoverage] = useState(null);
   const [allowanceWarn, setAllowanceWarn] = useState(null);
@@ -79,9 +81,11 @@ const CuttingPoForm = () => {
   // and the shortage include them (U128). branchId: the branch the PO is made at, once known (U148).
   const loadStock = useCallback((o, opts) => {
     const mine = ++stockRequest.current;
+    setStockLoading(true);
     return getStockByBom(o, 'fabric', opts)
       .then((rows) => { if (mine === stockRequest.current) setStock(rows); })
-      .catch(() => { /* the interceptor has said why; the panel keeps its rows */ });
+      .catch(() => { /* the interceptor has said why; the panel keeps its rows */ })
+      .finally(() => { if (mine === stockRequest.current) setStockLoading(false); });
   }, []);
 
   // plannedQty: the PO's total when editing; a fresh order's own planned rows otherwise.
@@ -351,7 +355,7 @@ const CuttingPoForm = () => {
       </>
     ) },
     { key: 'stock', label: 'Fabric Stock', disabled: !order, children: (
-      <MaterialStockPanel rows={stock} materialType="fabric" onShortageChange={setHasShortage} />
+      <MaterialStockPanel rows={stock} materialType="fabric" loading={stockLoading} onShortageChange={setHasShortage} />
     ) },
   ];
 

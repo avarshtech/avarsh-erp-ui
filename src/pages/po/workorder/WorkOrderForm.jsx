@@ -51,6 +51,8 @@ const WorkOrderForm = () => {
   const [cuttingPo, setCuttingPo] = useState(null);
   const [items, setItems] = useState([]);
   const [stock, setStock] = useState([]);
+  // The stock panel spins while its latest read is out, rather than reading 'No stock data' (U184)
+  const [stockLoading, setStockLoading] = useState(false);
   const [ppStatus, setPpStatus] = useState(null);
   const [lines, setLines] = useState([]);
   const [coverage, setCoverage] = useState(null);
@@ -90,9 +92,11 @@ const WorkOrderForm = () => {
   // The server's reservation-aware figures, unchanged (U128); branchId: where the work order is made, once known (U148)
   const loadStock = useCallback((o, opts) => {
     const mine = ++stockRequest.current;
+    setStockLoading(true);
     return getStockByBom(o, 'trim', opts)
       .then((rows) => { if (mine === stockRequest.current) setStock(rows); })
-      .catch(() => { /* the interceptor has said why; the panel keeps its rows */ });
+      .catch(() => { /* the interceptor has said why; the panel keeps its rows */ })
+      .finally(() => { if (mine === stockRequest.current) setStockLoading(false); });
   }, []);
 
   // branchId: the edited Work Order's own; a new one's is its cutting PO's, not known yet.
@@ -344,7 +348,7 @@ const WorkOrderForm = () => {
       </>
     ) },
     { key: 'stock', label: 'Trim Stock', disabled: !order, children: (
-      <MaterialStockPanel rows={stock} materialType="trim" onShortageChange={setHasShortage} />
+      <MaterialStockPanel rows={stock} materialType="trim" loading={stockLoading} onShortageChange={setHasShortage} />
     ) },
   ];
 
