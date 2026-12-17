@@ -200,14 +200,16 @@ const SampleInvoiceForm = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, dispatchId, message]);
 
+  // The company profile's defaults for a new invoice. They are set directly, not through patch(): they are
+  // not the user's edits, so a brand-new invoice is not dirty, and Close or a type switch asks nothing.
   useEffect(() => {
     if (!loading && profile.exporterCountry && inv && !id) {
-      patch({ countryOfOrigin: profile.exporterCountry });
+      setInv((prev) => ({ ...prev, countryOfOrigin: profile.exporterCountry }));
     }
     // Exporter's Ref defaults to the IEC number and is saved with the invoice, so a
     // later change to the company profile does not rewrite it; the user may override it.
     if (!loading && profile.extra?.iecNumber && inv && !id && inv.exporterRef == null) {
-      patch({ exporterRef: profile.extra.iecNumber });
+      setInv((prev) => ({ ...prev, exporterRef: profile.extra.iecNumber }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, profile.exporterCountry]);
