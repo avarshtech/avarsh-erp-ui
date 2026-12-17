@@ -17,6 +17,7 @@ import {
   Divider,
   Select,
   DatePicker,
+  Popconfirm,
 } from 'antd';
 import {
   PlusOutlined,
@@ -25,6 +26,7 @@ import {
   BankOutlined,
   EnvironmentOutlined,
   SafetyCertificateOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons';
 import { ActionButton, DeleteConfirm } from '../../components/buttons';
 import StatusBadge from '../../components/StatusBadge';
@@ -33,6 +35,7 @@ import dayjs from 'dayjs';
 import { getActiveUnits } from '../../services/master/unitService';
 import {
   getBuyers,
+  getBuyerById,
   createBuyer,
   updateBuyer,
   deleteBuyer,
@@ -42,8 +45,12 @@ import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
 import { COUNTRIES, getCountryISO2 } from '../../utils/countries';
 import { lookupPostalCode } from '../../services/master/locationService';
+import { findOpenOrders, describeOrders } from './buyerOpenOrders';
 
 const { Text, Title } = Typography;
+
+const sortNewestFirst = (list) => list.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+const isActiveBuyer = (b) => b?.active !== false;
 
 // Validation patterns
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -61,7 +68,6 @@ const BuyerMaster = () => {
   const {
     buyers: storeBuyers,
     setData,
-    isCacheValid,
     setLoading: setStoreLoading,
     addItem,
     updateItem,
@@ -107,23 +113,18 @@ const BuyerMaster = () => {
   // returned by the API, and can't edit it (API ignores the submitted value too).
   const sensitiveFieldsLocked = !!editingBuyer && !isAdmin;
 
-  // Fetch buyers with store caching
-  const fetchBuyers = useCallback(async (force = false) => {
-    if (!force && isCacheValid('buyers') && storeBuyers.length > 0) {
-      setBuyers(storeBuyers);
-      return;
-    }
-
+  // The master lists every buyer, inactive ones too, so a deactivated buyer can be activated again
+  // (U290). The shared store feeds buyer pickers, so it gets the active buyers only.
+  const fetchBuyers = useCallback(async () => {
+    if (storeBuyers.length > 0) setBuyers((cur) => (cur.length ? cur : sortNewestFirst(storeBuyers)));
     setLoading(true);
     setStoreLoading('buyers', true);
     try {
-      const response = await getBuyers();
-      let data = Array.isArray(response) ? response : response?.content || response?.data || [];
-      if (Array.isArray(data)) {
-        data = data.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-      }
+      const response = await getBuyers({ includeInactive: true });
+      const list = Array.isArray(response) ? response : response?.content || response?.data || [];
+      const data = sortNewestFirst(Array.isArray(list) ? list : []);
       setBuyers(data);
-      setData('buyers', data);
+      setData('buyers', data.filter(isActiveBuyer));
     } catch {
       message.error('Failed to load buyers');
       setBuyers([]);
@@ -131,19 +132,11 @@ const BuyerMaster = () => {
       setLoading(false);
       setStoreLoading('buyers', false);
     }
-  }, [storeBuyers, isCacheValid, setData, setStoreLoading]);
+  }, [storeBuyers, setData, setStoreLoading]);
 
   useEffect(() => {
     fetchBuyers();
   }, []);
-
-  // Sync local state with store
-  useEffect(() => {
-    if (storeBuyers.length > 0) {
-      const sorted = storeBuyers.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-      setBuyers(sorted);
-    }
-  }, [storeBuyers]);
 
   // Filtered data based on search
   const filteredBuyers = useMemo(() => {
@@ -190,17 +183,57 @@ const BuyerMaster = () => {
     setUnsavedChanges(false);
   };
 
-  // Deactivate: the API's delete only sets the buyer inactive (and refuses one with orders); the list
-  // returns active buyers only, so it leaves the list (U290)
-  const handleDelete = async (id) => {
-    setDeletingId(id);
+  // Deactivate: offered only while none of the buyer's orders is open or in progress (owner decision,
+  // U290). The API's delete sets the buyer inactive; it stays in this list as Inactive and leaves every
+  // picker. A look-up that fails leaves the decision to the API, which checks again.
+  const setBuyerActive = (id, active) => setBuyers((prev) => prev.map((b) => (
+    Number(b.id) === Number(id) ? { ...b, active } : b
+  )));
+
+  const handleDelete = async (record) => {
+    setDeletingId(record.id);
     try {
-      await deleteBuyer(id);
-      removeItem('buyers', id);
+      const open = await findOpenOrders(record).catch(() => []);
+      if (open.length > 0) {
+        modal.warning({
+          title: `${record.name} has open orders`,
+          content: `Complete or cancel ${open.length === 1 ? 'its open order' : `its ${open.length} open orders`} `
+            + `(${describeOrders(open)}) before deactivating this buyer.`,
+        });
+        return;
+      }
+      await deleteBuyer(record.id);
+      removeItem('buyers', record.id);
+      setBuyerActive(record.id, false);
+      if (viewingBuyer && Number(viewingBuyer.id) === Number(record.id)) setViewingBuyer({ ...viewingBuyer, active: false });
       message.success('Buyer deactivated');
     } catch (error) {
       // Error toast already shown by axiosInstance interceptor
       console.error('Failed to deactivate buyer:', error);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Activate: the buyer is read afresh (its deactivation moved its version on) and saved back as it is,
+  // active again; it returns to every picker
+  const handleActivate = async (record) => {
+    setDeletingId(record.id);
+    try {
+      const current = (await getBuyerById(record.id)) || record;
+      const response = await updateBuyer({
+        ...current,
+        active: true,
+        approvedUnits: (current.approvedUnits || []).filter((u) => u.unitId),
+        shippingLocations: (current.shippingLocations || []).map((loc) => ({ ...loc, active: loc.active !== false })),
+      });
+      const saved = { ...current, ...(response?.data || response || {}), active: true };
+      setBuyers((prev) => prev.map((b) => (Number(b.id) === Number(record.id) ? saved : b)));
+      addItem('buyers', saved);
+      if (viewingBuyer && Number(viewingBuyer.id) === Number(record.id)) setViewingBuyer(saved);
+      message.success('Buyer activated');
+    } catch {
+      // The axiosInstance interceptor has already shown the error
     } finally {
       setDeletingId(null);
     }
@@ -234,7 +267,8 @@ const BuyerMaster = () => {
       if (editingBuyer) {
         const response = await updateBuyer({ ...buyerData, id: editingBuyer.id, version: editingBuyer.version });
         const updatedBuyer = response?.data || response || { ...buyerData, id: editingBuyer.id };
-        updateItem('buyers', editingBuyer.id, updatedBuyer);
+        // Pickers hold active buyers only: an inactive buyer's edit stays out of the shared store
+        if (isActiveBuyer(updatedBuyer)) updateItem('buyers', editingBuyer.id, updatedBuyer);
         setBuyers((prev) => {
           const arr = Array.isArray(prev) ? prev.slice() : [];
           const exists = arr.some((b) => Number(b.id) === Number(updatedBuyer.id));
@@ -264,7 +298,7 @@ const BuyerMaster = () => {
 
       // Invalidate cache and refresh
       try { invalidateCache && invalidateCache('buyers'); } catch { /* ignore */ }
-      try { await fetchBuyers(true); } catch { /* ignore */ }
+      try { await fetchBuyers(); } catch { /* ignore */ }
 
       setModalVisible(false);
       form.resetFields();
@@ -439,13 +473,24 @@ const BuyerMaster = () => {
           {canDelete && record.active !== false && (
             <DeleteConfirm
               title="Deactivate"
-              description={`Deactivate "${record.name}"? It leaves this list and every buyer picker.`}
+              description={`Deactivate "${record.name}"? It stays here as Inactive and leaves every buyer picker.`}
               okText="Deactivate"
-              onConfirm={() => handleDelete(record.id)}
+              onConfirm={() => handleDelete(record)}
               loading={deletingId === record.id}
             >
               <ActionButton action="delete" tooltip="Deactivate" />
             </DeleteConfirm>
+          )}
+          {canUpdate && record.active === false && (
+            <Popconfirm
+              title="Activate"
+              description={`Activate "${record.name}"? It returns to every buyer picker.`}
+              okText="Activate"
+              onConfirm={() => handleActivate(record)}
+              okButtonProps={{ loading: deletingId === record.id }}
+            >
+              <Button size="small" type="link" icon={<CheckCircleOutlined />} aria-label={`Activate ${record.name}`}>Activate</Button>
+            </Popconfirm>
           )}
         </Space>
       ),

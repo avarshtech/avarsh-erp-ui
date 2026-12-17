@@ -5,8 +5,9 @@ const BASE = '/orders';
 /**
  * Search orders with filters and pagination.
  * GET /api/v1/orders/search
+ * @param {Object} [config] - Request options; { silent: true } for a caller that reports a failure itself
  */
-export const searchOrders = async (params = {}) => {
+export const searchOrders = async (params = {}, config = {}) => {
   const query = new URLSearchParams();
   if (params.search)         query.append('search',         params.search);
   if (params.status)         query.append('status',         params.status);
@@ -19,7 +20,7 @@ export const searchOrders = async (params = {}) => {
   if (params.sort)           query.append('sort',      params.sort);
   if (params.direction)      query.append('direction', params.direction);
 
-  const response = await axiosInstance.get(`${BASE}/search?${query.toString()}`);
+  const response = await axiosInstance.get(`${BASE}/search?${query.toString()}`, config);
   const data = response.data;
   return {
     content:       data.content       || [],

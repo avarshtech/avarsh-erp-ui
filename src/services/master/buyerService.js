@@ -7,8 +7,10 @@ const ENDPOINTS = {
 /**
  * Get all buyers
  */
-export const getBuyers = async () => {
-  const response = await axiosInstance.get(ENDPOINTS.BUYERS);
+export const getBuyers = async ({ includeInactive = false } = {}) => {
+  // The Buyer master asks for inactive buyers too, so a deactivated buyer can be found and activated
+  // again (U290); pickers keep to active buyers. The API answers active buyers only until it reads the flag.
+  const response = await axiosInstance.get(ENDPOINTS.BUYERS, includeInactive ? { params: { includeInactive: true } } : undefined);
   return response.data ?? response;
 };
 

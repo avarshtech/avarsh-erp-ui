@@ -415,5 +415,55 @@ test.describe.serial('Buyer — CRUD', () => {
         await expect(row.first().getByText(/Inactive/i)).toBeVisible();
       }
     });
+
+    // Owner decision on U290: a buyer is deactivated only when none of its orders is open or in progress
+    test('a buyer with an open order is not deactivated, and the screen names the order', async ({ page }) => {
+      const { data } = await api.get('/orders/search', { page: 0, size: 100, sort: 'id', direction: 'desc' });
+      const open = (data?.content || []).find((o) => o.buyerId && !['COMPLETED', 'CANCELLED'].includes(o.status));
+      test.skip(!open, 'the seed has no open order');
+      const { data: buyer } = await api.get(`/buyers/${open.buyerId}`);
+
+      let deleted = false;
+      page.on('request', (r) => { if (r.method() === 'DELETE' && /\/buyers\/\d+$/.test(r.url())) deleted = true; });
+      await searchBuyers(page, buyer.name);
+      const row = page.locator('.ant-table-row').filter({ hasText: buyer.name }).first();
+      await row.locator('.anticon-delete').click();
+      await page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click();
+
+      const dialog = page.locator('.ant-modal-confirm').filter({ hasText: `${buyer.name} has open orders` });
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog).toContainText(open.orderNo);
+      await dialog.getByRole('button', { name: 'OK' }).click();
+      expect(deleted).toBe(false);
+      await expect(row.getByText('Active', { exact: true })).toBeVisible();
+    });
+
+    test('a deactivated buyer stays listed as Inactive and can be activated again', async ({ page }) => {
+      const seed = buyerPayload({ name: `E2E ReactBuyer ${STAMP()}` });
+      const { response, data: created } = await api.post('/buyers', seed);
+      expect(response.ok()).toBeTruthy();
+
+      await goToMasterEntity(page, 'Buyers');
+      await antTableWaitForData(page);
+      await searchBuyers(page, seed.name);
+      const row = page.locator('.ant-table-row').filter({ hasText: seed.name }).first();
+      await row.locator('.anticon-delete').click();
+      await Promise.all([
+        page.waitForResponse((r) => /\/buyers\/\d+$/.test(r.url()) && r.request().method() === 'DELETE'),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click(),
+      ]);
+      await expect(row.getByText('Inactive', { exact: true })).toBeVisible();
+
+      await row.getByRole('button', { name: `Activate ${seed.name}` }).click();
+      const [saved] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/buyers') && r.request().method() === 'POST'),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: 'Activate', exact: true }).click(),
+      ]);
+      expect(saved.status()).toBeLessThan(300);
+      await expect(page.locator('.ant-message').getByText(/Buyer activated/i)).toBeVisible({ timeout: 8000 });
+      await expect(row.getByText('Active', { exact: true })).toBeVisible();
+      const { data: after } = await api.get(`/buyers/${created.id}`);
+      expect(after.active).toBe(true);
+    });
   });
 });
