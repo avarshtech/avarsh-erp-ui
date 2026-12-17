@@ -3,6 +3,7 @@ import { App, Modal, Typography, Row, Col, Statistic, Table, Tag, Empty, Spin, T
 import { BarChartOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { getBuyerPriceTrend } from '../../services/costing/costingService';
+import { trendPricePerPiece, trendStats } from './costingPriceBasis';
 
 const { Text } = Typography;
 
@@ -21,14 +22,9 @@ const BuyerPriceTrendModal = ({ open, onClose, buyerId, buyerName }) => {
     }
   }, [open, buyerId]);
 
-  const stats = useMemo(() => {
-    const prices = data.map((d) => Number(d.finalPriceUsd) || 0).filter((p) => p > 0);
-    if (!prices.length) return null;
-    const min = Math.min(...prices);
-    const max = Math.max(...prices);
-    const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
-    return { min, max, avg, count: prices.length };
-  }, [data]);
+  // In USD per piece once the trend carries each sheet's pricing unit; until then, as sent.
+  const stats = useMemo(() => trendStats(data), [data]);
+  const unit = stats?.perPiece ? ' / pc' : '';
 
   const columns = [
     {
@@ -43,15 +39,17 @@ const BuyerPriceTrendModal = ({ open, onClose, buyerId, buyerName }) => {
     },
     { title: 'Type', dataIndex: 'costingType', width: 60, render: (v) => <Tag>{v || 'FOB'}</Tag> },
     {
-      title: 'FOB Price (USD)', dataIndex: 'finalPriceUsd', width: 160,
-      render: (v) => {
-        const price = Number(v) || 0;
+      title: stats?.perPiece ? 'FOB Price (USD / piece)' : 'FOB Price (USD)', dataIndex: 'finalPriceUsd', width: 160,
+      render: (v, record) => {
+        const price = trendPricePerPiece(record);
         const maxPrice = stats?.max || 1;
         const pct = (price / maxPrice) * 100;
+        // A dozen price shows per piece, beside the others; the tooltip keeps the price as quoted
+        const quoted = record.pricingUnit === 'DOZEN' ? `$ ${(Number(v) || 0).toFixed(2)} per dozen` : `$ ${price.toFixed(2)}`;
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Text strong style={{ minWidth: 60 }}>$ {price.toFixed(2)}</Text>
-            <Tooltip title={`$ ${price.toFixed(2)}`}>
+            <Tooltip title={quoted}>
               <div style={{ flex: 1, height: 16, background: 'var(--bg-tertiary)', borderRadius: 4, overflow: 'hidden' }}>
                 <div style={{ width: `${pct}%`, height: '100%', background: price === stats?.min ? '#10b981' : price === stats?.max ? '#f59e0b' : '#6366f1', borderRadius: 4, transition: 'width 0.3s' }} />
               </div>
@@ -82,13 +80,13 @@ const BuyerPriceTrendModal = ({ open, onClose, buyerId, buyerName }) => {
           {stats && (
             <Row gutter={16} style={{ marginBottom: 16 }}>
               <Col span={6}>
-                <Statistic title="Lowest FOB" value={stats.min} prefix="$" precision={2} styles={{ content: { color: '#10b981', fontSize: 16 } }} />
+                <Statistic title={`Lowest FOB${unit}`} value={stats.min} prefix="$" precision={2} styles={{ content: { color: '#10b981', fontSize: 16 } }} />
               </Col>
               <Col span={6}>
-                <Statistic title="Average FOB" value={stats.avg} prefix="$" precision={2} styles={{ content: { color: '#6366f1', fontSize: 16 } }} />
+                <Statistic title={`Average FOB${unit}`} value={stats.avg} prefix="$" precision={2} styles={{ content: { color: '#6366f1', fontSize: 16 } }} />
               </Col>
               <Col span={6}>
-                <Statistic title="Highest FOB" value={stats.max} prefix="$" precision={2} styles={{ content: { color: '#f59e0b', fontSize: 16 } }} />
+                <Statistic title={`Highest FOB${unit}`} value={stats.max} prefix="$" precision={2} styles={{ content: { color: '#f59e0b', fontSize: 16 } }} />
               </Col>
               <Col span={6}>
                 <Statistic title="Cost Sheets" value={stats.count} styles={{ content: { fontSize: 16 } }} />

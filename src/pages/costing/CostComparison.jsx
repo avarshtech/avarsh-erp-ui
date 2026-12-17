@@ -26,6 +26,7 @@ import { useTheme } from '../../context/ThemeContext';
 import StatusTag from '../../components/StatusTag';
 import PageHeader from '../../components/PageHeader';
 import { COSTING_STATUS_CONFIG } from '../../utils/statusConfig';
+import { comparableExtremes, hasMixedBasis, priceBasis } from './costingPriceBasis';
 
 const { Text, Title } = Typography;
 
@@ -73,20 +74,19 @@ const CostComparison = () => {
     setComparisonData([]);
   };
 
-  // Find min/max for highlighting differences
-  const getHighlightStyle = (value, allValues) => {
-    const nums = allValues.filter((v) => typeof v === 'number' && !isNaN(v));
-    if (nums.length < 2) return {};
-    const min = Math.min(...nums);
-    const max = Math.max(...nums);
-    if (value === min && min !== max) {
+  // Marks the lowest and highest of a row of prices, only when every sheet quotes it in the same
+  // currency and pricing unit (see costingPriceBasis.js)
+  const getHighlightStyle = (value, extremes) => {
+    if (!extremes) return {};
+    const { min, max } = extremes;
+    if (value === min) {
       return {
         background: isDarkMode ? 'rgba(16, 185, 129, 0.12)' : 'rgba(16, 185, 129, 0.08)',
         fontWeight: 700,
         color: '#10b981',
       };
     }
-    if (value === max && min !== max) {
+    if (value === max) {
       return {
         background: isDarkMode ? 'rgba(245, 158, 11, 0.12)' : 'rgba(245, 158, 11, 0.08)',
         fontWeight: 700,
@@ -119,6 +119,13 @@ const CostComparison = () => {
     { label: 'Total Price', key: 'totalPrice', type: 'currency', highlight: true },
     { label: 'Final Price', key: 'finalPrice', type: 'quoteCurrency', highlight: true },
   ];
+
+  // A price row's entries: each sheet's figure with the currency and pricing unit it is quoted in
+  const priceEntries = (field) => comparisonData.map((sheet) => ({
+    value: sheet[field.key],
+    basis: priceBasis(field.type === 'quoteCurrency' ? sheet.quoteCurrency : sheet.currency, sheet.pricingUnit),
+  }));
+  const mixedBasis = comparisonFields.some((field) => field.highlight && hasMixedBasis(priceEntries(field)));
 
   const renderValue = (field, sheet) => {
     const val = sheet[field.key];
@@ -244,7 +251,7 @@ const CostComparison = () => {
               </thead>
               <tbody>
                 {comparisonFields.map((field) => {
-                  const allValues = comparisonData.map((s) => s[field.key]);
+                  const extremes = field.highlight ? comparableExtremes(priceEntries(field)) : null;
                   const isSectionBreak = ['Fabric Cost', 'Total Making Price', 'Total Price'].includes(field.label);
 
                   return (
@@ -273,7 +280,7 @@ const CostComparison = () => {
                       {comparisonData.map((sheet) => {
                         const numVal = typeof sheet[field.key] === 'number' ? sheet[field.key] : null;
                         const hlStyle = field.highlight && numVal !== null
-                          ? getHighlightStyle(numVal, allValues)
+                          ? getHighlightStyle(numVal, extremes)
                           : {};
 
                         return (
@@ -308,6 +315,11 @@ const CostComparison = () => {
               <Text type="secondary" style={{ fontSize: 12 }}>Highest value</Text>
             </Space>
           </div>
+          {mixedBasis && (
+            <Text type="secondary" style={{ display: 'block', marginTop: 8, fontSize: 12, textAlign: 'center' }}>
+              Prices are marked only across sheets in the same currency and pricing unit.
+            </Text>
+          )}
         </Card>
       ) : (
         <Card>
