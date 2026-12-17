@@ -54,7 +54,7 @@ const ReconciliationTab = () => {
       setCutPoId(id);
       // With no approved Cut PO there is no reconciliation to wait for
       if (!id) setLoading(false);
-    }).catch(() => { message.error('Failed to load Cut POs'); setLoading(false); });
+    }).catch((e) => { toastUnlessHandled(message, e, 'Failed to load Cut POs'); setLoading(false); });
   }, [message, defaultCutPoId]);
 
   const pickCutPo = (v) => { selectCutPo(cutPos.find((p) => p.id === v)); setCutPoId(v); };
@@ -70,7 +70,7 @@ const ReconciliationTab = () => {
     try {
       const next = await getReconciliation(cutPoId);
       if (shownPoRef.current === cutPoId) setRecon(next);
-    } catch { message.error('Failed to load reconciliation'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load reconciliation'); } finally { setLoading(false); }
   }, [cutPoId, message]);
 
   useEffect(() => { load(); }, [load]);

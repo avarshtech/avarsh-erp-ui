@@ -10,6 +10,7 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import { listMeasurements } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.6 — spec vs actual measurement reports at in-line / pre-final / final stages. */
 const MeasurementReportList = () => {
@@ -25,7 +26,7 @@ const MeasurementReportList = () => {
     setLoading(true);
     try {
       setRows(await listMeasurements());
-    } catch { message.error('Failed to load measurement reports'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load measurement reports'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

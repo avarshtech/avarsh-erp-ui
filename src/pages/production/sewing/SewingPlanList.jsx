@@ -9,6 +9,7 @@ import { getTablePagination } from '../../../utils/paginationConfig';
 import { listPlans } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.1 — sewing line allocation with SAM-based targets. */
 const SewingPlanList = () => {
@@ -23,7 +24,7 @@ const SewingPlanList = () => {
     setLoading(true);
     try {
       setRows(await listPlans());
-    } catch { message.error('Failed to load production plans'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load production plans'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

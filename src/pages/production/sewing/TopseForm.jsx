@@ -14,6 +14,7 @@ import { getTopse, saveTopse, getOrders } from '../../../services/production/sew
 import useInspectorPicker from './useInspectorPicker';
 import { SEWING, can } from '../shared/productionRights';
 import { rowKeyOf, withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -50,7 +51,7 @@ const TopseForm = () => {
           orderId: defaultOrderId(ords), lineId: null, reportDate: dayjs().format('YYYY-MM-DD'),
           totalInspected: null, inspectorId: null, defects: [],
         });
-      } catch { message.error('Failed to load the report'); }
+      } catch (e) { toastUnlessHandled(message, e, 'Failed to load the report'); }
     })();
     // The remembered order only seeds a new record; it must not reload the
     // form when another screen in the module changes the selection mid-edit.
@@ -145,7 +146,7 @@ const TopseForm = () => {
       message.success(`${saved.reportNo} saved — DHU ${saved.dhuPct}% (${saved.trafficLight})`);
       navigate('/production/sewing?tab=topse');
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the report');
+      toastUnlessHandled(message, e, 'Failed to save the report');
     } finally { setSaving(false); }
   };
 

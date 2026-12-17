@@ -11,6 +11,7 @@ import BundlingDrawer from './BundlingDrawer';
 import BundleIssueDrawer from './BundleIssueDrawer';
 import BundleTicketPreview from './BundleTicketPreview';
 import { CUTTING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const NO_FILTERS = {};
 
@@ -33,7 +34,7 @@ const BundlingTab = () => {
     try {
       const [b, p] = await Promise.all([listBundles(), getCutPos()]);
       setBundles(b); setCutPos(p);
-    } catch { message.error('Failed to load bundles'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load bundles'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

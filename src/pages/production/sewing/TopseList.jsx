@@ -10,6 +10,7 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import { TOPSE_TRAFFIC_META } from '../../../utils/sewingConstants';
 import { listTopse } from '../../../services/production/sewingService';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.7 — end-of-line quality checking (TOPSE) with DHU per report. */
 const TopseList = () => {
@@ -25,7 +26,7 @@ const TopseList = () => {
     setLoading(true);
     try {
       setRows(await listTopse());
-    } catch { message.error('Failed to load TOPSE reports'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load TOPSE reports'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

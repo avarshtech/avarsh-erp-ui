@@ -11,6 +11,7 @@ import { getLayAudit, saveLayAudit, getCutPos, getRolls, listMarkersForPo, nextL
 import LayAuditRollGrid from './LayAuditRollGrid';
 import { CUTTING, canSave } from '../shared/productionRights';
 import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -43,7 +44,7 @@ const LayAuditForm = () => {
           layLength: null, plies: null, width: null, startTime: null, endTime: null, rolls: [],
         });
       })
-      .catch(() => message.error('Failed to load lay audit'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load lay audit'))
       .finally(() => setLoading(false));
     // The remembered Cut PO only seeds a new record; it must not reload the
     // form when another screen in the module changes the selection mid-edit.
@@ -85,7 +86,7 @@ const LayAuditForm = () => {
       message.success(`${saved.layRef} saved`);
       navigate('/production/cutting?tab=lay-audit');
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save lay audit');
+      toastUnlessHandled(message, e, 'Failed to save lay audit');
     } finally { setSaving(false); }
   };
 

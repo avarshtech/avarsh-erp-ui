@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { getDailyPackingSummary } from '../../../services/production/packingService';
 import { formatDate, formatNumber } from '../../../utils/formatters';
 import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -41,7 +42,7 @@ const DailyPackingSummary = ({ refreshKey }) => {
       .catch((e) => {
         if (cancelled) return;
         setResult({ key: requestKey, rows: [] });
-        message.error(e.message || 'Failed to load the daily packing summary');
+        toastUnlessHandled(message, e, 'Failed to load the daily packing summary');
       });
     return () => { cancelled = true; };
   }, [dateKey, requestKey, message]);

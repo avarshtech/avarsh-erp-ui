@@ -8,6 +8,7 @@ import { listGarmentIssues, getOrders } from '../../../services/production/sewin
 import SewingStatusTag from './SewingStatusTag';
 import GarmentIssueDrawer from './GarmentIssueDrawer';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.4 — size-wise issuance to the floor with running balances. */
 const GarmentIssueList = () => {
@@ -23,7 +24,7 @@ const GarmentIssueList = () => {
     try {
       const [issues, ords] = await Promise.all([listGarmentIssues(), getOrders()]);
       setRows(issues); setOrders(ords);
-    } catch { message.error('Failed to load garment issues'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load garment issues'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

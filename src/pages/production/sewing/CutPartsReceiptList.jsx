@@ -9,6 +9,7 @@ import { listCutReceipts } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import CutPartsReceiptDrawer from './CutPartsReceiptDrawer';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.2 — bundles handed over from cutting to a sewing line, with discrepancy detection. */
 const CutPartsReceiptList = () => {
@@ -23,7 +24,7 @@ const CutPartsReceiptList = () => {
     setLoading(true);
     try {
       setRows(await listCutReceipts());
-    } catch { message.error('Failed to load cut parts receipts'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load cut parts receipts'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

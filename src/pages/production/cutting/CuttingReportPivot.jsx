@@ -6,6 +6,7 @@ import { FormSelect } from '../../../components/form';
 import { CUTTING_BY_OPTIONS } from '../../../utils/cuttingConstants';
 import { addReportLay, listMarkersForPo, listLayAudits } from '../../../services/production/cuttingService';
 import { CUTTING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * FR-05 pivot — rows are lays, columns are sizes. Recording a lay now starts
@@ -99,7 +100,7 @@ const CuttingReportPivot = ({ report, onLayAdded }) => {
       setModalOpen(false);
       onLayAdded();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to record the cut lay');
+      toastUnlessHandled(message, e, 'Failed to record the cut lay');
     }
   };
 

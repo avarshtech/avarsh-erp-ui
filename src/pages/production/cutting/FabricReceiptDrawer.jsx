@@ -5,6 +5,7 @@ import { FormSelect } from '../../../components/form';
 import { formatNumber } from '../../../utils/formatters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { createReceipt, updateReceipt, getPendingRolls, getCutPoFabrics } from '../../../services/production/cuttingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * FR-01 drawer, in three modes.
@@ -83,7 +84,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
         const withRolls = list.filter((f) => f.pendingRolls > 0);
         chooseFabric(withRolls.length === 1 ? withRolls[0].itemCode : undefined, pending);
       })
-      .catch(() => { if (current) message.error('Failed to load issued rolls'); })
+      .catch((e) => { if (current) toastUnlessHandled(message, e, 'Failed to load issued rolls'); })
       .finally(() => { if (current) setLoadingRolls(false); });
     return () => { current = false; };
   }, [open, onExisting, cutPoId, message, chooseFabric]);
@@ -154,7 +155,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
       onSaved();
     } catch (e) {
       if (e?.errorFields) return; // validation shown inline
-      message.error(e?.response?.data?.message || 'Failed to save receipt');
+      toastUnlessHandled(message, e, 'Failed to save receipt');
     } finally { setSaving(false); }
   };
 

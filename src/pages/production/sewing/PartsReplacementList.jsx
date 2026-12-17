@@ -9,6 +9,7 @@ import { listReplacements, getOrders, setReplacementPartStatus } from '../../../
 import SewingStatusTag from './SewingStatusTag';
 import PartsReplacementDrawer from './PartsReplacementDrawer';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const PART_COLOR = { DELIVERED: 'green', CUT: 'blue', PENDING: 'orange' };
 /** What the cutting room does next to a part in each state. */
@@ -31,7 +32,7 @@ const PartsReplacementList = () => {
     try {
       const [reqs, ords] = await Promise.all([listReplacements(), getOrders()]);
       setRows(reqs); setOrders(ords);
-    } catch { message.error('Failed to load replacement requests'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load replacement requests'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);
@@ -46,7 +47,7 @@ const PartsReplacementList = () => {
       setRows((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
       message.success(`${part.part} ${part.size} marked ${next.status.toLowerCase()}`);
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to update the part');
+      toastUnlessHandled(message, e, 'Failed to update the part');
     }
   }, [message]);
 

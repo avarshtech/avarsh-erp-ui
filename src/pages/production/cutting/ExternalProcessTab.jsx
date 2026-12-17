@@ -14,6 +14,7 @@ import CuttingStatusTag from './CuttingStatusTag';
 import PanelIssueDrawer from './PanelIssueDrawer';
 import ProcessReturnDrawer from './ProcessReturnDrawer';
 import { CUTTING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const NO_FILTERS = {};
 
@@ -32,7 +33,7 @@ const ExternalProcessTab = () => {
   const canUpdate = can(CUTTING, 'update');
 
   useEffect(() => {
-    getCutPos().then(setCutPos).catch(() => message.error('Failed to load Cut POs'));
+    getCutPos().then(setCutPos).catch((e) => toastUnlessHandled(message, e, 'Failed to load Cut POs'));
   }, [message]);
 
   // A save changes the issues (their pending and status) as well as the register it adds to.

@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveGarmentIssue, getIssueOpeningLines } from '../../../services/production/sewingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.4 — size-wise issue with Order / Prev Issued / Current / Total / Balance columns. */
 const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
@@ -26,7 +27,7 @@ const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
     let current = true;
     getIssueOpeningLines(orderId)
       .then((next) => { if (current) setLines(next); })
-      .catch(() => { if (current) message.error('Failed to load the size-wise balances'); });
+      .catch((e) => { if (current) toastUnlessHandled(message, e, 'Failed to load the size-wise balances'); });
     return () => { current = false; };
   }, [open, orderId, message]);
 
@@ -74,7 +75,7 @@ const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
       setLines([]); setOrderId(null);
       onSaved();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save issue');
+      toastUnlessHandled(message, e, 'Failed to save issue');
     } finally { setSaving(false); }
   };
 

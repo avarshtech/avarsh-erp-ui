@@ -7,6 +7,7 @@ import { getOrders } from '../../../services/production/sewingService';
 import { getMeasurementChart } from '../../../services/production/productionMasterApi';
 import MeasurementChartUpload from '../sewing/MeasurementChartUpload';
 import { MODULE_ID } from './ProductionMasterPanel';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * The buyer measurement chart per style. There is no per-row edit here on
@@ -31,7 +32,7 @@ const MeasurementChartMaster = () => {
         orders.forEach((o) => { if (o.styleNo && !seen.has(o.styleNo)) seen.set(o.styleNo, o); });
         setStyles([...seen.values()]);
       })
-      .catch(() => message.error('Failed to load styles'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load styles'));
   }, [message]);
 
   const load = useCallback(async (style) => {
@@ -39,8 +40,8 @@ const MeasurementChartMaster = () => {
     setLoading(true);
     try {
       setChart(await getMeasurementChart(style));
-    } catch {
-      message.error('Failed to load the measurement chart');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load the measurement chart');
     } finally {
       setLoading(false);
     }

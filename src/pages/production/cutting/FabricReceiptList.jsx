@@ -10,6 +10,7 @@ import { pageReceipts, getCutPos } from '../../../services/production/cuttingSer
 import CuttingStatusTag from './CuttingStatusTag';
 import FabricReceiptDrawer from './FabricReceiptDrawer';
 import { CUTTING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const NO_FILTERS = {};
 
@@ -23,7 +24,7 @@ const FabricReceiptList = () => {
   const canUpdate = can(CUTTING, 'update');
 
   const loadCutPos = useCallback(() => {
-    getCutPos().then(setCutPos).catch(() => message.error('Failed to load Cut POs'));
+    getCutPos().then(setCutPos).catch((e) => toastUnlessHandled(message, e, 'Failed to load Cut POs'));
   }, [message]);
 
   useEffect(() => { loadCutPos(); }, [loadCutPos]);

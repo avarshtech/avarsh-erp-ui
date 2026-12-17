@@ -11,6 +11,7 @@ import SkillMatrixHeatmap from './SkillMatrixHeatmap';
 import SewingStatusTag from './SewingStatusTag';
 import OperatorDrawer from './OperatorDrawer';
 import SamSheetDrawer from './SamSheetDrawer';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * PRD 5.1 / 5.2 / 5.3 — operator skills, SAM masters and incentive computation. Operators are enrolled and their
@@ -36,7 +37,7 @@ const OperatorSamTab = () => {
     try {
       const [ops, sam, inc, ord] = await Promise.all([getOperators(), getSamValues(), getIncentives(), getOrders()]);
       setOperators(ops); setSamValues(sam); setIncentives(inc); setOrders(ord || []);
-    } catch { message.error('Failed to load operator data'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load operator data'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

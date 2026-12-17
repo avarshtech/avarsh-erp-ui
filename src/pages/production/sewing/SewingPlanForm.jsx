@@ -16,6 +16,7 @@ import SewingStatusTag from './SewingStatusTag';
 import OperationBreakdownGrid from './OperationBreakdownGrid';
 import { SEWING, can, canSave } from '../shared/productionRights';
 import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** A plan as the breakdown grid edits it: every operation with its client key. */
 const keyedPlan = (plan) => ({ ...plan, operations: withRowKeys(plan.operations) });
@@ -65,7 +66,7 @@ const SewingPlanForm = () => {
           loadingDate: dayjs().add(3, 'day').format('YYYY-MM-DD'),
           settingHours: 4, status: 'DRAFT', operations: [],
         });
-      } catch { message.error('Failed to load plan'); } finally { setLoading(false); }
+      } catch (e) { toastUnlessHandled(message, e, 'Failed to load plan'); } finally { setLoading(false); }
     })();
     // The remembered order only seeds a new record; it must not reload the
     // form when another screen in the module changes the selection mid-edit.
@@ -105,7 +106,7 @@ const SewingPlanForm = () => {
       if (!suggested.length) return message.info('No SAM sheet is maintained for this style yet');
       patch({ operations: withRowKeys(suggested) });
       message.success(`${suggested.length} operations loaded from the SAM sheet`);
-    } catch { message.error('Failed to load the SAM sheet'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load the SAM sheet'); }
   }, [plan?.orderId, patch, message]);
 
   const changeStatus = async (status, note) => {
@@ -114,7 +115,7 @@ const SewingPlanForm = () => {
       setPlan(keyedPlan(await setPlanStatus(plan.id, status, plan.version, plan.status)));
       setDirty(false);
       message.success(note);
-    } catch (e) { message.error(e?.response?.data?.message || 'Status change refused'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Status change refused'); }
   };
 
   const handleSave = async () => {
@@ -131,7 +132,7 @@ const SewingPlanForm = () => {
       message.success(`${saved.planNo} saved`);
       if (created) navigate(`/production/sewing/plan/${saved.id}`, { replace: true });
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save plan');
+      toastUnlessHandled(message, e, 'Failed to save plan');
     } finally { setSaving(false); }
   };
 

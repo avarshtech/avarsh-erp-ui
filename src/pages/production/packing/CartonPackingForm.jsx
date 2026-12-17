@@ -29,6 +29,7 @@ import { packingListsOfEntries } from '../../../services/expdoc/expDocService';
 import { resolveOrderSizes, orderPosOf } from '../../../utils/orderSizes';
 import CartonGroupEditor from './CartonGroupEditor';
 import PackAsPlan from './PackAsPlan';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 const STICKY_HEADER = { position: 'sticky', top: 64, zIndex: 10 };
@@ -304,7 +305,7 @@ const CartonPackingForm = () => {
       if (!isSaved) navigate(`/production/packing/edit/${saved.id}`, { replace: true });
     } catch (e) {
       if (e?.errorFields) message.warning('Complete the mandatory fields first');
-      else if (!e.isOptimisticLockConflict) message.error(e.message || 'Failed to save');
+      else if (!e.isOptimisticLockConflict) toastUnlessHandled(message, e, 'Failed to save');
     } finally {
       setBusy(null);
     }
@@ -325,7 +326,7 @@ const CartonPackingForm = () => {
           setGroups(saved.groups || []);
           message.success(`${saved.packingNo} marked complete`);
         } catch (e) {
-          message.error(e.message || 'Could not complete this entry');
+          toastUnlessHandled(message, e, 'Could not complete this entry');
         } finally {
           setBusy(null);
         }
@@ -349,7 +350,7 @@ const CartonPackingForm = () => {
           setGroups(saved.groups || []);
           message.success(`${saved.packingNo} reopened`);
         } catch (e) {
-          message.error(e.message || 'Could not reopen this entry');
+          toastUnlessHandled(message, e, 'Could not reopen this entry');
         } finally {
           setBusy(null);
         }

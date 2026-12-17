@@ -13,6 +13,7 @@ import {
 import HourlyGrid from './HourlyGrid';
 import { SEWING, can } from '../shared/productionRights';
 import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** A sheet as the grid edits it: every row with its client key. */
 const keyedSheet = (sheet) => ({ ...sheet, rows: withRowKeys(sheet.rows) });
@@ -56,7 +57,7 @@ const HourlyProductionTab = () => {
         setPlans(pl); setShifts(sh); setOperators(ops); setReceipts(recs);
         setPlanId(pl.find((p) => p.status === 'IN_PROGRESS')?.id ?? pl[0]?.id ?? null);
         setShiftId(sh[0]?.id ?? null);
-      } catch { message.error('Failed to load plans and shifts'); }
+      } catch (e) { toastUnlessHandled(message, e, 'Failed to load plans and shifts'); }
       finally { setLoaded(true); }
     })();
   }, [message]);
@@ -68,7 +69,7 @@ const HourlyProductionTab = () => {
     let current = true;
     getPlan(planId)
       .then((p) => { if (current) setPlan(p); })
-      .catch(() => { if (current) message.error('Failed to load the plan'); });
+      .catch((e) => { if (current) toastUnlessHandled(message, e, 'Failed to load the plan'); });
     return () => { current = false; };
   }, [planId, message]);
 
@@ -84,10 +85,10 @@ const HourlyProductionTab = () => {
       const loadedSheet = await getHourlySheet(slot);
       if (sheetRequest.current !== request) return;
       setSheet(keyedSheet(loadedSheet)); setSheetSlot(slot); setOpened(true);
-    } catch {
+    } catch (e) {
       if (sheetRequest.current !== request) return;
       setSheetFailed(true);
-      message.error('Failed to load the hourly sheet');
+      toastUnlessHandled(message, e, 'Failed to load the hourly sheet');
     }
   }, [planId, date, shiftId, message]);
 
@@ -160,7 +161,7 @@ const HourlyProductionTab = () => {
       setDirty(false);
       message.success('Hourly production saved');
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the sheet');
+      toastUnlessHandled(message, e, 'Failed to save the sheet');
     } finally { setSaving(false); }
   };
 

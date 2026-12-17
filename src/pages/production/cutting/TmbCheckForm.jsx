@@ -15,6 +15,7 @@ import { tmbRowInTolerance } from './tmbUtils';
 import TmbCheckGrid from './TmbCheckGrid';
 import { CUTTING, canSave } from '../shared/productionRights';
 import { withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const layLabel = (l) => `${l.layRef} · ${l.markerNo || ''} · ${l.cuttingPoNo}`;
 // The newest lays, then the server's matches for a Cut PO number typed, so an older lay can still be checked.
@@ -45,7 +46,7 @@ const TmbCheckForm = () => {
           grain: '', approvedPattern: '', cuttingMc: '', qcSign: '', status: 'PENDING', rows: [],
         });
       })
-      .catch(() => message.error('Failed to load TMB check'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load TMB check'))
       .finally(() => setLoading(false));
   }, [id, isEdit, message]);
 
@@ -82,7 +83,7 @@ const TmbCheckForm = () => {
       message.success(`TMB check for ${saved.layRef} saved as ${saved.status.toLowerCase()}`);
       navigate('/production/cutting?tab=tmb');
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save TMB check');
+      toastUnlessHandled(message, e, 'Failed to save TMB check');
     } finally { setSaving(false); }
   };
 

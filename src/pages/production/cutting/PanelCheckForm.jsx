@@ -45,7 +45,7 @@ const PanelCheckForm = () => {
         setCheck(saved ? { ...saved, rows: withRowKeys(saved.rows) }
           : { panelIssueId: null, cuttingPoId: null, processName: null, checkDate: dayjs().format('YYYY-MM-DD'), correspondence: '', status: 'PENDING', rows: [] });
       })
-      .catch(() => message.error('Failed to load panel check'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load panel check'))
       .finally(() => setLoading(false));
   }, [id, isEdit, message]);
 

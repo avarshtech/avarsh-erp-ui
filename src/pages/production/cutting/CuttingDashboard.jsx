@@ -9,6 +9,7 @@ import { statusLabel, CUTTING_STATUS_COLORS } from '../../../utils/cuttingConsta
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getDashboard, getReconciliation, getCutPos } from '../../../services/production/cuttingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** ENH-04 — cutting room overview: KPIs, 30-day and style-wise output, order progress, relaxation queue, alerts. */
 const CuttingDashboard = ({ onNavigateTab }) => {
@@ -22,7 +23,7 @@ const CuttingDashboard = ({ onNavigateTab }) => {
   useEffect(() => {
     Promise.all([getDashboard(), getCutPos()])
       .then(([dash, pos]) => { setData(dash); setCutPos(pos); })
-      .catch(() => message.error('Failed to load cutting dashboard'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load cutting dashboard'));
   }, [message]);
 
   /*

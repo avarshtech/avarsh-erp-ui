@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { App, Form, Input, InputNumber, Select, Switch, Tag } from 'antd';
 import ProductionMasterPanel from './ProductionMasterPanel';
 import { sewingOperationApi, machineTypeApi } from '../../../services/production/productionMasterApi';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** The operation library a plan's breakdown and an operator's skills are built from. */
 const SewingOperationMaster = ({ onDirtyChange }) => {
@@ -11,7 +12,7 @@ const SewingOperationMaster = ({ onDirtyChange }) => {
   useEffect(() => {
     machineTypeApi.list()
       .then(setMachines)
-      .catch(() => message.error('Failed to load machine types'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load machine types'));
   }, [message]);
 
   const machineOptions = useMemo(

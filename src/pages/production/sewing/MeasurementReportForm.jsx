@@ -18,6 +18,7 @@ import MeasurementChartUpload from './MeasurementChartUpload';
 import { SEWING, can } from '../shared/productionRights';
 import useInspectorPicker from './useInspectorPicker';
 import { rowKeyOf, withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -68,7 +69,7 @@ const MeasurementReportForm = () => {
           points: [],
           photos: [],
         });
-      } catch { message.error('Failed to load the report'); } finally { setLoading(false); }
+      } catch (e) { toastUnlessHandled(message, e, 'Failed to load the report'); } finally { setLoading(false); }
     })();
     // The remembered order only seeds a new record; it must not reload the
     // form when another screen in the module changes the selection mid-edit.
@@ -96,7 +97,7 @@ const MeasurementReportForm = () => {
       const points = withRowKeys(await getMeasurementOpeningPoints(orderId, size));
       patch({ points });
       if (!points.length) message.warning('No measurement chart uploaded for this style yet');
-    } catch { message.error('Failed to load the measurement chart'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load the measurement chart'); }
   }, [patch, message]);
 
   // The one place a size's chart is loaded: a new report's first size, and any size picked later (its
@@ -179,7 +180,7 @@ const MeasurementReportForm = () => {
       message.success(`${saved.reportNo} saved — overall ${saved.result.replace('_', ' ')}`);
       navigate('/production/sewing?tab=measurement');
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the report');
+      toastUnlessHandled(message, e, 'Failed to save the report');
     } finally { setSaving(false); }
   };
 

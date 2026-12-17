@@ -8,6 +8,7 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getBomItems, saveTrimCard } from '../../../services/production/sewingService';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -59,7 +60,7 @@ const TrimVerificationDrawer = ({ open, record, orders, onClose, onSaved }) => {
         ...prev,
         items: items.map((b) => ({ ...b, status: null, remarks: '' })),
       })))
-      .catch(() => message.error('Failed to load the BOM for this order'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load the BOM for this order'))
       .finally(() => setBomLoading(false));
   }, [open, card?.orderId, card?.items, message]);
 
@@ -131,7 +132,7 @@ const TrimVerificationDrawer = ({ open, record, orders, onClose, onSaved }) => {
             : `${saved.cardNo} saved — all items verified`);
           onSaved();
         } catch (e) {
-          message.error(e?.response?.data?.message || 'Failed to save the verification card');
+          toastUnlessHandled(message, e, 'Failed to save the verification card');
         } finally { setSaving(false); }
       },
     });

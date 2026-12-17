@@ -56,7 +56,7 @@ const MarkerPlanForm = () => {
           fabricWidthRaw: null, cuttableWidth: null, allowancePct: 5,
           status: 'DRAFT', markers: [blankMarker()],
         });
-      } catch { message.error('Failed to load marker plan'); }
+      } catch (e) { toastUnlessHandled(message, e, 'Failed to load marker plan'); }
     })();
     // The remembered Cut PO only seeds a new record; it must not reload the
     // form when another screen in the module changes the selection mid-edit.
@@ -133,7 +133,7 @@ const MarkerPlanForm = () => {
       setCutPos((prev) => prev.map((p) => (p.id === plan.cuttingPoId ? { ...p, sizeSetStatus: 'APPROVED' } : p)));
       setPlan((prev) => ({ ...prev, sizeSetStatus: 'APPROVED' }));
       message.success('Size-set cut approved — bulk laying unblocked');
-    } catch { message.error('Failed to approve the size-set cut'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to approve the size-set cut'); }
   };
 
   if (!plan) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;

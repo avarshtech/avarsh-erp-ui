@@ -9,6 +9,7 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveReplacement } from '../../../services/production/sewingService';
 import { incompleteRowMessage, rowComplete } from '../shared/incompleteRows';
 import { rowKeyOf, withRowKey, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const blankPart = () => withRowKey({ size: null, serialNo: '', partId: null, reason: null, pieces: null });
 
@@ -43,7 +44,7 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
     if (!open || partOptions.length) return;
     getActiveParts()
       .then((parts) => setPartOptions(parts.map((p) => ({ value: p.id, label: p.partName }))))
-      .catch(() => message.error('Failed to load the parts master'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load the parts master'));
   }, [open, partOptions.length, message]);
 
   const setPart = useCallback((idx, field, val) => {
@@ -112,7 +113,7 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
       setParts([]); setOrderId(null); setLineId(null); setRequestedBy('');
       onSaved();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the request');
+      toastUnlessHandled(message, e, 'Failed to save the request');
     } finally { setSaving(false); }
   };
 

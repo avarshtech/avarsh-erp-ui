@@ -7,6 +7,7 @@ import {
   getCuttingReport, generateBundles, previewBundling, listTmbChecks,
 } from '../../../services/production/cuttingService';
 import { laysAwaitingTmb } from './tmbUtils';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * FR-06 — split cut quantities into bundles. #Bundles = CEIL(cut / bundle size);
@@ -61,7 +62,7 @@ const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
       message.success(`${run.bundlingNo}: ${run.totalBundles} bundles generated (${run.totalPcs} pcs)`);
       onSaved();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to generate bundles');
+      toastUnlessHandled(message, e, 'Failed to generate bundles');
     } finally { setSaving(false); }
   };
 

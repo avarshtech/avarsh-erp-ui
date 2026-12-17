@@ -14,6 +14,7 @@ import {
 import { sizeQtyPerCarton, formatRanges } from '../../../utils/expDocCalc';
 import { formatDate } from '../../../utils/formatters';
 import { getPackingEntry } from '../../../services/production/packingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -36,7 +37,7 @@ const CartonPackingView = ({ open, entryId, onClose, onEdit, canUpdate }) => {
     let cancelled = false;
     getPackingEntry(entryId)
       .then((data) => { if (!cancelled) setRecord(data); })
-      .catch((e) => { if (!cancelled) message.error(e.message || 'Failed to load packing entry'); });
+      .catch((e) => { if (!cancelled) toastUnlessHandled(message, e, 'Failed to load packing entry'); });
     return () => { cancelled = true; };
   }, [open, entryId, message]);
 

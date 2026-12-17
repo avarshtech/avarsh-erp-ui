@@ -48,7 +48,7 @@ const ReCutRegisterTab = () => {
     try {
       const [rows, pos] = await Promise.all([listReCutEntries(), getCutPos()]);
       setEntries(rows); setCutPos(pos);
-    } catch { message.error('Failed to load re-cut register'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load re-cut register'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

@@ -10,6 +10,7 @@ import { listTrimCards, getOrders } from '../../../services/production/sewingSer
 import SewingStatusTag from './SewingStatusTag';
 import TrimVerificationDrawer from './TrimVerificationDrawer';
 import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const FILTERS = ['All', 'Verified', 'Issues found'];
 
@@ -30,7 +31,7 @@ const TrimVerificationList = () => {
     try {
       const [cards, ords] = await Promise.all([listTrimCards(), getOrders()]);
       setRows(cards); setOrders(ords);
-    } catch { message.error('Failed to load verification cards'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load verification cards'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);

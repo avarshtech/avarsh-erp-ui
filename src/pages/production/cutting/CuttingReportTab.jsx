@@ -6,6 +6,7 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import StatCard from '../../../components/StatCard';
 import EmptyState from '../../../components/EmptyState';
 import { formatNumber } from '../../../utils/formatters';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import { getCuttingReport, getCutPos } from '../../../services/production/cuttingService';
 import CuttingReportPivot from './CuttingReportPivot';
 
@@ -25,14 +26,14 @@ const CuttingReportTab = () => {
       setCutPoId(id);
       // With no approved Cut PO there is no report to wait for
       if (!id) setLoading(false);
-    }).catch(() => { message.error('Failed to load Cut POs'); setLoading(false); });
+    }).catch((e) => { toastUnlessHandled(message, e, 'Failed to load Cut POs'); setLoading(false); });
   }, [message, defaultCutPoId]);
 
   const load = useCallback(async () => {
     if (!cutPoId) return;
     setLoading(true);
     try { setReport(await getCuttingReport(cutPoId)); }
-    catch { message.error('Failed to load cutting report'); } finally { setLoading(false); }
+    catch (e) { toastUnlessHandled(message, e, 'Failed to load cutting report'); } finally { setLoading(false); }
   }, [cutPoId, message]);
 
   useEffect(() => { load(); }, [load]);
