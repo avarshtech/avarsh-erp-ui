@@ -10,11 +10,11 @@
  * those counted as unchanged (U166).
  */
 
-const text = (v) => String(v ?? '');
-const num = (v) => Number(v ?? 0) || 0;
+export const text = (v) => String(v ?? '');
+export const num = (v) => Number(v ?? 0) || 0;
 
 /** A date as YYYY-MM-DD, whether the snapshot holds it as text or as [y, m, d]. */
-const day = (v) => {
+export const day = (v) => {
   if (Array.isArray(v)) {
     const [y, m, d] = v;
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -23,7 +23,7 @@ const day = (v) => {
 };
 
 /** A line's GST %: the CGST and SGST halves, or the IGST, whichever it carries. */
-const gstPercent = (line) => num(line.cgst) + num(line.sgst) + num(line.igst);
+export const gstPercent = (line) => num(line.cgst) + num(line.sgst) + num(line.igst);
 
 const orderIds = (po) => (po.orderReferences || []).map((r) => text(r?.orderId)).sort().join(',');
 

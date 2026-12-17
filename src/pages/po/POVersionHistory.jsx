@@ -11,6 +11,7 @@ import {
   Space,
   Empty,
   Badge,
+  Button,
 } from 'antd';
 import {
   HistoryOutlined,
@@ -18,6 +19,7 @@ import {
   UserOutlined,
   NumberOutlined,
   SwapOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { getPoVersionHistory } from '../../services/po/purchaseOrderService';
@@ -25,6 +27,7 @@ import StatusTag from '../../components/StatusTag';
 import { PO_STATUS_CONFIG } from '../../utils/statusConfig';
 import { getStatusLabel } from '../../utils/poStatusConstants';
 import { formatCurrency } from '../../utils/formatters';
+import { poVersionChanges } from './poVersionDiff';
 
 const { Text, Title } = Typography;
 
@@ -32,6 +35,8 @@ const POVersionHistory = ({ open, onClose, poId, poNumber }) => {
   const [loading, setLoading] = useState(false);
   const [versions, setVersions] = useState([]);
   const [selectedVersion, setSelectedVersion] = useState(null);
+  // A failed load is not "no history": it says so and offers a retry (the API has toasted why)
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     if (open && poId) {
@@ -40,17 +45,20 @@ const POVersionHistory = ({ open, onClose, poId, poNumber }) => {
     if (!open) {
       setVersions([]);
       setSelectedVersion(null);
+      setLoadFailed(false);
     }
   }, [open, poId]);
 
   const loadVersions = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const data = await getPoVersionHistory(poId);
       setVersions(data || []);
       if (data?.length > 0) setSelectedVersion(data[0]);
     } catch {
       setVersions([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -88,27 +96,6 @@ const POVersionHistory = ({ open, onClose, poId, poNumber }) => {
     },
   ], []);
 
-  // Compute differences between adjacent versions
-  const getDiff = (current, previous) => {
-    if (!previous || !current) return [];
-    const changes = [];
-    const cs = current.snapshot;
-    const ps = previous.snapshot;
-    if (!cs || !ps) return changes;
-
-    if (cs.supplierName !== ps.supplierName) changes.push(`Supplier: ${ps.supplierName} → ${cs.supplierName}`);
-    if (cs.deliveryDate !== ps.deliveryDate) changes.push(`Delivery: ${ps.deliveryDate || '-'} → ${cs.deliveryDate || '-'}`);
-    if (String(cs.grandTotal) !== String(ps.grandTotal)) changes.push(`Total: ${formatCurrency(ps.grandTotal)} → ${formatCurrency(cs.grandTotal)}`);
-
-    const curLines = cs.lineItems?.length || 0;
-    const prevLines = ps.lineItems?.length || 0;
-    if (curLines !== prevLines) changes.push(`Items: ${prevLines} → ${curLines}`);
-
-    if (cs.remarks !== ps.remarks) changes.push('Remarks updated');
-
-    return changes;
-  };
-
   return (
     <Modal
       title={
@@ -128,6 +115,15 @@ const POVersionHistory = ({ open, onClose, poId, poNumber }) => {
     >
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><Spin size="large" /></div>
+      ) : loadFailed ? (
+        <div style={{ padding: 40 }}>
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={<Text type="secondary">The version history could not be loaded.</Text>}
+          >
+            <Button icon={<ReloadOutlined />} onClick={loadVersions}>Retry</Button>
+          </Empty>
+        </div>
       ) : versions.length === 0 ? (
         <div style={{ padding: 40 }}>
           <Empty
@@ -148,7 +144,7 @@ const POVersionHistory = ({ open, onClose, poId, poNumber }) => {
               {versions.map((ver, idx) => {
                 const isSelected = selectedVersion?.id === ver.id;
                 const prev = idx < versions.length - 1 ? versions[idx + 1] : null;
-                const changes = getDiff(ver, prev);
+                const changes = poVersionChanges(ver, prev);
                 return (
                   <div
                     key={ver.id}
