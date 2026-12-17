@@ -2511,6 +2511,12 @@ th.ant-descriptions-item-label {
   outline-offset: 2px;
 }
 
+/* A master list row focused from the keyboard (MasterSplitView) */
+.master-split-table tr:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+
 /* ═══════════════════════════════════════════════════
    Pull-to-Refresh Prevention (ALL modes, touch devices)
    Applied globally for mobile/tablet — prevents accidental

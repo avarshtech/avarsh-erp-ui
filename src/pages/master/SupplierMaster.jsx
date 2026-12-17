@@ -39,6 +39,14 @@ import { useMasterAssistant } from './genie/masterGenieContext';
 import { EMAIL_REGEX, GSTIN_REGEX, IFSC_REGEX, PAN_REGEX, PARTY_NAME_MESSAGE, PARTY_NAME_REGEX, SWIFT_REGEX } from '../../utils/partyValidation';
 import { toastUnlessHandled } from '../../utils/apiError';
 
+/** Enter or Space opens the supplier, as a click does. */
+const onActivate = (open) => (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    open();
+  }
+};
+
 const { Text, Title } = Typography;
 
 const SupplierMaster = () => {
@@ -320,7 +328,8 @@ const SupplierMaster = () => {
       sorter: (a, b) => (a.name || '').localeCompare(b.name || ''),
       ellipsis: true,
       render: (name, record) => (
-        <Text strong style={{ color: 'var(--primary-color)', cursor: 'pointer' }} onClick={() => handleView(record)}>{name}</Text>
+        <Text strong role="button" tabIndex={0} aria-label={`View ${name}`} style={{ color: 'var(--primary-color)', cursor: 'pointer' }}
+          onClick={() => handleView(record)} onKeyDown={onActivate(() => handleView(record))}>{name}</Text>
       ),
     },
     {

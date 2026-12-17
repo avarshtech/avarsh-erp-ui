@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select, Switch, Row, Col, Typography } from 'antd';
 const { Text } = Typography;
@@ -39,14 +39,17 @@ const StyleMaster = ({ onDirtyChange }) => {
   const canView = hasPermission(MODULE_ID, 'view');
 
   // Build a buyer lookup map for display
-  const buyerMap = {};
-  buyers.forEach(b => { buyerMap[b.id] = b.name; });
+  const buyerMap = useMemo(() => {
+    const map = {};
+    buyers.forEach(b => { map[b.id] = b.name; });
+    return map;
+  }, [buyers]);
   // The list's search: style no, garment or buyer
-  const matchesSearch = (item, query) => item.styleNo?.toLowerCase().includes(query)
+  const matchesSearch = useCallback((item, query) => item.styleNo?.toLowerCase().includes(query)
     || item.garmentName?.toLowerCase().includes(query)
-    || buyerMap[item.buyerId]?.toLowerCase().includes(query);
+    || buyerMap[item.buyerId]?.toLowerCase().includes(query), [buyerMap]);
 
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Style No',
       dataIndex: 'styleNo',
@@ -82,7 +85,7 @@ const StyleMaster = ({ onDirtyChange }) => {
         ? <Tag color="default">Inactive</Tag>
         : <Tag color="green">Active</Tag>,
     },
-  ];
+  ], [buyerMap]);
 
   // ==================== IMAGE HELPERS ====================
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Form, Input, Button, Space, App, Tag, Typography } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { useStore } from '../../context/StoreContext';
@@ -76,7 +76,7 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
     fetchData();
   }, []);
 
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Title',
       dataIndex: 'name',
@@ -84,7 +84,7 @@ const TermsConditionsMaster = ({ onDirtyChange }) => {
       sorter: (a, b) => (a.name || '').localeCompare(b.name || ''),
       render: (name) => <Text strong>{name}</Text>,
     },
-  ];
+  ], []);
 
   const handleAdd = () => {
     if (!canAdd) {

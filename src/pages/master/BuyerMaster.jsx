@@ -48,6 +48,14 @@ import { lookupPostalCode } from '../../services/master/locationService';
 import { findOpenOrders, describeOrders } from './buyerOpenOrders';
 import { toastUnlessHandled } from '../../utils/apiError';
 
+/** Enter or Space opens the buyer, as a click does. */
+const onActivate = (open) => (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    open();
+  }
+};
+
 const { Text, Title } = Typography;
 
 const sortNewestFirst = (list) => list.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
@@ -409,7 +417,8 @@ const BuyerMaster = () => {
       sorter: (a, b) => (a.name || '').localeCompare(b.name || ''),
       ellipsis: true,
       render: (name, record) => (
-        <Text strong style={{ color: 'var(--primary-color)', cursor: 'pointer' }} onClick={() => handleView(record)}>{name}</Text>
+        <Text strong role="button" tabIndex={0} aria-label={`View ${name}`} style={{ color: 'var(--primary-color)', cursor: 'pointer' }}
+          onClick={() => handleView(record)} onKeyDown={onActivate(() => handleView(record))}>{name}</Text>
       ),
     },
     {

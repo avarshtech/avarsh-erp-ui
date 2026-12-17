@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, InputNumber } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -31,7 +31,7 @@ const UomMaster = ({ onDirtyChange }) => {
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
 
-  const columns = [
+  const columns = useMemo(() => [
     { 
       title: 'Symbol', 
       dataIndex: 'symbol', 
@@ -43,7 +43,7 @@ const UomMaster = ({ onDirtyChange }) => {
       dataIndex: 'name', 
       sorter: (a, b) => (a.name || '').localeCompare(b.name || '') 
     },
-  ];
+  ], []);
 
   const handleAdd = () => {
     if (!canAdd) {

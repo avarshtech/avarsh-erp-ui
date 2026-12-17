@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, Switch, App, Tag } from 'antd';
 import { hasPermission } from '../../utils/permissions';
@@ -50,11 +50,11 @@ const DefectTypeMaster = ({ onDirtyChange }) => {
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  const columns = [
+  const columns = useMemo(() => [
     { title: 'Name', dataIndex: 'name', align: 'center', sorter: (a, b) => (a.name || '').localeCompare(b.name || '') },
     { title: 'Description', dataIndex: 'description', align: 'center', ellipsis: true },
     { title: 'Status', dataIndex: 'active', align: 'center', render: (v) => v ? <Tag color="success">Active</Tag> : <Tag>Inactive</Tag> },
-  ];
+  ], []);
 
   const handleAdd = () => {
     skipDirty.current = true;

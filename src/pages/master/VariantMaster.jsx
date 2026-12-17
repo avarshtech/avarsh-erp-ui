@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -41,7 +41,7 @@ const VariantMaster = ({ onDirtyChange }) => {
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
 
-  const columns = [
+  const columns = useMemo(() => [
     { 
       title: 'Name', 
       dataIndex: 'attributeName', 
@@ -56,7 +56,7 @@ const VariantMaster = ({ onDirtyChange }) => {
         return <Tag color="blue">{found?.label || type || '-'}</Tag>;
       }
     },
-  ];
+  ], []);
 
   const handleAdd = () => {
     if (!canAdd) {

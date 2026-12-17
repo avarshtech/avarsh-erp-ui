@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, InputNumber, Button, Space, App, Tag, Switch, Typography } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -46,7 +46,7 @@ const PartsMaster = ({ onDirtyChange }) => {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Part Name',
       dataIndex: 'partName',
@@ -67,7 +67,7 @@ const PartsMaster = ({ onDirtyChange }) => {
         ? <Tag color="default">Inactive</Tag>
         : <Tag color="green">Active</Tag>,
     },
-  ];
+  ], []);
 
   const handleAdd = () => {
     if (!canAdd) { message.warning('You do not have permission to add parts'); return; }

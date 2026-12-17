@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -26,12 +26,14 @@ const SubCategoryMaster = ({ onDirtyChange }) => {
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
 
-  const getCategoryName = (id) => categories.find(c => c.id === id)?.name || 'Unknown';
+  // Category names by id: one lookup per row instead of a scan of the list
+  const categoryNames = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const getCategoryName = useCallback((id) => categoryNames.get(id) || 'Unknown', [categoryNames]);
   // The list's search: name or category name
-  const matchesSearch = (item, query) => item.name?.toLowerCase().includes(query)
-    || getCategoryName(item.categoryId).toLowerCase().includes(query);
+  const matchesSearch = useCallback((item, query) => item.name?.toLowerCase().includes(query)
+    || getCategoryName(item.categoryId).toLowerCase().includes(query), [getCategoryName]);
 
-  const columns = [
+  const columns = useMemo(() => [
     { 
       title: 'Name', 
       dataIndex: 'name', 
@@ -42,7 +44,7 @@ const SubCategoryMaster = ({ onDirtyChange }) => {
       dataIndex: 'categoryId', 
       render: (id) => <Tag color="blue">{getCategoryName(id)}</Tag> 
     },
-  ];
+  ], [getCategoryName]);
 
   const handleAdd = () => {
     if (!canAdd) {

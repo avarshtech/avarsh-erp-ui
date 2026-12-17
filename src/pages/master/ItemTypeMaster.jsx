@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select, Switch, Alert } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -36,9 +36,10 @@ const ItemTypeMaster = ({ onDirtyChange }) => {
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
 
-  const getSubCategoryName = (id) => subCategories.find(s => s.id === id)?.name || 'Unknown';
+  // Sub-category names by id: one lookup per row instead of a scan of the list
+  const subCategoryNames = useMemo(() => new Map(subCategories.map((s) => [s.id, s.name])), [subCategories]);
 
-  const columns = [
+  const columns = useMemo(() => [
     { 
       title: 'Name', 
       dataIndex: 'name', 
@@ -47,7 +48,7 @@ const ItemTypeMaster = ({ onDirtyChange }) => {
     { 
       title: 'Sub Category', 
       dataIndex: 'subCategoryId', 
-      render: (id) => id ? <Tag color="blue">{getSubCategoryName(id)}</Tag> : '-'
+      render: (id) => id ? <Tag color="blue">{subCategoryNames.get(id) || 'Unknown'}</Tag> : '-'
     },
     {
       title: 'Status',
@@ -56,7 +57,7 @@ const ItemTypeMaster = ({ onDirtyChange }) => {
         <Tag color={isActive !== false ? 'success' : 'default'}>{isActive !== false ? 'Active' : 'Inactive'}</Tag>
       ),
     },
-  ];
+  ], [subCategoryNames]);
 
   const handleAdd = () => {
     if (!canAdd) {

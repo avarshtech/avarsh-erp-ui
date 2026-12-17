@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Button, Input, Select, Switch, Form, Space, Tag, App,
   Typography, Tooltip,
@@ -256,7 +256,7 @@ const SizePresetMaster = ({ onDirtyChange }) => {
   useEffect(() => { fetchData(); }, []);
 
   // ── Table columns ────────────────────────────────────────────────
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Preset Name',
       dataIndex: 'name',
@@ -318,7 +318,7 @@ const SizePresetMaster = ({ onDirtyChange }) => {
         ? <Tag color="default">Inactive</Tag>
         : <Tag color="green">Active</Tag>,
     },
-  ];
+  ], []);
 
   // ── Handlers ─────────────────────────────────────────────────────
   const handleAdd = () => {

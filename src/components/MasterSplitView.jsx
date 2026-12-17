@@ -126,6 +126,13 @@ const MasterSplitView = ({
           scroll={{ x: 'max-content' }}
           onRow={(record) => ({
             onClick: () => confirmDiscard(() => onSelectRow(record)),
+            // A row opens from the keyboard too: Tab to it, then Enter or Space
+            tabIndex: 0,
+            onKeyDown: (e) => {
+              if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+              e.preventDefault();
+              confirmDiscard(() => onSelectRow(record));
+            },
             style: {
               cursor: 'pointer',
               backgroundColor: record[rowKey] === selectedId ? selectedBg : 'transparent'
