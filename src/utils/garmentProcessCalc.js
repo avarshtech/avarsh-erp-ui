@@ -95,17 +95,6 @@ export const resetToOrderQty = (line, order) => ({ ...line, qty: copyMatrix(orde
 /** The flow line: process names in sequence, e.g. "Enzyme Washing → Bleach Washing". */
 export const gprFlowLabel = (lines) => lines.map(gprLineLabel).filter(Boolean).join(' → ');
 
-/** Only the selected cells are saved (PRD §9); reasons only for cells still above the order qty. */
-export const toSavedLine = (line, order) => {
-  const qty = {};
-  selectedCells(line, order).forEach(({ color, size }) => {
-    qty[color] = { ...(qty[color] || {}), [size]: Number(processQtyOf(line, color, size)) || 0 };
-  });
-  const over = new Set(overQtyCells(line, order).map(({ color, size }) => cellKey(color, size)));
-  const overQtyReasons = Object.fromEntries(Object.entries(line.overQtyReasons || {}).filter(([k]) => over.has(k)));
-  return { ...line, qty, overQtyReasons };
-};
-
 /**
  * Validation (PRD §16). Save checks V1 and V6 only; Submit runs everything.
  * Returns { errors, firstKey } — firstKey is the first offending line, selected by the screen.

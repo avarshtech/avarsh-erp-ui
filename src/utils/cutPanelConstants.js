@@ -19,7 +19,10 @@ export const CPR_RECALC_CONFIRM = {
 /** A single "+ Add to Grid" above this many lines asks first (PRD §20). */
 export const EXPANSION_WARN_LIMIT = 200;
 
-/** Blocking validations (PRD §12.1). VAL-09 is dropped — there is no approver. */
+/**
+ * Blocking validations (PRD §12.1). VAL-09 is dropped — there is no approver. VAL-08 (a duplicate line) is Add to
+ * Grid skipping the combination with its own notice, and VAL-10 (a PO placed) is the server's refusal.
+ */
 export const CPR_VAL = {
   VAL_01: 'Select an order to continue.',
   VAL_02: 'This order has no approved BOM. Approve the BOM before creating a cut panel requirement.',
@@ -28,17 +31,14 @@ export const CPR_VAL = {
   VAL_05: 'Enter a quantity for every size, or remove the line.',
   VAL_06: 'Process sequence must start at 1 and run continuously without duplicates.',
   VAL_07: 'Quantity and allowance must be positive numbers.',
-  VAL_08: 'This fabric, colour, panel and process combination already exists on this requirement.',
-  VAL_10: 'This requirement can no longer be edited — a PO has been placed against it.',
   OTHER_NAME: 'Name the "Other" process before adding it.',
   REASON: 'Record a reason on every line whose quantity or allowance differs from the calculated value.',
 };
 
-/** Non-blocking warnings (PRD §12.2) — never block, but WRN-01/02/04 need a reason. */
+/** Non-blocking warnings (PRD §12.2) — never block, but WRN-01/02/04 need a reason. WRN-03 is Submit's own confirm. */
 export const CPR_WRN = {
   WRN_01: 'Entered quantity exceeds the calculated quantity',
   WRN_02: 'Entered quantity is below the calculated quantity',
-  WRN_03: 'Colours with no cut-panel process will be reported as "No cut-panel process".',
   WRN_04: 'Allowance differs from the order allowance',
   WRN_05: 'The BOM has been revised since this requirement was created. It is not updated automatically.',
   WRN_06: 'The order quantity has changed since this requirement was created.',
