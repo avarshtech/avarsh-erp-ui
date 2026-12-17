@@ -54,12 +54,18 @@ const FabricStagesDialog = ({
 
   const existingStages = existingStagesProp || [];
 
+  // Initialise only when the dialog opens. The parent re-renders while it is open (a line image
+  // finishing loading, say) and can pass new stage arrays each time; that must not wipe the
+  // rows the user has typed.
+  const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (open) {
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (justOpened) {
       if (appendOnly) {
         // Build combined list from existing stages only (new stages start empty)
         setCombinedList(
-          existingStages.map((s, i) => ({
+          (existingStagesProp || []).map((s, i) => ({
             key: `existing_${i}`,
             stageName: s.stageName || '',
             completionDate: s.completionDate ? dayjs(s.completionDate) : null,
@@ -80,7 +86,7 @@ const FabricStagesDialog = ({
         setStages([]);
       }
     }
-  }, [open, initialStages]);
+  }, [open, appendOnly, initialStages, existingStagesProp]);
 
   const minDate = poDate ? dayjs(poDate).startOf('day') : null;
   const maxDate = deliveryDate ? dayjs(deliveryDate).endOf('day') : null;
