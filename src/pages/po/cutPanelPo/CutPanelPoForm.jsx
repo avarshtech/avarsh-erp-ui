@@ -61,6 +61,8 @@ const CutPanelPoForm = () => {
   const masters = useJobWorkMasters('Cut Panel', { enabled: Boolean(baseView?.edit.draft || baseView?.edit.delivery || baseView?.edit.terms) });
   const units = useJobWorkUnits(po.doc?.branchId ?? (activeBranch || defaultBranch)?.id, { enabled: Boolean(baseView?.edit.draft || baseView?.edit.delivery) });
   const ctx = useCppContext(working, masters.jobWorkers);
+  // One object while the context stands, so the grid's columns are not rebuilt on every keystroke (U180)
+  const rates = useMemo(() => ({ byKey: ctx?.lastRates, recent: ctx?.recentRates }), [ctx?.lastRates, ctx?.recentRates]);
   const view = useCppView(po, ctx, editing);
   const checks = useMemo(() => (ctx && working ? validateCpp(working, ctx) : null), [working, ctx]);
   const lookup = useCppRequirementLookup({ enabled: Boolean(view?.edit.draft), label: po.doc?.process?.label, refresh: po.doc?.lines.length });
@@ -107,7 +109,7 @@ const CutPanelPoForm = () => {
         masterNote={view.edit.draft && masters.denied.includes('Processes') ? 'SAC 998821, GST 5% and Piece are assumed: the Processes master is not readable with your permissions.' : null}
       />
       <CppVendorSection doc={working} editable={{ vendor: view.edit.delivery, terms: view.edit.terms }} masters={masters} eligibility={ctx?.eligibility} onPatch={patch} />
-      <CppGridSection doc={working} editable={view.edit.lines} ctx={ctx} rates={{ byKey: ctx?.lastRates, recent: ctx?.recentRates }} selectedKeys={po.selectedKeys} h={h.grid} />
+      <CppGridSection doc={working} editable={view.edit.lines} ctx={ctx} rates={rates} selectedKeys={po.selectedKeys} h={h.grid} />
       <CppDeliverySection doc={working} ctx={ctx} value={view.value} units={units} onPatch={patch}
         can={{ delivery: view.edit.delivery, terms: view.edit.terms, notes: view.edit.notes, commercial: view.edit.commercial }}
         onCommercial={(p) => dispatch({ type: 'COMMERCIAL', patch: p })} />

@@ -8,6 +8,7 @@
  */
 import dayjs from 'dayjs';
 import { cellId, REQUIREMENT_SOURCE } from './jobWorkAllocation';
+import { requirementIndex } from './jobWorkRequirementIndex';
 import { poValue, isKeyedBilling } from './jobWorkPoCalc';
 import { ZERO_RATE_REASON, RATE_VARIANCE_PCT } from './jobWorkConstants';
 import { processLabel } from './cutPanelCalc';
@@ -24,8 +25,9 @@ export const lineLabel = (l) => `${l.cprNo} ${l.colorName} ${l.panelName} ${l.si
 export const liveCell = (line, state) => {
   const req = state?.[line.cprId];
   if (!req) return null;
-  const cell = req.usage.cells.find((c) => c.cellId === cellId(REQUIREMENT_SOURCE.CPR, line.cprId, line.cprLineKey, line.size));
-  const reqLine = req.doc.lines.find((l) => l.key === line.cprLineKey);
+  const ix = requirementIndex(req);
+  const cell = ix.cells.get(cellId(REQUIREMENT_SOURCE.CPR, line.cprId, line.cprLineKey, line.size));
+  const reqLine = ix.lines.get(line.cprLineKey);
   return cell && reqLine ? { ...cell, sequenceNo: reqLine.sequenceNo } : null;
 };
 
