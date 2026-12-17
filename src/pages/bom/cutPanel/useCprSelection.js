@@ -3,6 +3,7 @@ import { App } from 'antd';
 import { CPR_VAL, EXPANSION_WARN_LIMIT, OTHER_PROCESS_NAME } from '../../../utils/cutPanelConstants';
 import usePaintedWork from '../../../hooks/usePaintedWork';
 import { ALL_COLOURS, addedNotice, colourOptions } from './cprSelectionOptions';
+import useDocumentAllowance from './useDocumentAllowance';
 
 const EMPTY = { fabricId: undefined, colors: [], panelIds: [], processIds: [], otherName: '' };
 
@@ -16,7 +17,7 @@ const EMPTY = { fabricId: undefined, colors: [], panelIds: [], processIds: [], o
 const useCprSelection = ({ order, fabrics, processes, parts, defaultAllowance, onAdd }) => {
   const { message, modal } = App.useApp();
   const [sel, setSel] = useState(EMPTY);
-  const [allowance, setAllowance] = useState(defaultAllowance);
+  const [allowance, setAllowance] = useDocumentAllowance(defaultAllowance);
   const [notice, setNotice] = useState(null);
   const [adding, runAdd] = usePaintedWork();
   const set = (patch) => setSel((s) => ({ ...s, ...patch }));

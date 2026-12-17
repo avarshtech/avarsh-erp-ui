@@ -3,6 +3,7 @@ import { App, Button, Input, InputNumber, Popconfirm, Space, Tag, Typography } f
 import { CalculatorOutlined, DeleteOutlined, EditOutlined, PercentageOutlined } from '@ant-design/icons';
 import usePaintedWork from '../../../hooks/usePaintedWork';
 import { CPR_RECALC_CONFIRM } from '../../../utils/cutPanelConstants';
+import useDocumentAllowance from './useDocumentAllowance';
 
 const { Text } = Typography;
 
@@ -18,7 +19,7 @@ const CprGridToolbar = memo(function CprGridToolbar({
   defaultAllowance, overriddenCount, selectedCount, deviation, onRecalcAll, onApplyAllowance, onApplyReason, onRemoveSelected,
 }) {
   const { modal } = App.useApp();
-  const [pct, setPct] = useState(defaultAllowance);
+  const [pct, setPct] = useDocumentAllowance(defaultAllowance);
   const [reason, setReason] = useState('');
   const [applying, runApply] = usePaintedWork();
   const [reasoning, runReason] = usePaintedWork();
