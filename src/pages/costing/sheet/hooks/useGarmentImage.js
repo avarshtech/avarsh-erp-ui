@@ -49,7 +49,7 @@ export default function useGarmentImage() {
   }, [upload, load, image.existing, message]);
 
   const remove = useCallback(async () => {
-    if (image.existing?.fileId) await deleteFile(image.existing.fileId).catch(() => message.error('Failed to remove image.'));
+    if (image.existing?.fileId) await deleteFile(image.existing.fileId).catch((e) => toastUnlessHandled(message, e, 'Failed to remove image.'));
     setImage({ url: null, existing: null, staged: null, busy: false });
   }, [image.existing, message]);
 

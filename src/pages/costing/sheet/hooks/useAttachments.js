@@ -5,6 +5,7 @@ import {
 } from '../../../../services/costing/costingService';
 import { ALLOWED_FILE_TYPES, ATTACHMENT_CATEGORIES, MAX_FILE_SIZE_MB } from '../../../../utils/costingConstants';
 import { keepUnstored } from '../model/attachmentFiles';
+import { toastUnlessHandled } from '../../../../utils/apiError';
 
 const EMPTY = { TECHPACK: [], MEASUREMENT_CHART: [], OTHER: [] };
 
@@ -57,11 +58,11 @@ export default function useAttachments(sheetId, { hold = false, onStage } = {}) 
     fileList: files[category],
     accept: ATTACHMENT_CATEGORIES.find((c) => c.value === category)?.accept,
     showUploadList: { showDownloadIcon: true, showPreviewIcon: true },
-    onDownload: (file) => file.fileId && downloadAttachment(file.fileId).then((b) => openBlob(b, file.name)).catch(() => message.error('Failed to download file')),
-    onPreview: (file) => (file.fileId ? downloadAttachment(file.fileId).then((b) => openBlob(b)) : Promise.resolve(openBlob(file.originFileObj || file))).catch(() => message.error('Failed to preview file')),
+    onDownload: (file) => file.fileId && downloadAttachment(file.fileId).then((b) => openBlob(b, file.name)).catch((e) => toastUnlessHandled(message, e, 'Failed to download file')),
+    onPreview: (file) => (file.fileId ? downloadAttachment(file.fileId).then((b) => openBlob(b)) : Promise.resolve(openBlob(file.originFileObj || file))).catch((e) => toastUnlessHandled(message, e, 'Failed to preview file')),
     onRemove: async (file) => {
       if (file.fileId) {
-        try { await deleteAttachment(file.fileId); } catch { message.error('Failed to delete file'); return false; }
+        try { await deleteAttachment(file.fileId); } catch (e) { toastUnlessHandled(message, e, 'Failed to delete file'); return false; }
       }
       setFiles((prev) => ({ ...prev, [category]: prev[category].filter((f) => f.uid !== file.uid) }));
       return true;

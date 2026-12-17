@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { App } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { listPath } from '../../../../utils/listMemory';
+import { toastUnlessHandled } from '../../../../utils/apiError';
 import { getCostSheetById } from '../../../../services/costing/costingService';
 import { fromResponse } from '../model/payloadMapper';
 
@@ -27,9 +28,10 @@ export default function useSheetLoader(id, { form, dispatch, meta, setMeta, onLo
         setMeta(loaded);
         onLoaded?.(loaded);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
-        message.error('Failed to load cost sheet');
+        // The interceptor has shown the server's reason (e.g. not found); this covers a bad response.
+        toastUnlessHandled(message, e, 'Failed to load cost sheet');
         navigate(listPath('/costing/list'));
       });
     return () => { cancelled = true; };
