@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   App, Card, Row, Col, Select, DatePicker, Input, Button, Space, Empty, Spin,
-  Descriptions, Modal, Typography,
+  Descriptions, Typography,
 } from 'antd';
 import { SaveOutlined, CheckCircleFilled, PrinterOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -19,7 +19,7 @@ import ReturnItemsTable from './ReturnItemsTable';
 const { Text } = Typography;
 
 const ReturnToSupplierForm = ({ returnType, onSaved }) => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
 
   const [loadingPOs, setLoadingPOs] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
@@ -106,7 +106,8 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
         items,
       });
 
-      Modal.confirm({
+      // From App.useApp(), so the dialog follows the app's theme (U246)
+      modal.confirm({
         title: 'Return Saved Successfully',
         icon: <CheckCircleFilled style={{ color: 'var(--color-success, #52c41a)' }} />,
         content: (
