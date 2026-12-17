@@ -135,10 +135,9 @@ export const findHourConflicts = async (payload) => {
 const HOURLY_COMMAND = { SUBMITTED: 'submit', IN_PROGRESS: 'reopen' };
 
 /**
- * Closes the day's sheet (SUBMITTED) or opens it again (IN_PROGRESS), sent its current version.
- * No screen calls it yet: the hourly sheet has no Submit / Reopen buttons, and a submitted sheet is not
- * frozen on the server (API review F061). Kept for that flow, the API's submit and reopen commands, until
- * the owner decides whether the sheet gets them.
+ * Closes the day's sheet (SUBMITTED) or opens it again (IN_PROGRESS), sent its current version: the
+ * hourly sheet's Submit Sheet and Reopen buttons (owner decision on U281). The screen shows a submitted
+ * sheet read-only; the server does not yet refuse a save of one (API review F061).
  */
 export const setHourlyStatus = async (id, status, version) => {
   const command = HOURLY_COMMAND[status];

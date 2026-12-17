@@ -134,6 +134,27 @@ test.describe('Production flow — sewing floor', () => {
 
     const { data: reread } = await api.get('/sewing/hourly/sheet', { planId: ctx.plan.id, date: sheet.sheetDate, shiftId: sheet.shiftId });
     expect(reread.sheetNo).toBe(sheet.sheetNo);
+
+    // U281: Submit closes the day's sheet, which then shows read-only until it is reopened
+    const pane = activePane(authedPage);
+    const confirmButton = (name) => authedPage.locator('.ant-modal-confirm').getByRole('button', { name, exact: true });
+    await pane.getByRole('button', { name: /Submit Sheet/ }).click();
+    const submitted = await responseOf(authedPage, 'POST', new RegExp(`/sewing/hourly/${sheet.id}/submit$`),
+      () => confirmButton('Submit').click());
+    await successToast(authedPage, /Hourly sheet submitted/);
+    expect(submitted.status).toBe('SUBMITTED');
+    await expect(pane.getByText('Submitted', { exact: true })).toBeVisible();
+    await expect(pane.getByRole('button', { name: /Save Sheet/ })).toHaveCount(0);
+    await expect(rows.first().locator('.ant-input-number input').first()).toBeDisabled();
+
+    await pane.getByRole('button', { name: /Reopen/ }).click();
+    const reopened = await responseOf(authedPage, 'POST', new RegExp(`/sewing/hourly/${sheet.id}/reopen$`),
+      () => confirmButton('Reopen').click());
+    await successToast(authedPage, /Hourly sheet reopened/);
+    expect(reopened.status).toBe('IN_PROGRESS');
+    await expect(pane.getByText('In Progress', { exact: true })).toBeVisible();
+    await expect(pane.getByRole('button', { name: /Save Sheet/ })).toBeVisible();
+    await expect(rows.first().locator('.ant-input-number input').first()).toBeEnabled();
     expect(consoleGuard).toEqual([]);
   });
 
