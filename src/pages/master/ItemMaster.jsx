@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Card, Table, Button, Input, InputNumber, Select, Tag, Space, Modal, Form, Row, Col,
-  Spin, App, Divider, Badge, Checkbox, Typography, Empty, Tooltip, Alert,
+  Spin, App, Divider, Badge, Checkbox, Typography, Tooltip, Alert,
   Drawer, Descriptions, Skeleton, ConfigProvider,
 } from 'antd';
 import {
   PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined,
   CloseOutlined, SaveOutlined, ExclamationCircleOutlined, EyeOutlined,
-  ClearOutlined, AppstoreOutlined, FileImageOutlined, CheckOutlined, LoadingOutlined,
+  ClearOutlined, AppstoreOutlined, FileImageOutlined, LoadingOutlined,
 } from '@ant-design/icons';
 import { ActionButton } from '../../components/buttons';
 import EmptyState from '../../components/EmptyState';
@@ -17,7 +17,7 @@ import {
 import useServerList from '../../hooks/useServerList';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
-import { COLOR_PALETTE, getColorHex } from '../../utils/colorConstants';
+import { getColorHex } from '../../utils/colorConstants';
 import { getPresetFactor, formatConversionLabel } from '../../utils/uomConversions';
 import PantoneColorInput from '../../components/PantoneColorInput';
 import PantoneColorSwatch from '../../components/PantoneColorSwatch';
@@ -59,102 +59,6 @@ const withItemUoms = (typeUoms, item) => {
     .filter(([id]) => id != null && !options.some((u) => String(u.id) === String(id)))
     .forEach(([id, symbol, name]) => options.push({ id, symbol, name }));
   return options;
-};
-
-// Color Picker Component
-const ColorPicker = ({ value, onChange, placeholder }) => {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  
-  const filteredColors = useMemo(() => {
-    if (!search) return COLOR_PALETTE;
-    return COLOR_PALETTE.filter((c) =>
-      c.name.toLowerCase().includes(search.toLowerCase())
-    );
-  }, [search]);
-  
-  const selectedColor = COLOR_PALETTE.find(
-    (c) => c.name.toLowerCase() === (value || '').toLowerCase()
-  );
-
-  const handleSelect = (colorName) => {
-    onChange(colorName);
-    setOpen(false);
-    setSearch('');
-  };
-
-  return (
-    <Select
-      open={open}
-      onOpenChange={setOpen}
-      value={value || undefined}
-      placeholder={placeholder || 'Select Color'}
-      allowClear
-      onClear={() => onChange('')}
-      style={{ width: '100%' }}
-      popupRender={() => (
-        <div style={{ padding: 8 }}>
-          <Input name="searchColors"
-            placeholder="Search colors..."
-            prefix={<SearchOutlined />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ marginBottom: 8 }}
-          />
-          <div style={{ maxHeight: 200, overflowY: 'auto' }}>
-            {filteredColors.length > 0 ? (
-              filteredColors.map((color) => (
-                <div
-                  key={color.name}
-                  onClick={() => handleSelect(color.name)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '6px 8px',
-                    cursor: 'pointer',
-                    borderRadius: 4,
-                    background: value?.toLowerCase() === color.name.toLowerCase() ? '#e6f4ff' : 'transparent',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#f0f0f0'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = value?.toLowerCase() === color.name.toLowerCase() ? '#e6f4ff' : 'transparent'}
-                >
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      width: 20,
-                      height: 20,
-                      borderRadius: 4,
-                      background: color.hex,
-                      border: '1px solid rgba(0,0,0,0.15)',
-                    }}
-                  />
-                  <span>{color.name}</span>
-                </div>
-              ))
-            ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No colors found" />
-            )}
-          </div>
-        </div>
-      )}
-      options={selectedColor ? [{ value: selectedColor.name, label: (
-        <Space>
-          <span
-            style={{
-              display: 'inline-block',
-              width: 16,
-              height: 16,
-              borderRadius: 3,
-              background: selectedColor.hex,
-              border: '1px solid rgba(0,0,0,0.1)',
-            }}
-          />
-          {selectedColor.name}
-        </Space>
-      ) }] : []}
-    />
-  );
 };
 
 // Saved variants leave with a classifier change on an item being edited: they are marked inactive and
@@ -1242,18 +1146,6 @@ const ItemMaster = () => {
           setActiveVariantIndex(i);
           return;
         }
-      }
-    }
-
-    // Validate variant name length: at least 5 characters (special chars allowed).
-    for (let i = 0; hasVariantSection && i < variants.length; i++) {
-      const variant = variants[i];
-      if (variant.isActive === false) continue;
-      const enteredName = (variant.variantName || '').trim();
-      if (enteredName.length < 5) {
-        message.error('Variant name must be at least 5 characters');
-        setActiveVariantIndex(i);
-        return;
       }
     }
 
