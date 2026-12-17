@@ -87,7 +87,12 @@ const buildHtml = (rtn, org, supplier) => {
   const subtotal = Number(rtn.subtotal || 0);
   const taxTotal = Number(rtn.taxTotal || 0);
   const grandTotal = Number(rtn.grandTotal || 0);
-  const totalQty = items.reduce((s, i) => s + Number(i.rejectedQty || 0), 0);
+  // Returned quantity per unit, each with its unit: kilograms, metres and pieces are never added together (U247)
+  const qtyByUom = new Map();
+  items.forEach((i) => qtyByUom.set(i.uom || '', (qtyByUom.get(i.uom || '') || 0) + Number(i.rejectedQty || 0)));
+  const qtyTotals = qtyByUom.size
+    ? [...qtyByUom].map(([uom, qty]) => `${formatQty(qty)}${uom ? ` ${escInline(uom)}` : ''}`).join(' · ')
+    : formatQty(0);
 
   const lineRows = items.map((it, idx) => {
     const qty = Number(it.rejectedQty || 0);
@@ -252,7 +257,7 @@ const buildHtml = (rtn, org, supplier) => {
     <div class="grand-total">
       <div>
         <div class="gt-label">Total Returned Qty</div>
-        <div class="gt-qty">${formatQty(totalQty)} ${escInline(items[0]?.uom || '')}</div>
+        <div class="gt-qty">${qtyTotals}</div>
       </div>
       <div class="gt-value">${formatCurrency(grandTotal)}</div>
     </div>

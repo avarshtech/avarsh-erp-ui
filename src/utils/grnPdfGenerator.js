@@ -151,12 +151,13 @@ const computeTotals = (rows, isIgst) => {
   let totalSgst = 0;
   let totalCgst = 0;
   let totalIgst = 0;
-  let totalQty = 0;
+  // Quantity per unit: kilograms, metres and pieces are never added together (U247)
+  const qtyByUom = new Map();
   const gstBreakupMap = {};
 
   rows.forEach((r) => {
     subtotal += r.taxable;
-    totalQty += r.qty;
+    qtyByUom.set(r.uom, (qtyByUom.get(r.uom) || 0) + r.qty);
     totalSgst += r.sgstAmt;
     totalCgst += r.cgstAmt;
     totalIgst += r.igstAmt;
@@ -175,7 +176,10 @@ const computeTotals = (rows, isIgst) => {
   const grandTotal = subtotal + totalSgst + totalCgst + totalIgst;
   const gstBreakup = Object.values(gstBreakupMap).sort((a, b) => a.percent - b.percent);
 
-  return { subtotal, totalSgst, totalCgst, totalIgst, grandTotal, totalQty, gstBreakup };
+  return {
+    subtotal, totalSgst, totalCgst, totalIgst, grandTotal, gstBreakup,
+    qtyByUom: [...qtyByUom].map(([uom, qty]) => ({ uom, qty })),
+  };
 };
 
 // ─── Build full HTML Document ─────────────────────────────────────────────────
@@ -255,6 +259,11 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
       </tr>
     `;
   });
+
+  // One total per unit, each with its unit: one line's unit under a sum of mixed units misread the receipt
+  const qtyTotals = totals.qtyByUom.length
+    ? totals.qtyByUom.map((t) => `${formatQty(t.qty, 2)} ${escInline(t.uom)}`).join(' · ')
+    : formatQty(0, 2);
 
   const gstHeaderCols = isIgst
     ? `<th>IGST %</th><th>IGST Amt</th>`
@@ -644,7 +653,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
     <div class="grand-total">
       <div>
         <div class="gt-label">Total Receiving</div>
-        <div class="gt-qty">${formatQty(totals.totalQty, 2)} ${rows[0]?.uom || ''}</div>
+        <div class="gt-qty">${qtyTotals}</div>
       </div>
       <div class="gt-value">INR ${formatCurrency(totals.grandTotal)}</div>
     </div>

@@ -59,3 +59,35 @@ describe('GRN print window', () => {
     expect(prints).toBe(1);
   });
 });
+
+describe('GRN print quantity total', () => {
+  const printLines = (lineItems) => generateGRNPdf({ grnNumber: 'GRN/2', grnType: 'Trims', poId: 7, lineItems }, {
+    organisation: { name: 'Org' },
+    supplier: { name: 'Supplier' },
+    po: { id: 7, lineItems: lineItems.map((li) => ({ id: li.poLineItemId, unitPrice: 10 })) },
+  }).then(() => written.replace(/\s+/g, ' '));
+
+  // U247: kg, m and pcs were summed under the first line's unit.
+  test('lines in different units are totalled per unit, never added together', async () => {
+    const html = await printLines([
+      { poLineItemId: 1, receivingQty: 10, uom: 'KG', description: 'Tape' },
+      { poLineItemId: 2, receivingQty: 5, uom: 'MTR', description: 'Lace' },
+      { poLineItemId: 3, receivingQty: 2.5, uom: 'KG', description: 'Thread' },
+    ]);
+    expect(html).toContain('<div class="gt-qty">12.50 KG · 5.00 MTR</div>');
+  });
+
+  test('lines in one unit read as one total, as before', async () => {
+    const html = await printLines([
+      { poLineItemId: 1, receivingQty: 10, uom: 'PCS', description: 'Zip' },
+      { poLineItemId: 2, receivingQty: 15, uom: 'PCS', description: 'Button' },
+    ]);
+    expect(html).toContain('<div class="gt-qty">25.00 PCS</div>');
+  });
+
+  test('the unit is escaped', async () => {
+    const html = await printLines([{ poLineItemId: 1, receivingQty: 1, uom: 'PCS<b>', description: 'Zip' }]);
+    expect(html).toContain('1.00 PCS&lt;b&gt;</div>');
+    expect(html).not.toContain('PCS<b>');
+  });
+});

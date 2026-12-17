@@ -170,10 +170,12 @@ const buildFabricQCHtml = (qc, grn, org) => {
     matrixRows = `<tr><td colspan="${8 + typeOrder.length}" class="empty">No roll data captured for this inspection.</td></tr>`;
   }
 
-  // Status colour
+  // Status colour, whatever the result's case: the API says 'Pass' / 'Fail', so a plain compare with
+  // 'PASS' left every badge amber (U247)
+  const resultKey = String(overallLabel).toUpperCase();
   const statusColor = isConditionalPass ? '#13c2c2'
-    : overallLabel === 'PASS' ? '#16a34a'
-    : overallLabel === 'FAIL' ? '#dc2626'
+    : resultKey === 'PASS' ? '#16a34a'
+    : resultKey === 'FAIL' ? '#dc2626'
     : '#f59e0b';
 
   return `<!DOCTYPE html>
