@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, App, Button, Flex, Input, Modal, Segmented, Spin, Typography, Upload } from 'antd';
 import { AudioOutlined, CameraOutlined, EditOutlined, InboxOutlined } from '@ant-design/icons';
 import VoiceRecorder from './VoiceRecorder';
@@ -31,6 +31,10 @@ export default function AiCaptureModal({ initialMode = 'speak', onClose, onRead 
   const { message } = App.useApp();
   const [mode, setMode] = useState(initialMode);
   const [files, setFiles] = useState([]);
+  // The picked files as of now: the picker calls addFile once per file of a multi-file pick, all
+  // before the next render, so the limits are checked against this rather than `files`.
+  const picked = useRef([]);
+  const changeFiles = (next) => { picked.current = next; setFiles(next); };
   const [text, setText] = useState('');
   const capture = useAiCapture();
 
@@ -40,11 +44,13 @@ export default function AiCaptureModal({ initialMode = 'speak', onClose, onRead 
   };
 
   const addFile = (file) => {
+    const current = picked.current;
     if (!READABLE.test(file.name)) { message.error(`${file.name}: the AI reads PDFs and photos (JPG, PNG, WEBP, HEIC).`); return Upload.LIST_IGNORE; }
-    if (files.length >= MAX_FILES) { message.error(`Up to ${MAX_FILES} files at a time.`); return Upload.LIST_IGNORE; }
-    const total = files.reduce((n, f) => n + f.size, file.size) / 1024 / 1024;
-    if (total > MAX_TOTAL_MB) { message.error(`The files come to more than ${MAX_TOTAL_MB} MB — send fewer pages.`); return Upload.LIST_IGNORE; }
-    setFiles((list) => [...list, file]);
+    // Keyed, so the files over the limit in one pick raise one message, not one each
+    if (current.length >= MAX_FILES) { message.error({ key: 'ai-capture-count', content: `Up to ${MAX_FILES} files at a time.` }); return Upload.LIST_IGNORE; }
+    const total = current.reduce((n, f) => n + f.size, file.size) / 1024 / 1024;
+    if (total > MAX_TOTAL_MB) { message.error({ key: 'ai-capture-size', content: `The files come to more than ${MAX_TOTAL_MB} MB — send fewer pages.` }); return Upload.LIST_IGNORE; }
+    changeFiles([...current, file]);
     return false;
   };
 
@@ -73,7 +79,7 @@ export default function AiCaptureModal({ initialMode = 'speak', onClose, onRead 
             <Upload.Dragger
               multiple accept={ACCEPT} beforeUpload={addFile}
               fileList={files.map((f) => ({ uid: f.uid, name: f.name, status: 'done', size: f.size }))}
-              onRemove={(file) => setFiles((list) => list.filter((f) => f.uid !== file.uid))}
+              onRemove={(file) => changeFiles(picked.current.filter((f) => f.uid !== file.uid))}
             >
               <p className="ant-upload-drag-icon"><InboxOutlined /></p>
               <p className="ant-upload-text">Drop a tech pack, BOM or photo here, or tap to choose</p>

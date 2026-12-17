@@ -43,7 +43,7 @@ export default function AttachmentsPanel() {
               <Upload.Dragger {...attachments.uploadProps(cat.value)} style={{ padding: '6px 0' }}>
                 <p className="ant-upload-drag-icon" style={{ marginBottom: 2 }}><InboxOutlined style={{ fontSize: 22 }} /></p>
                 <p className="ant-upload-text" style={{ fontSize: 12, marginBottom: 0 }}>Click or drag files</p>
-                <p className="ant-upload-hint" style={{ fontSize: 11 }}>max {MAX_FILE_SIZE_MB}MB · uploaded on save</p>
+                <p className="ant-upload-hint" style={{ fontSize: 11 }}>max {MAX_FILE_SIZE_MB}MB · {attachments.uploadsNow ? 'uploaded at once' : 'uploaded on save'}</p>
               </Upload.Dragger>
             </Card>
           </Col>
