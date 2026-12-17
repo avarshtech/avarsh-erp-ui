@@ -134,7 +134,12 @@ export const findHourConflicts = async (payload) => {
 
 const HOURLY_COMMAND = { SUBMITTED: 'submit', IN_PROGRESS: 'reopen' };
 
-/** Closes the day's sheet (SUBMITTED) or opens it again (IN_PROGRESS), sent its current version. */
+/**
+ * Closes the day's sheet (SUBMITTED) or opens it again (IN_PROGRESS), sent its current version.
+ * No screen calls it yet: the hourly sheet has no Submit / Reopen buttons, and a submitted sheet is not
+ * frozen on the server (API review F061). Kept for that flow, the API's submit and reopen commands, until
+ * the owner decides whether the sheet gets them.
+ */
 export const setHourlyStatus = async (id, status, version) => {
   const command = HOURLY_COMMAND[status];
   if (!command) throw new Error(`An hourly sheet is not moved to ${status}`);
@@ -274,11 +279,6 @@ export const saveMeasurementChart = async (payload) => {
 
 export const listGarmentIssues = async () => {
   const { data } = await axiosInstance.get(`${BASE}/garment-issues`);
-  return data;
-};
-
-export const issuedBySize = async (orderId) => {
-  const { data } = await axiosInstance.get(`${BASE}/garment-issues/issued-by-size`, { params: { orderId } });
   return data;
 };
 
