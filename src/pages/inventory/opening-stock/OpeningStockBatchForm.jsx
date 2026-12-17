@@ -23,6 +23,7 @@ import { BatchFormSkeleton } from './OpeningStockSkeletons';
 import BranchField from '../../../components/branch/BranchField';
 import { useBranch } from '../../../context/BranchContext';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import postedBatchSummary from './postedBatchSummary';
 
 const { TextArea } = Input;
 
@@ -271,7 +272,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
           showIcon
           style={{ marginBottom: 16 }}
           title={status === OPENING_STOCK_BATCH_STATUS.POSTED
-            ? `This batch has been posted to stock. ${batch?.totalRows} row(s), total qty ${batch?.totalQuantity}, total value ₹${batch?.totalValue}.`
+            ? postedBatchSummary(batch)
             : 'This batch was cancelled.'}
         />
       )}

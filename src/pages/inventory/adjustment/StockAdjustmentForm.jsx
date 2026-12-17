@@ -247,7 +247,8 @@ const StockAdjustmentForm = () => {
           )}
 
           <Card title="Items" style={{ marginBottom: 24 }}>
-            {items.length === 0 ? (
+            {/* While a category's count sheet loads the table shows its spinner, not the prompt (U254) */}
+            {items.length === 0 && !itemsLoading ? (
               <Empty description={isEdit ? 'No items in this adjustment' : 'Select category to load items'} />
             ) : (
               <AdjustmentCountTable items={items} onItemChange={handleItemChange} readOnly={isEdit} loading={itemsLoading} />
