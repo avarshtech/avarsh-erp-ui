@@ -129,7 +129,7 @@ const CuttingReportPivot = ({ report, onLayAdded }) => {
                 options={markerLays.map((l) => ({ value: l.id, label: `${l.layRef} · ${dayjs(l.layDate).format('DD-MMM')}` }))}
                 onChange={(v) => {
                   const l = markerLays.find((x) => x.id === v);
-                  setDraft((d) => ({ ...d, layAuditId: v, layNo: l?.layNo, date: l?.date ?? d.date, plies: l?.plies ?? d.plies }));
+                  setDraft((d) => ({ ...d, layAuditId: v, layNo: l?.layNo, date: l?.layDate ?? d.date, plies: l?.plies ?? d.plies }));
                 }} />
               <span>Height<InputNumber size="small" min={1} value={draft.plies} style={{ width: 80, marginLeft: 6 }} onChange={(v) => setDraft((d) => ({ ...d, plies: v }))} /></span>
               <DatePicker size="small" format="DD-MMM-YYYY" allowClear={false} value={dayjs(draft.date)} onChange={(d) => setDraft((x) => ({ ...x, date: d.format('YYYY-MM-DD') }))} />

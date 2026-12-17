@@ -4,6 +4,7 @@ import { InboxOutlined, ScissorOutlined, WarningOutlined } from '@ant-design/ico
 import { FormSelect } from '../../../components/form';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import StatCard from '../../../components/StatCard';
+import EmptyState from '../../../components/EmptyState';
 import { formatNumber } from '../../../utils/formatters';
 import { getCuttingReport, getCutPos } from '../../../services/production/cuttingService';
 import CuttingReportPivot from './CuttingReportPivot';
@@ -18,8 +19,13 @@ const CuttingReportTab = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getCutPos().then((pos) => { setCutPos(pos); setCutPoId(defaultCutPoId(pos)); })
-      .catch(() => message.error('Failed to load Cut POs'));
+    getCutPos().then((pos) => {
+      const id = defaultCutPoId(pos);
+      setCutPos(pos);
+      setCutPoId(id);
+      // With no approved Cut PO there is no report to wait for
+      if (!id) setLoading(false);
+    }).catch(() => { message.error('Failed to load Cut POs'); setLoading(false); });
   }, [message, defaultCutPoId]);
 
   const load = useCallback(async () => {
@@ -32,6 +38,8 @@ const CuttingReportTab = () => {
   useEffect(() => { load(); }, [load]);
 
   const balanceKg = useMemo(() => (report ? report.fabricReceived - report.fabricRequired : 0), [report]);
+  // The unit the Cut PO's rolls are measured in: knits by weight, wovens by length
+  const unit = report?.uom || 'kg';
 
   return (
     <div>
@@ -55,17 +63,24 @@ const CuttingReportTab = () => {
         </Space>
       </Card>
 
-      {loading || !report ? <div style={{ textAlign: 'center', padding: 60 }}><Spin /></div> : (
+      {loading && <div style={{ textAlign: 'center', padding: 60 }}><Spin /></div>}
+      {!loading && !report && (
+        <Card>
+          <EmptyState title="No cutting report to show"
+            description={cutPoId ? 'The cutting report could not be loaded.' : 'The cutting report shows here once a Cut PO is approved.'} />
+        </Card>
+      )}
+      {!loading && report && (
         <>
           <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
             <Col xs={24} sm={8}>
-              <StatCard title="Fabric Required (kg)" value={formatNumber(report.fabricRequired, 3)} color="var(--primary-color)" icon={<ScissorOutlined />} />
+              <StatCard title={`Fabric Required (${unit})`} value={formatNumber(report.fabricRequired, 3)} color="var(--primary-color)" icon={<ScissorOutlined />} />
             </Col>
             <Col xs={24} sm={8}>
-              <StatCard title="Fabric Received (kg)" value={formatNumber(report.fabricReceived, 3)} color="var(--success-color)" icon={<InboxOutlined />} />
+              <StatCard title={`Fabric Received (${unit})`} value={formatNumber(report.fabricReceived, 3)} color="var(--success-color)" icon={<InboxOutlined />} />
             </Col>
             <Col xs={24} sm={8}>
-              <StatCard title={balanceKg < 0 ? 'Balance — Shortage (kg)' : 'Balance (kg)'} value={formatNumber(balanceKg, 3)}
+              <StatCard title={balanceKg < 0 ? `Balance — Shortage (${unit})` : `Balance (${unit})`} value={formatNumber(balanceKg, 3)}
                 color={balanceKg < 0 ? 'var(--error-color)' : 'var(--success-color)'} icon={<WarningOutlined />} />
             </Col>
           </Row>

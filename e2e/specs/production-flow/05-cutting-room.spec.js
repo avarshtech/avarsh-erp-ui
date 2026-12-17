@@ -263,10 +263,12 @@ test.describe('Production flow — cutting room', () => {
     await responseOf(authedPage, 'PUT', /\/cutting\/reconciliation\/\d+\/end-bits$/, () => reusable.click());
     await expect(reusable).toBeChecked();
 
-    await row.getByRole('button', { name: /Return End-Bit \(1\.500 kg\)/ }).click();
+    // Quantities carry the unit the Cut PO's rolls are measured in (kg for knits, metres for wovens)
+    const unit = (before.uom || 'kg').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await row.getByRole('button', { name: new RegExp(`Return End-Bit \\(1\\.500 ${unit}\\)`) }).click();
     await responseOf(authedPage, 'POST', /\/cutting\/reconciliation\/\d+\/returns$/,
       () => authedPage.locator('.ant-modal-confirm').getByRole('button', { name: /Return to Inventory/ }).click());
-    await successToast(authedPage, /1\.500 kg returned to fabric inventory/);
+    await successToast(authedPage, new RegExp(`1\\.500 ${unit} returned to fabric inventory`));
 
     // The end-bit is booked back under a Fabric Return Note, shown against the roll
     const { data: after } = await api.get(`/cutting/reconciliation/${ctx.cutPo.id}`);

@@ -11,7 +11,8 @@ const SizeJumpAlert = ({ jumps }) => {
     { title: 'Cut Qty', dataIndex: 'cutQty', width: 90, align: 'right' },
     { title: 'Order Qty', dataIndex: 'orderQty', width: 90, align: 'right' },
     { title: 'Excess', dataIndex: 'excess', width: 80, align: 'right', render: (v) => <strong style={{ color: 'var(--error-color)' }}>+{v}</strong> },
-    { title: 'Action', dataIndex: 'action', width: 100, align: 'center', render: (v) => <Tag color="warning">{v}</Tag> },
+    // The jump moves the excess to the next smaller size; at the smallest size there is none, so it is wastage
+    { title: 'Action', key: 'action', width: 100, align: 'center', render: (_, r) => <Tag color="warning">{r.jumpTo ? 'Jump' : 'Wastage'}</Tag> },
     {
       title: 'Jump-To', dataIndex: 'jumpTo', width: 130, align: 'center',
       render: (v) => (v ? <Tag color="blue">Size {v}</Tag> : <span style={{ color: 'var(--text-secondary)' }}>— (excess / wastage)</span>),

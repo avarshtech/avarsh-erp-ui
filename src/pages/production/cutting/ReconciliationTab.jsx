@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Card, Table, Space, Row, Col, Progress, Alert, InputNumber, Checkbox, Spin, Tag, Button, Tooltip } from 'antd';
 import { InboxOutlined, ScissorOutlined, DeleteOutlined, RestOutlined, RollbackOutlined } from '@ant-design/icons';
 import StatCard from '../../../components/StatCard';
+import EmptyState from '../../../components/EmptyState';
 import { FormSelect } from '../../../components/form';
 import { formatNumber } from '../../../utils/formatters';
 import { toastUnlessHandled } from '../../../utils/apiError';
@@ -47,8 +48,13 @@ const ReconciliationTab = () => {
   const canUpdate = can(CUTTING, 'update');
 
   useEffect(() => {
-    getCutPos().then((pos) => { setCutPos(pos); setCutPoId(defaultCutPoId(pos)); })
-      .catch(() => message.error('Failed to load Cut POs'));
+    getCutPos().then((pos) => {
+      const id = defaultCutPoId(pos);
+      setCutPos(pos);
+      setCutPoId(id);
+      // With no approved Cut PO there is no reconciliation to wait for
+      if (!id) setLoading(false);
+    }).catch(() => { message.error('Failed to load Cut POs'); setLoading(false); });
   }, [message, defaultCutPoId]);
 
   const pickCutPo = (v) => { selectCutPo(cutPos.find((p) => p.id === v)); setCutPoId(v); };
@@ -95,6 +101,9 @@ const ReconciliationTab = () => {
     return saveQueue.current;
   }, [cutPoId, message]);
 
+  // The unit the Cut PO's rolls are measured in: knits by weight, wovens by length
+  const unit = recon?.uom || 'kg';
+
   const returnableQty = useCallback((row) => (row.status === 'IN_STOCK' ? row.received : row.endBit), []);
   const isReturnable = useCallback((row) => !row.returned && returnableQty(row) > 0, [returnableQty]);
 
@@ -102,10 +111,10 @@ const ReconciliationTab = () => {
   const handleReturn = useCallback((rows) => {
     const list = Array.isArray(rows) ? rows : [rows];
     const totalKg = list.reduce((s, r) => s + returnableQty(r), 0);
-    const breakdown = list.map((r) => `${r.rollNo} (${r.status === 'IN_STOCK' ? 'full roll' : 'end-bit'} · ${returnableQty(r).toFixed(3)} kg)`).join(', ');
+    const breakdown = list.map((r) => `${r.rollNo} (${r.status === 'IN_STOCK' ? 'full roll' : 'end-bit'} · ${returnableQty(r).toFixed(3)} ${unit})`).join(', ');
     modal.confirm({
       title: `Return ${list.length} item${list.length > 1 ? 's' : ''} to fabric inventory?`,
-      content: `${breakdown} — total ${totalKg.toFixed(3)} kg will be stocked back under one Fabric Return Note.`,
+      content: `${breakdown} — total ${totalKg.toFixed(3)} ${unit} will be stocked back under one Fabric Return Note.`,
       okText: 'Return to Inventory', cancelText: 'Cancel',
       onOk: async () => {
         // An end-bit weight still being saved is stored before the return reads it
@@ -114,17 +123,17 @@ const ReconciliationTab = () => {
         setRecon(updated);
         setSelectedRolls([]);
         const ret = updated.rows.find((r) => r.rollNo === list[0].rollNo)?.returned;
-        message.success(`${ret?.returnNo}: ${list.length} item${list.length > 1 ? 's' : ''} · ${totalKg.toFixed(3)} kg returned to fabric inventory`);
+        message.success(`${ret?.returnNo}: ${list.length} item${list.length > 1 ? 's' : ''} · ${totalKg.toFixed(3)} ${unit} returned to fabric inventory`);
       },
     });
-  }, [cutPoId, modal, message, returnableQty]);
+  }, [cutPoId, modal, message, returnableQty, unit]);
 
   const columns = useMemo(() => [
     { title: 'Roll #', dataIndex: 'rollNo', width: 90, render: (v) => <code>{v}</code> },
-    { title: 'Received (kg)', dataIndex: 'received', width: 110, align: 'right', render: (v) => formatNumber(v, 3) },
-    { title: 'Used in Lays (kg)', dataIndex: 'used', width: 130, align: 'right', render: (v) => formatNumber(v, 3) },
+    { title: `Received (${unit})`, dataIndex: 'received', width: 110, align: 'right', render: (v) => formatNumber(v, 3) },
+    { title: `Used in Lays (${unit})`, dataIndex: 'used', width: 130, align: 'right', render: (v) => formatNumber(v, 3) },
     {
-      title: 'End-Bit (kg)', dataIndex: 'endBit', width: 130, align: 'center',
+      title: `End-Bit (${unit})`, dataIndex: 'endBit', width: 130, align: 'center',
       render: (v, r) => {
         if (r.status !== 'USED') return '—';
         return canUpdate
@@ -139,7 +148,7 @@ const ReconciliationTab = () => {
         : null),
     },
     {
-      title: 'Variance (kg)', dataIndex: 'variance', width: 110, align: 'right',
+      title: `Variance (${unit})`, dataIndex: 'variance', width: 110, align: 'right',
       render: (v, r) => (r.status === 'USED'
         ? <span style={{ color: Math.abs(v) > r.received * (reconcileTolerancePct / 100) ? 'var(--error-color)' : 'var(--success-color)', fontWeight: 600 }}>{formatNumber(v, 3)}</span>
         : '—'),
@@ -154,7 +163,7 @@ const ReconciliationTab = () => {
         if (r.returned) {
           return (
             <Tooltip title={`Returned on ${r.returned.date} (${r.returned.type === 'ROLL' ? 'full roll' : 'end-bit'})`}>
-              <Tag color="green"><code>{r.returned.returnNo}</code> · {formatNumber(r.returned.qty, 3)} kg</Tag>
+              <Tag color="green"><code>{r.returned.returnNo}</code> · {formatNumber(r.returned.qty, 3)} {unit}</Tag>
             </Tooltip>
           );
         }
@@ -162,7 +171,7 @@ const ReconciliationTab = () => {
         if (r.status === 'IN_STOCK') {
           return (
             <Button size="small" icon={<RollbackOutlined />} onClick={() => handleReturn(r)}>
-              Return Roll ({formatNumber(r.received, 3)} kg)
+              Return Roll ({formatNumber(r.received, 3)} {unit})
             </Button>
           );
         }
@@ -170,7 +179,7 @@ const ReconciliationTab = () => {
           return (
             <Tooltip title={r.reusable ? 'Reusable end-bit — stock back for re-cutting / small parts' : 'Tip: mark Reusable if this end-bit can be re-cut'}>
               <Button size="small" icon={<RollbackOutlined />} onClick={() => handleReturn(r)}>
-                Return End-Bit ({formatNumber(r.endBit, 3)} kg)
+                Return End-Bit ({formatNumber(r.endBit, 3)} {unit})
               </Button>
             </Tooltip>
           );
@@ -178,7 +187,7 @@ const ReconciliationTab = () => {
         return <span style={{ color: 'var(--text-secondary)' }}>—</span>;
       },
     },
-  ], [handleEndBit, handleReturn, reconcileTolerancePct, canAdd, canUpdate]);
+  ], [handleEndBit, handleReturn, reconcileTolerancePct, canAdd, canUpdate, unit]);
 
   if (!recon || loading) {
     return (
@@ -187,7 +196,10 @@ const ReconciliationTab = () => {
           <FormSelect value={cutPoId} style={{ width: 280 }} placeholder="Cut PO"
             options={cutPos.map((p) => ({ value: p.id, label: `${p.cutPoNo} · ${p.styleNo}` }))} onChange={pickCutPo} />
         </Space>
-        <div style={{ textAlign: 'center', padding: 60 }}><Spin /></div>
+        {loading ? <div style={{ textAlign: 'center', padding: 60 }}><Spin /></div> : (
+          <EmptyState title="No reconciliation to show"
+            description={cutPoId ? 'The reconciliation could not be loaded.' : 'The reconciliation shows here once a Cut PO is approved.'} />
+        )}
       </Card>
     );
   }
@@ -213,22 +225,22 @@ const ReconciliationTab = () => {
       )}
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={5}><StatCard title="Received (kg)" value={formatNumber(recon.received, 3)} color="var(--primary-color)" icon={<InboxOutlined />} /></Col>
-        <Col xs={12} md={5}><StatCard title="Used in Lays (kg)" value={formatNumber(recon.used, 3)} color="var(--success-color)" icon={<ScissorOutlined />} /></Col>
-        <Col xs={12} md={5}><StatCard title="End-Bits (kg)" value={formatNumber(recon.endBitTotal, 3)} color="var(--warning-color)" icon={<RestOutlined />} /></Col>
-        <Col xs={12} md={4}><StatCard title="Re-Cut (kg)" value={formatNumber(recon.reCutKg, 3)} color="var(--warning-color)" icon={<ScissorOutlined />} /></Col>
-        <Col xs={12} md={5}><StatCard title="Waste (kg)" value={formatNumber(recon.waste, 3)} color="var(--error-color)" icon={<DeleteOutlined />} /></Col>
-        <Col xs={12} md={5}><StatCard title="Returned to Inventory (kg)" value={formatNumber(recon.returnedTotal, 3)} color="var(--success-color)" icon={<RollbackOutlined />} /></Col>
+        <Col xs={12} md={5}><StatCard title={`Received (${unit})`} value={formatNumber(recon.received, 3)} color="var(--primary-color)" icon={<InboxOutlined />} /></Col>
+        <Col xs={12} md={5}><StatCard title={`Used in Lays (${unit})`} value={formatNumber(recon.used, 3)} color="var(--success-color)" icon={<ScissorOutlined />} /></Col>
+        <Col xs={12} md={5}><StatCard title={`End-Bits (${unit})`} value={formatNumber(recon.endBitTotal, 3)} color="var(--warning-color)" icon={<RestOutlined />} /></Col>
+        <Col xs={12} md={4}><StatCard title={`Re-Cut (${unit})`} value={formatNumber(recon.reCutKg, 3)} color="var(--warning-color)" icon={<ScissorOutlined />} /></Col>
+        <Col xs={12} md={5}><StatCard title={`Waste (${unit})`} value={formatNumber(recon.waste, 3)} color="var(--error-color)" icon={<DeleteOutlined />} /></Col>
+        <Col xs={12} md={5}><StatCard title={`Returned to Inventory (${unit})`} value={formatNumber(recon.returnedTotal, 3)} color="var(--success-color)" icon={<RollbackOutlined />} /></Col>
       </Row>
 
       <Card title="Per-Roll Reconciliation & End-Bit Register"
         extra={(
           <Space wrap>
-            <span style={{ color: 'var(--text-secondary)' }}>In-stock rolls ({formatNumber(recon.inStock, 3)} kg) are excluded from waste</span>
+            <span style={{ color: 'var(--text-secondary)' }}>In-stock rolls ({formatNumber(recon.inStock, 3)} {unit}) are excluded from waste</span>
             {canAdd && (
               <Button type="primary" size="small" icon={<RollbackOutlined />} disabled={!selectedRolls.length}
                 onClick={() => handleReturn(recon.rows.filter((r) => selectedRolls.includes(r.rollNo)))}>
-                Return Selected{selectedRolls.length ? ` (${selectedRolls.length} · ${formatNumber(recon.rows.filter((r) => selectedRolls.includes(r.rollNo)).reduce((s, r) => s + returnableQty(r), 0), 3)} kg)` : ''}
+                Return Selected{selectedRolls.length ? ` (${selectedRolls.length} · ${formatNumber(recon.rows.filter((r) => selectedRolls.includes(r.rollNo)).reduce((s, r) => s + returnableQty(r), 0), 3)} ${unit})` : ''}
               </Button>
             )}
           </Space>
@@ -241,8 +253,8 @@ const ReconciliationTab = () => {
           } : undefined}
           footer={() => (
             <Space size="large" wrap>
-              <span>Used + End-Bits + Re-Cut + Waste + In-Stock = <strong>{formatNumber(recon.used + recon.endBitTotal + recon.reCutKg + recon.waste + recon.inStock, 3)} kg</strong></span>
-              <span>Received = <strong>{formatNumber(recon.received, 3)} kg</strong></span>
+              <span>Used + End-Bits + Re-Cut + Waste + In-Stock = <strong>{formatNumber(recon.used + recon.endBitTotal + recon.reCutKg + recon.waste + recon.inStock, 3)} {unit}</strong></span>
+              <span>Received = <strong>{formatNumber(recon.received, 3)} {unit}</strong></span>
               <span style={{ color: 'var(--text-secondary)' }}>(must match within ±{reconcileTolerancePct}%)</span>
             </Space>
           )} />
