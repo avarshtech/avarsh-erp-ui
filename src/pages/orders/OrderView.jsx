@@ -60,7 +60,7 @@ import DetailCard from '../../components/DetailCard';
 import LineItemCard from '../../components/LineItemCard';
 import StatusSteps from '../../components/StatusSteps';
 import DraftWatermark from '../../components/DraftWatermark';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatMoney } from '../../utils/formatters';
 import { ORDER_STATUS_CONFIG, ORDER_STATUS_FLOW } from '../../utils/statusConfig';
 
 const { Text, Title } = Typography;
@@ -207,13 +207,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
   // Edit is only available once refer back is APPROVED (status = REFERRED_BACK), not while pending
   const canEdit = status === ORDER_STATUS.REFERRED_BACK && hasPermission('orders', 'update');
 
-  const fmtCurrency = (amount) => {
-    if (amount === null || amount === undefined) return `${currSymbol} 0.00`;
-    return `${currSymbol} ${Number(amount).toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  };
+  const fmtCurrency = (amount) => `${currSymbol} ${formatMoney(amount)}`;
 
   // ── Assortment summary — grouped by color (case-insensitive, Pantone-aware) ──
   const assortmentSummary = (() => {

@@ -50,6 +50,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
 import { toastUnlessHandled } from '../../utils/apiError';
 import { orderLineSizes } from '../../utils/orderSizes';
+import { formatMoney } from '../../utils/formatters';
 import { orderValidationErrors, COSTING_ID_PATTERN } from '../../utils/orderValidation';
 import dayjs from 'dayjs';
 import { hasPermission, canSubmitOrder } from '../../utils/permissions';
@@ -629,7 +630,7 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
                     <Text strong>{(row.total || 0).toLocaleString('en-IN')}</Text>
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'right' }}>
-                    <Text>{`${currSymbol} ${(row.rowValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</Text>
+                    <Text>{`${currSymbol} ${formatMoney(row.rowValue)}`}</Text>
                   </td>
                   {!readOnly && (
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
@@ -669,14 +670,14 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
                 {sizes.map((s) => (
                   <td key={s} style={{ ...tdStyle, textAlign: 'center' }}>
                     <Text style={{ fontSize: 11 }}>
-                      {`${currSymbol} ${colValues[s].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      {`${currSymbol} ${formatMoney(colValues[s])}`}
                     </Text>
                   </td>
                 ))}
                 <td style={tdStyle}></td>
                 <td style={{ ...tdStyle, textAlign: 'right' }}>
                   <Text strong style={{ color: 'var(--success-color, #10b981)', fontSize: 14 }}>
-                    {`${currSymbol} ${grandValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    {`${currSymbol} ${formatMoney(grandValue)}`}
                   </Text>
                 </td>
                 {!readOnly && <td style={tdStyle}></td>}
@@ -1715,10 +1716,7 @@ const OrderForm = () => {
         <Text type="secondary">|</Text>
         <Text style={{ color: 'var(--success-color, #10b981)' }}>
           {getCurrencySymbol(formCurrency)}{' '}
-          {(line.lineTotal || 0).toLocaleString(undefined, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
+          {formatMoney(line.lineTotal)}
         </Text>
       </Space>
     );
@@ -2154,7 +2152,7 @@ const OrderForm = () => {
               >
                 <div style={{ fontSize: 12, color: 'var(--text-secondary, #8c8c8c)', marginBottom: 4 }}>Total Order Value</div>
                 <div style={{ fontSize: 22, fontWeight: 700, color: '#10b981' }}>
-                  {getCurrencySymbol(formCurrency)} {totalOrderValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {getCurrencySymbol(formCurrency)} {formatMoney(totalOrderValue)}
                 </div>
               </Card>
             </Col>
@@ -2513,10 +2511,7 @@ const OrderForm = () => {
                   onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
                   render: (v) => (
                     <Text strong style={{ color: 'var(--success-color, #10b981)', fontSize: 13 }}>
-                      {`${getCurrencySymbol(formCurrency)} ${v.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`}
+                      {`${getCurrencySymbol(formCurrency)} ${formatMoney(v)}`}
                     </Text>
                   ),
                 },
@@ -2543,10 +2538,7 @@ const OrderForm = () => {
                         style={{ color: 'var(--success-color, #10b981)', fontSize: 15 }}
                       >
                         {getCurrencySymbol(formCurrency)}{' '}
-                        {totalOrderValue.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
+                        {formatMoney(totalOrderValue)}
                       </Text>
                     </Table.Summary.Cell>
                   </Table.Summary.Row>

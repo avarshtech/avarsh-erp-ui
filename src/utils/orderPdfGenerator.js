@@ -3,6 +3,7 @@ import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/ad
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
 import { escInline } from './printDoc';
 import { orderLineSizes } from './orderSizes';
+import { formatNumber } from './formatters';
 
 /**
  * Order PDF Generator — Garment Export Order Confirmation
@@ -11,10 +12,7 @@ import { orderLineSizes } from './orderSizes';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const fmt = (val, decimals = 2) => {
-  const n = parseFloat(val) || 0;
-  return n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-};
+const fmt = (val, decimals = 2) => formatNumber(parseFloat(val) || 0, decimals);
 
 const fmtDate = (d) => (d ? dayjs(d).format('DD-MMM-YYYY') : '—');
 
