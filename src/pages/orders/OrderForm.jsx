@@ -71,6 +71,7 @@ import {
   getStatusLabel,
 } from '../../utils/orderConstants';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
+import orderAssortmentColumns from './orderAssortmentColumns';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -222,9 +223,9 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
     }
   }, [open, components]);
 
-  const handleChange = (key, field, value) => {
+  const handleChange = useCallback((key, field, value) => {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
-  };
+  }, []);
 
   const handleAdd = () => {
     setRows((prev) => [
@@ -233,13 +234,14 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
     ]);
   };
 
-  const handleRemove = (key) => {
-    if (rows.length <= 2) {
+  const rowCount = rows.length;
+  const handleRemove = useCallback((key) => {
+    if (rowCount <= 2) {
       message.warning('At least 2 components are required for Multiple');
       return;
     }
     setRows((prev) => prev.filter((r) => r.key !== key));
-  };
+  }, [rowCount, message]);
 
   const handleOk = () => {
     const allNamed = rows.every((r) => r.name.trim());
@@ -250,7 +252,8 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
     onSave(rows);
   };
 
-  const columns = [
+  // Rebuilt only when a row is added or removed, not on every keystroke in a row
+  const columns = useMemo(() => [
     {
       title: 'Component Name *',
       dataIndex: 'name',
@@ -304,7 +307,7 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
         />
       ),
     },
-  ];
+  ], [handleChange, handleRemove]);
 
   return (
     <Modal
@@ -1390,6 +1393,9 @@ const OrderForm = () => {
     [orderLines]
   );
 
+  // The summary table's columns, built once per currency rather than on every keystroke in the form
+  const assortmentColumns = useMemo(() => orderAssortmentColumns(getCurrencySymbol(formCurrency), 140), [formCurrency]);
+
   // Assortment summary — grouped by color (case-insensitive, Pantone-aware)
   const assortmentSummary = useMemo(() => {
     const getPantoneKey = (s) => {
@@ -2456,66 +2462,7 @@ const OrderForm = () => {
               pagination={false}
               size="small"
               bordered
-              columns={[
-                {
-                  title: 'Color',
-                  dataIndex: 'colorName',
-                  key: 'colorName',
-                  width: 180,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Tag color="blue" style={{ fontWeight: 600, margin: 0, fontSize: 12, padding: '2px 10px' }}>
-                      {v}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Buyer PO No / Destination',
-                  key: 'poDestination',
-                  align: 'center',
-                  render: (_, record) => (
-                    <Space size={4}>
-                      <Text strong style={{ fontSize: 12, fontFamily: 'monospace' }}>{record.buyerPoNo}</Text>
-                      <Text type="secondary" style={{ fontSize: 11 }}>/</Text>
-                      <Text style={{ fontSize: 12, color: '#475569' }}>{record.destination}</Text>
-                    </Space>
-                  ),
-                },
-                {
-                  title: 'Total Qty',
-                  dataIndex: 'totalQty',
-                  key: 'totalQty',
-                  width: 100,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => <Text strong style={{ fontSize: 13 }}>{v.toLocaleString('en-IN')}</Text>,
-                },
-                {
-                  title: 'Avg Price',
-                  dataIndex: 'avgPrice',
-                  key: 'avgPrice',
-                  width: 110,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text style={{ fontSize: 12 }}>{`${getCurrencySymbol(formCurrency)} ${v.toFixed(2)}`}</Text>
-                  ),
-                },
-                {
-                  title: 'Total Value',
-                  dataIndex: 'totalValue',
-                  key: 'totalValue',
-                  width: 140,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text strong style={{ color: 'var(--success-color, #10b981)', fontSize: 13 }}>
-                      {`${getCurrencySymbol(formCurrency)} ${formatMoney(v)}`}
-                    </Text>
-                  ),
-                },
-              ]}
+              columns={assortmentColumns}
               summary={() => (
                 <Table.Summary fixed>
                   <Table.Summary.Row

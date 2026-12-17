@@ -25,6 +25,7 @@ import OrderBranchAllocation from './OrderBranchAllocation';
 import OrderEanDrawer from './eans/OrderEanDrawer';
 import { eanCount } from './eans/orderEanModel';
 import OrderCancelImpact from './OrderCancelImpact';
+import orderAssortmentColumns from './orderAssortmentColumns';
 import { generateOrderPdf } from '../../utils/orderPdfGenerator';
 import { orderLineSizes } from '../../utils/orderSizes';
 import { savedOrderSubmitErrors } from '../../utils/orderValidation';
@@ -176,6 +177,10 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
       handleReject();
     }
   }, [orderData, pendingAction]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Built once per currency: typing a refer-back or cancel reason re-renders the whole view
+  const assortmentCurrSymbol = getCurrencySymbol(orderData?.currency);
+  const assortmentColumns = useMemo(() => orderAssortmentColumns(assortmentCurrSymbol, 130), [assortmentCurrSymbol]);
 
   if (!orderData) return null;
 
@@ -848,66 +853,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
               pagination={false}
               size="small"
               bordered
-              columns={[
-                {
-                  title: 'Color',
-                  dataIndex: 'colorName',
-                  key: 'colorName',
-                  width: 180,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Tag color="blue" style={{ fontWeight: 600, margin: 0, fontSize: 12, padding: '2px 10px' }}>
-                      {v}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Buyer PO No / Destination',
-                  key: 'poDestination',
-                  align: 'center',
-                  render: (_, record) => (
-                    <Space size={4}>
-                      <Text strong style={{ fontSize: 12, fontFamily: 'monospace' }}>{record.buyerPoNo}</Text>
-                      <Text type="secondary" style={{ fontSize: 11 }}>/</Text>
-                      <Text style={{ fontSize: 12, color: '#475569' }}>{record.destination}</Text>
-                    </Space>
-                  ),
-                },
-                {
-                  title: 'Total Qty',
-                  dataIndex: 'totalQty',
-                  key: 'totalQty',
-                  width: 100,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => <Text strong style={{ fontSize: 13 }}>{v.toLocaleString('en-IN')}</Text>,
-                },
-                {
-                  title: 'Avg Price',
-                  dataIndex: 'avgPrice',
-                  key: 'avgPrice',
-                  width: 110,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text style={{ fontSize: 12 }}>{`${currSymbol} ${v.toFixed(2)}`}</Text>
-                  ),
-                },
-                {
-                  title: 'Total Value',
-                  dataIndex: 'totalValue',
-                  key: 'totalValue',
-                  width: 130,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text strong style={{ color: 'var(--success-color, #10b981)', fontSize: 13 }}>
-                      {fmtCurrency(v)}
-                    </Text>
-                  ),
-                },
-              ]}
+              columns={assortmentColumns}
             />
           </Card>
         )}
