@@ -300,12 +300,6 @@ const BOMForm = () => {
   const [variantColWidth, setVariantColWidth] = useState(300);
   const variantColWidthRef = useRef(300);
 
-  // ── Buyer PO picker (when color exists in multiple order lines) ──
-  const [buyerPoPickerOpen, setBuyerPoPickerOpen] = useState(false);
-  const [buyerPoPickerLineKey, setBuyerPoPickerLineKey] = useState(null);
-  const [buyerPoPickerOptions, setBuyerPoPickerOptions] = useState([]); // [{ buyerPoNo, qty }]
-  const [pendingProcessData, setPendingProcessData] = useState(null); // stashed data to open allowance after PO pick
-
   // ── AI Consumption Calculator Modal ────────────────────────────
   const [consumptionModalOpen, setConsumptionModalOpen] = useState(false);
   const [consumptionLineKey, setConsumptionLineKey] = useState(null);
@@ -1013,7 +1007,7 @@ const BOMForm = () => {
    *         Matches by the user-selected attribute(s): color, size, or color+size.
    *         SIMPLE mode: returns total order qty.
    *
-   * Returns { qty, needsPoPick, matchingLines }.
+   * Returns { qty }.
    */
   const getColorQty = useCallback(
     (line) => {
@@ -1022,7 +1016,7 @@ const BOMForm = () => {
       if (fabric) {
         // ── FABRIC: always Total across all lines, match by color (partial) ──
         const color = getVariantAttr(line, 'color');
-        if (!color) return { qty: orderQty || 0, needsPoPick: false, matchingLines: [] };
+        if (!color) return { qty: orderQty || 0 };
 
         let totalColorQty = 0;
         orderLineSummary.forEach((ol) => {
@@ -1033,14 +1027,14 @@ const BOMForm = () => {
         // If color not found in order, use manual override or saved base qty
         if (totalColorQty === 0) {
           const override = line.overrideBaseQty || line._savedBaseQty;
-          if (override > 0) return { qty: Number(override), needsPoPick: false, matchingLines: [] };
+          if (override > 0) return { qty: Number(override) };
         }
-        return { qty: totalColorQty, needsPoPick: false, matchingLines: [] };
+        return { qty: totalColorQty };
       }
 
       // ── TRIMS (SIMPLE mode): use total order qty ──
       // Matrix modes are handled by computeMatrixTotalQty, not this function.
-      return { qty: orderQty || 0, needsPoPick: false, matchingLines: [] };
+      return { qty: orderQty || 0 };
     },
     [orderLineSummary, orderQty, getVariantAttr],
   );
@@ -1129,49 +1123,9 @@ const BOMForm = () => {
       const allSelectedProcesses = resolveLineProcesses(selectedProcessIds, processesList, line?._processNames);
 
       if (!isAdding || allSelectedProcesses.length === 0) return;
-
-      // Check if we need Buyer PO picker
-      const { needsPoPick, matchingLines } = getColorQty(line);
-
-      if (needsPoPick) {
-        // Stash data and show Buyer PO picker first
-        setBuyerPoPickerLineKey(lineKey);
-        setBuyerPoPickerOptions(matchingLines);
-        setPendingProcessData(allSelectedProcesses);
-        setBuyerPoPickerOpen(true);
-      } else {
-        openAllowanceDialog(lineKey, line, allSelectedProcesses);
-      }
+      openAllowanceDialog(lineKey, line, allSelectedProcesses);
     },
-    [lines, processesList, updateLine, updateLineMulti, getColorQty, openAllowanceDialog],
-  );
-
-  const handleBuyerPoPick = useCallback(
-    (buyerPoNo) => {
-      if (!buyerPoPickerLineKey) return;
-      // Set the selected PO on the line
-      updateLine(buyerPoPickerLineKey, 'selectedBuyerPoNo', buyerPoNo);
-      setBuyerPoPickerOpen(false);
-
-      // Now open the allowance dialog with the updated line
-      const line = lines.find((l) => l.key === buyerPoPickerLineKey);
-      if (line && pendingProcessData) {
-        // Compute with the selected PO's qty
-        const selectedMatch = buyerPoPickerOptions.find((m) => m.buyerPoNo === buyerPoNo);
-        const consumption = line.consumptionPerGarment || 0;
-        const base = consumption * (selectedMatch?.qty || 0);
-        const finWidth = variantWidthInches(line?.variants) ?? 0;
-
-        setAllowanceLineKey(buyerPoPickerLineKey);
-        setAllowanceIsFabric(isFabricCategory(line));
-        setAllowanceProcesses(allowanceDialogRows(pendingProcessData, line.processAllowances));
-        setAllowanceFinishedWidth(finWidth);
-        setAllowanceBaseQty(base);
-        setAllowanceModalOpen(true);
-      }
-      setPendingProcessData(null);
-    },
-    [buyerPoPickerLineKey, buyerPoPickerOptions, lines, pendingProcessData, updateLine],
+    [lines, processesList, updateLine, updateLineMulti, openAllowanceDialog],
   );
 
   const handleAllowanceApply = useCallback(
@@ -1298,28 +1252,17 @@ const BOMForm = () => {
     setConsumptionModalOpen(true);
   }, []);
 
-  const handleConsumptionApply = useCallback(({ splitBySizes, consumption, consumptionPerSize, uom }) => {
+  // The calculator always answers with one consumption per garment (an average when it worked per size).
+  const handleConsumptionApply = useCallback(({ consumption, uom }) => {
     if (!consumptionLineKey) return;
     // The calculator answers in its own unit (kg for knits): restate it in the line's consumption unit.
     const line = lines.find((l) => l.key === consumptionLineKey);
     const lineUom = line?.uom || line?.secondaryUom || line?.primaryUom || '';
-    const toLineUnit = (v) => {
-      const { value, converted } = toLineConsumptionUnit(v, uom, lineUom);
-      if (!converted) {
-        message.warning(`AI calculated in ${String(uom).toUpperCase()} but this fabric is consumed in ${lineUom.toUpperCase()}. Check the value — it was applied as-is.`);
-      }
-      return value;
-    };
-    if (!splitBySizes) {
-      updateLine(consumptionLineKey, 'consumptionPerGarment', toLineUnit(consumption));
-    } else {
-      const values = Object.values(consumptionPerSize || {});
-      if (values.length) {
-        const avg = toLineUnit(Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10000) / 10000);
-        updateLine(consumptionLineKey, 'consumptionPerGarment', avg);
-        message.info(`Applied average consumption (${avg}) across ${values.length} sizes.`);
-      }
+    const { value, converted } = toLineConsumptionUnit(consumption, uom, lineUom);
+    if (!converted) {
+      message.warning(`AI calculated in ${String(uom).toUpperCase()} but this fabric is consumed in ${lineUom.toUpperCase()}. Check the value — it was applied as-is.`);
     }
+    updateLine(consumptionLineKey, 'consumptionPerGarment', value);
     setIsDirty(true);
   }, [consumptionLineKey, updateLine, lines]);
 
@@ -2830,40 +2773,6 @@ const BOMForm = () => {
         }}
         onCancel={() => setMatrixDialogLineKey(null)}
       />
-
-      {/* Buyer PO Picker — shown when Buyer PO basis + color in multiple lines */}
-      <Modal
-        title="Select Buyer PO"
-        open={buyerPoPickerOpen}
-        onCancel={() => setBuyerPoPickerOpen(false)}
-        afterClose={() => setPendingProcessData(null)}
-        footer={null}
-        width={400}
-        centered
-        destroyOnHidden
-        styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}
-      >
-        <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-          This color exists in multiple Buyer POs. Select which PO to use for quantity calculation.
-        </Text>
-        <Space orientation="vertical" style={{ width: '100%' }} size={8}>
-          {buyerPoPickerOptions.map((opt) => (
-            <Card
-              key={opt.buyerPoNo}
-              size="small"
-              hoverable
-              style={{ cursor: 'pointer', borderLeft: '3px solid var(--primary-color)' }}
-              styles={{ body: { padding: '10px 14px' } }}
-              onClick={() => handleBuyerPoPick(opt.buyerPoNo)}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text strong>{opt.buyerPoNo}</Text>
-                <Text strong style={{ color: 'var(--primary-color)', fontSize: 16 }}>{opt.qty.toLocaleString('en-IN')} pcs</Text>
-              </div>
-            </Card>
-          ))}
-        </Space>
-      </Modal>
 
       {/* Trims Match By — shows order qty breakdown so user can decide which attribute to match */}
       <Modal

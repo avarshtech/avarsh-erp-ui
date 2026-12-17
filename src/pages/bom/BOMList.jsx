@@ -256,11 +256,6 @@ const BOMList = () => {
           setViewModalVisible(false);
           setViewingBom(null);
         }}
-        onStatusChange={() => {
-          setViewModalVisible(false);
-          setViewingBom(null);
-          reload();
-        }}
       />
     </div>
   );

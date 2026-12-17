@@ -49,13 +49,6 @@ export const reopenBom = async (id, version) => {
   return response.data;
 };
 
-/** CREATED is the release, DRAFT the reopen: a BOM's status moves only by those two commands. */
-export const changeBomStatus = async (id, status, version) => {
-  if (status === 'CREATED') return releaseBom(id, version);
-  if (status === 'DRAFT') return reopenBom(id, version);
-  throw new Error(`A BOM is released or reopened, not moved to ${status}`);
-};
-
 /**
  * Get BOM by order number. Used by PO module for Regular/Combined POs, and by the BOM form to
  * find an order's existing BOM.
