@@ -654,6 +654,8 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
               <Text strong>Reason for Referring Back:</Text>
               <Input.TextArea
                 ref={referBackTextareaRef}
+                name="referBackReason"
+                aria-label="Reason for referring back"
                 rows={3}
                 placeholder="Enter reason (minimum 50 characters)..."
                 value={referBackReason}
@@ -698,6 +700,8 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, on
               <Text strong style={{ color: 'var(--btn-delete-color)' }}>Reason for Cancellation:</Text>
               <Input.TextArea
                 ref={cancelTextareaRef}
+                name="cancelReason"
+                aria-label="Reason for cancellation"
                 rows={3}
                 placeholder="Enter reason (minimum 50 characters)..."
                 value={cancelReason}

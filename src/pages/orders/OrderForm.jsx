@@ -163,7 +163,13 @@ const CostingAttachmentCard = ({ attachment }) => {
         borderRadius: 8, overflow: 'hidden', background: 'var(--card-bg, #fff)', flexShrink: 0,
       }}>
         <div
+          role="button"
+          tabIndex={0}
+          aria-label={`Download ${attachment.fileName}`}
           onClick={handleDownload}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleDownload(); }
+          }}
           style={{
             height: 88, display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'var(--bg-secondary, #f8fafc)', borderBottom: '1px solid var(--border-color, #e5e7eb)',
@@ -497,6 +503,8 @@ const SizeBreakdownTable = memo(function SizeBreakdownTable({
         <Space>
           <Text strong style={{ fontSize: 13 }}>Size Preset: <span style={{ color: 'var(--error-color)' }}>*</span></Text>
           <Select
+            id={`sizePreset-${line.key}`}
+            aria-label="Size preset"
             style={{ width: 180 }}
             value={sizePreset || undefined}
             placeholder="Select size preset"
