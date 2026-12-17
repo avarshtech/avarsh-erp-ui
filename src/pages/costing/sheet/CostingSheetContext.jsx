@@ -109,11 +109,18 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
   const openDialog = useCallback((type, payload) => setDialog({ type, payload }), []);
   const closeDialog = useCallback(() => setDialog(null), []);
 
-  const value = {
+  // Memoised (UI standard rule 13). It does not spare the consumers a keystroke: an edit changes
+  // `sheet` and `totals`, so every consumer, each grid cell included, still re-renders on it.
+  const isNew = !id;
+  const value = useMemo(() => ({
     form, sheet, dispatch, meta, header, totals, rates, masters, variants, styles, pastPrices,
-    attachments, garmentImage, loading, dirty, save, autosave, localDraft, isNew: !id,
+    attachments, garmentImage, loading, dirty, save, autosave, localDraft, isNew,
     dialog, openDialog, closeDialog, addAiSources, instanceKey, undo,
-  };
+  }), [
+    form, sheet, meta, header, totals, rates, masters, variants, styles, pastPrices,
+    attachments, garmentImage, loading, dirty, save, autosave, localDraft, isNew,
+    dialog, openDialog, closeDialog, addAiSources, instanceKey, undo,
+  ]);
   return <SheetContext.Provider value={value}>{children}</SheetContext.Provider>;
 }
 
