@@ -19,7 +19,7 @@ export const PROD_PO_STATUS = {
 
 // A Draft or Referred-back production PO is not printed for a unit or vendor: it is not approved yet. The view
 // and the three lists apply the same rule (U149).
-export const PRINT_BLOCKED_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
+const PRINT_BLOCKED_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
 export const isPrintBlocked = (status) => PRINT_BLOCKED_STATUSES.includes(status);
 export const PRINT_BLOCKED_TIP = 'Submit/approve before printing for a unit/vendor';
 
@@ -39,12 +39,8 @@ export const getStatusLabel = (status) => {
 
 // Status-driven action gating
 export const EDITABLE_STATUSES    = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
-export const SUBMITTABLE_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
-export const APPROVABLE_STATUSES  = [PROD_PO_STATUS.PENDING_APPROVAL];
-export const CANCELLABLE_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.PENDING_APPROVAL, PROD_PO_STATUS.APPROVED, PROD_PO_STATUS.REFERRED_BACK];
-export const DELETABLE_STATUSES   = [PROD_PO_STATUS.DRAFT];
 
-// Status-change actions handled by the (mock) server
+// Status-change actions, each sent as its own command (productionPoCommand.js)
 export const PO_ACTION = {
   SUBMIT:     'SUBMIT',
   APPROVE:    'APPROVE',
@@ -138,7 +134,7 @@ export const getProcessLabel = (key) =>
 
 // ==================== PP SAMPLE GATE ====================
 
-export const PP_SAMPLE_STATUS = {
+const PP_SAMPLE_STATUS = {
   COMPLETED: 'COMPLETED',
   PENDING:   'PENDING',
   REVOKED:   'REVOKED', // approved earlier, later revoked → compliance flag (PRD §3.2)

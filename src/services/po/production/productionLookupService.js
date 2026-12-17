@@ -1,33 +1,27 @@
 /**
  * Shared lookups for the Production PO screens — eligible orders, stock by BOM,
- * vendors, units, PP-sample gate. Real API with mock fallback (productionEnv).
+ * vendors, units, PP-sample gate.
  */
 import axiosInstance from '../../core/axiosInstance';
-import { USE_MOCK_PRODUCTION_DATA } from './productionEnv';
-import * as mockApi from './mockApi';
 
 // Confirmed orders enriched with BOM, PP status, allowance, garment processes and matrix rows.
 export const getConfirmedOrders = async () => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getConfirmedOrders();
   const { data } = await axiosInstance.get('/production/eligible-orders');
   return data || [];
 };
 
 export const getOrderForPo = async (orderId) => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getOrderForPo(orderId);
   const { data } = await axiosInstance.get(`/production/eligible-orders/${orderId}`);
   return data;
 };
 
 export const getPpApprovalStatus = async (orderId) => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getPpApprovalStatus(orderId);
   const { data } = await axiosInstance.get(`/production/pp-status/${orderId}`);
   return data?.status;
 };
 
 // Mark the PP sample approved/pending for an order (drives the PO submit gate).
 export const setPpApprovalStatus = async (orderId, status = 'COMPLETED') => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getPpApprovalStatus(orderId);
   const { data } = await axiosInstance.patch(`/production/pp-status/${orderId}`, { status });
   return data?.status;
 };
@@ -37,7 +31,6 @@ export const setPpApprovalStatus = async (orderId, status = 'COMPLETED') => {
  * order: { id, bomId, orderNo } (the eligible-order / PO record in state).
  */
 export const getStockByBom = async (order, kind = 'fabric', opts = {}) => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getStockByBom(order?.id ?? order?.orderId, kind, opts);
   const bomId = order?.bomId;
   if (!bomId) return [];
   const { data } = await axiosInstance.get(`/production/stock-by-bom/${bomId}`, {
@@ -58,7 +51,6 @@ export const getStockByBom = async (order, kind = 'fabric', opts = {}) => {
 // Consumption comparison rows are the fabric stock rows — no separate endpoint needed.
 // Per-piece figures are in perPcUom (Gms); totals divide by uomDivisor into reqUom (Kg).
 export const getConsumptionComparison = async (order, cadPerPc, plannedQty) => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getConsumptionComparison(order?.id ?? order?.orderId, cadPerPc);
   const rows = await getStockByBom(order, 'fabric', { cadPerPc, plannedQty });
   return rows.map((r) => ({
     key: r.key, itemCode: r.itemCode, itemName: r.itemName, uom: r.uom,
@@ -69,13 +61,12 @@ export const getConsumptionComparison = async (order, cadPerPc, plannedQty) => {
 
 /** In-house units; narrowed to one branch when the PO already knows where it is made. */
 export const getProcessingUnits = async (type, branchId) => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getProcessingUnits(type);
   const { data } = await axiosInstance.get('/units/active', { params: branchId ? { branchId } : undefined });
   return (data || []).map((f) => ({ id: f.id, name: f.unitName || f.name, branchId: f.branchId }));
 };
 
-export const getVendors = async (service) => {
-  if (USE_MOCK_PRODUCTION_DATA) return mockApi.getVendors(service);
+// Every production vendor: the API has no filter by service, so a caller's service name is not sent.
+export const getVendors = async () => {
   const { data } = await axiosInstance.get('/production/vendors');
   return data || [];
 };

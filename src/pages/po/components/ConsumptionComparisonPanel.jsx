@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { Table, InputNumber, Tag, Typography, Input, Button, Space, Alert } from 'antd';
-import { EditOutlined } from '@ant-design/icons';
+import { Table, InputNumber, Tag, Typography, Alert } from 'antd';
 import { numericInputProps } from '../../../utils/inputHelpers';
 import EmptyState from '../../../components/EmptyState';
 import { computeVariancePercent, getVarianceStatus, VARIANCE_THRESHOLD } from '../../../utils/productionConstants';
@@ -15,15 +13,11 @@ const withUom = (value, uom) => (
 );
 
 /**
- * BOM vs CAD consumption comparison (PRD §4.3 / §5.3).
- * mode: 'editable' (Cutting PO — CAD entered/uploaded), 'inherited' (Work Order —
- * read-only, override allowed with mandatory justification), 'view' (read-only).
+ * BOM vs CAD consumption comparison (PRD §4.3). mode: 'editable' (Cutting PO — CAD entered/uploaded) or
+ * 'view' (read-only). A work order inherits its cutting PO's consumption and has no comparison of its own.
  */
-const ConsumptionComparisonPanel = ({
-  rows = [], mode = 'editable', onChange, justification = '', onJustificationChange, cadMainFabricOnly = false,
-}) => {
-  const [overriding, setOverriding] = useState(false);
-  const cadEditable = mode === 'editable' || (mode === 'inherited' && overriding);
+const ConsumptionComparisonPanel = ({ rows = [], mode = 'editable', onChange, cadMainFabricOnly = false }) => {
+  const cadEditable = mode === 'editable';
   // `cadMainFabricOnly` (Cutting PO): the PO stores one CAD figure, the main (first) fabric's, and the
   // other fabric lines are required, reserved and issued at their BOM consumption. A CAD typed on
   // them would change only this table and be dropped on save (U127), so they show their BOM figure.
@@ -70,16 +64,6 @@ const ConsumptionComparisonPanel = ({
           description="One or more fabric items have CAD consumption more than 5% off BOM. This requires escalation and Production Manager review — Merchandiser will be notified on submission (PRD §4.3 / §7.4)."
         />
       )}
-      {mode === 'inherited' && (
-        <Space style={{ marginBottom: 12 }} wrap>
-          <Text type="secondary">CAD consumption inherited from the linked Cutting PO.</Text>
-          {!overriding && (
-            <Button size="small" icon={<EditOutlined />} onClick={() => setOverriding(true)}>
-              Override with justification
-            </Button>
-          )}
-        </Space>
-      )}
       <Table
         rowKey="key"
         columns={columns}
@@ -89,20 +73,6 @@ const ConsumptionComparisonPanel = ({
         scroll={{ x: 900 }}
         locale={{ emptyText: <EmptyState title="No BOM items to compare" description="Select an order and BOM to see fabric consumption vs CAD" /> }}
       />
-      {mode === 'inherited' && overriding && (
-        <div style={{ marginTop: 12 }}>
-          <Text strong style={{ fontSize: 13 }}>Override justification <span style={{ color: 'var(--error-color)' }}>*</span></Text>
-          <Input.TextArea
-            rows={3}
-            value={justification}
-            onChange={(e) => onJustificationChange?.(e.target.value)}
-            placeholder="Explain why CAD consumption is being overridden (audited)…"
-            maxLength={300}
-            showCount
-            style={{ marginTop: 6 }}
-          />
-        </div>
-      )}
     </div>
   );
 };
