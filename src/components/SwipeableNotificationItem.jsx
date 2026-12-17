@@ -175,6 +175,19 @@ const SwipeableNotificationItem = ({
     onAction?.(notification, actionKey);
   }, [notification, onAction]);
 
+  // Keyboard: Enter or Space opens the row, or presses the focused action chip.
+  const handleKeyDown = useCallback((e) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    onClick?.(notification);
+  }, [notification, onClick]);
+
+  const handleActionKeyDown = useCallback((e, actionKey) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    handleActionClick(e, actionKey);
+  }, [handleActionClick]);
+
   return (
     <div style={{ position: 'relative', overflow: 'hidden' }}>
       {/* Swipe reveal backgrounds */}
@@ -206,7 +219,10 @@ const SwipeableNotificationItem = ({
           // The browser keeps vertical scrolling; the row handles only sideways movement
           ...(isMobileOrTablet ? { touchAction: 'pan-y' } : null),
         }}
+        role="button"
+        tabIndex={0}
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -239,8 +255,11 @@ const SwipeableNotificationItem = ({
             {actionButtons.map((action) => (
               <span
                 key={action.key}
+                role="button"
+                tabIndex={0}
                 className={`notification-action-chip ${action.className}`}
                 onClick={(e) => handleActionClick(e, action.key)}
+                onKeyDown={(e) => handleActionKeyDown(e, action.key)}
               >
                 {action.label}
               </span>

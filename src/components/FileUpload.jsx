@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from 'react';
+import { useId, useRef, useState, useCallback } from 'react';
 import { Button, Typography, Space, Spin, Tooltip, App } from 'antd';
 import {
   CloudUploadOutlined,
@@ -77,6 +77,8 @@ const formatFileSize = (bytes) => {
  * @param {string}   props.placeholder  - Custom placeholder text
  * @param {string}   props.hint         - Custom hint text below placeholder
  * @param {string}   props.infoMessage  - Persistent info note shown below the control (both empty and preview states), e.g. explaining when the file is persisted
+ * @param {string}   props.id           - id of the file input (Form.Item passes one); generated when absent
+ * @param {string}   props.name         - name of the file input (default "file")
  */
 const FileUpload = ({
   accept = 'image/*',
@@ -94,9 +96,12 @@ const FileUpload = ({
   placeholder = null,
   hint = null,
   infoMessage = null,
+  id = null,
+  name = 'file',
 }) => {
   const { message } = App.useApp();
   const inputRef = useRef(null);
+  const autoId = useId();
   const [isDragging, setIsDragging] = useState(false);
 
   const hasFile = !!previewUrl || !!fileName;
@@ -323,7 +328,15 @@ const FileUpload = ({
   return (
     <div>
     <div
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-disabled={disabled || undefined}
       onClick={() => !disabled && inputRef.current?.click()}
+      onKeyDown={(e) => {
+        if (disabled || e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        inputRef.current?.click();
+      }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -364,6 +377,8 @@ const FileUpload = ({
       {/* Hidden file input */}
       <input
         ref={inputRef}
+        id={id || autoId}
+        name={name}
         type="file"
         accept={accept}
         onChange={handleInputChange}
