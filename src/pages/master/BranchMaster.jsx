@@ -216,6 +216,9 @@ const BranchMaster = ({ onDirtyChange }) => {
                   label="GSTIN"
                   extra="Printed as bill-to on POs delivered here and as exporter on invoices raised from here"
                   rules={[{ pattern: /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, message: '15 characters, e.g. 33ABCDE1234F1Z5' }]}
+                  // Stored in capitals: the field only looked upper-case (CSS), so a GSTIN typed in
+                  // lower case failed the pattern while it read correctly on screen
+                  normalize={(v) => (v || '').toUpperCase()}
                 >
                   <Input maxLength={15} style={{ textTransform: 'uppercase' }} />
                 </Form.Item>
