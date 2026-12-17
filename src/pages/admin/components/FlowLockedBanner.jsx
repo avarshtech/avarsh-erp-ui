@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, App, Button } from 'antd';
 import { CopyOutlined, LockOutlined } from '@ant-design/icons';
 import { cloneApprovalFlow } from '../../../services/core/approvalFlowService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * Shown when a flow already has approval requests: levels are locked to protect
@@ -22,7 +23,7 @@ const FlowLockedBanner = ({ flow, onCloned, pendingCount = 0 }) => {
       message.success(`Cloned as "${clone.name}" (inactive). Edit it, then activate.`);
       onCloned?.(clone);
     } catch (err) {
-      message.error(err.response?.data?.message || 'Failed to clone flow');
+      toastUnlessHandled(message, err, 'Failed to clone flow');
     } finally {
       setCloning(false);
     }

@@ -18,6 +18,7 @@ import StatusBadge from '../../components/StatusBadge';
 import PageHeader from '../../components/PageHeader';
 import EmptyState from '../../components/EmptyState';
 import { formatDate } from '../../utils/formatters';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { getTablePagination } from '../../utils/paginationConfig';
 import { MODAL_WIDTHS } from '../../utils/uiConstants';
 import { NEW_PASSWORD_RULES } from '../../utils/passwordPolicy';
@@ -63,8 +64,7 @@ const UserManagement = () => {
       const userData = Array.isArray(response) ? response : (response.content || response.data || []);
       setUsers(userData);
     } catch (error) {
-      console.error('Error fetching users:', error);
-      message.error('Failed to load users');
+      toastUnlessHandled(message, error, 'Failed to load users');
     } finally {
       setLoading(false);
     }
@@ -75,8 +75,8 @@ const UserManagement = () => {
       const response = await getRoles();
       const roleData = Array.isArray(response) ? response : (response.content || response.data || []);
       setRoles(roleData);
-    } catch (error) {
-      console.error('Error fetching roles:', error);
+    } catch {
+      // axiosInstance already toasts the server's message; the role list stays empty.
     }
   }, []);
 
@@ -184,7 +184,7 @@ const UserManagement = () => {
       setModalVisible(false);
       fetchUsers();
     } catch (error) {
-      message.error(error.errorMessage || 'Failed to save user');
+      toastUnlessHandled(message, error, 'Failed to save user');
     } finally {
       setSaving(false);
     }
@@ -220,7 +220,7 @@ const UserManagement = () => {
       message.success('User deleted successfully');
       fetchUsers();
     } catch (error) {
-      message.error(error.errorMessage || 'Failed to delete user');
+      toastUnlessHandled(message, error, 'Failed to delete user');
     } finally {
       setDeletingId(null);
     }
@@ -242,7 +242,7 @@ const UserManagement = () => {
       setResetPwdModalVisible(false);
       resetPwdForm.resetFields();
     } catch (error) {
-      message.error(error.errorMessage || error.response?.data?.message || 'Failed to reset password');
+      toastUnlessHandled(message, error, 'Failed to reset password');
     } finally {
       setResettingPwd(false);
     }

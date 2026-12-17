@@ -8,6 +8,7 @@ import { getPendingApprovals, getApprovalHistory } from '../../services/core/app
 import {
   ENTITY_TYPES, ENTITY_TYPE_COLORS, entityActionUrl,
 } from '../../utils/approvalFlowConstants';
+import { formatDate } from '../../utils/formatters';
 import ApprovalActionBar from '../../components/approval/ApprovalActionBar';
 import ApprovalHistoryTimeline from '../../components/approval/ApprovalHistoryTimeline';
 
@@ -122,7 +123,7 @@ const MyApprovals = () => {
       dataIndex: 'submittedAt',
       key: 'submittedAt',
       sorter: (a, b) => new Date(a.submittedAt) - new Date(b.submittedAt),
-      render: (ts) => (ts ? new Date(ts).toLocaleString('en-IN') : '—'),
+      render: (ts) => formatDate(ts, 'DD-MMM-YYYY HH:mm'),
     },
     {
       title: 'Waiting',
