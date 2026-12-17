@@ -93,8 +93,10 @@ export default function SheetDialogs() {
       <ConsumptionCalcModal open={type === 'aiConsumption'} onClose={closeDialog} onApply={onAiConsumption}
         onOpenKnitsCalc={onOpenKnits} fabricRow={row} />
       <BomImportModal open={type === 'bom'} onClose={closeDialog} styleId={form.getFieldValue('styleNo')} onApply={onBom} />
-      <CostingTemplateModal open={type === 'template' || type === 'saveTemplate'} mode={type === 'saveTemplate' ? 'save' : 'load'}
-        onClose={closeDialog} currentData={templateData} onApply={applyTemplate} />
+      {/* One per mode: a shared one turned into the Load view while Save closed, and lost the
+          reset of the name and description that runs after the close. */}
+      <CostingTemplateModal open={type === 'template'} mode="load" onClose={closeDialog} onApply={applyTemplate} />
+      <CostingTemplateModal open={type === 'saveTemplate'} mode="save" onClose={closeDialog} currentData={templateData} />
       <BuyerPriceTrendModal open={type === 'priceTrend'} onClose={closeDialog} buyerId={buyerId}
         buyerName={masters.buyerOptions.find((b) => b.value === buyerId)?.label} />
       {type === 'copy' && <CopyCostingDrawer open onClose={closeDialog} />}
