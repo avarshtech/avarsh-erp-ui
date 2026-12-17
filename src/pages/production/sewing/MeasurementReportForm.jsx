@@ -98,10 +98,12 @@ const MeasurementReportForm = () => {
     } catch { message.error('Failed to load the measurement chart'); }
   }, [patch, message]);
 
+  // The one place a size's chart is loaded: a new report's first size, and any size picked later (its
+  // points are cleared first). A saved report opens with its own points, so nothing is loaded over them.
   useEffect(() => {
-    if (isEdit || !report?.orderId || !report?.size || report.points.length) return;
+    if (!report?.orderId || !report?.size || report.points.length) return;
     loadPoints(report.orderId, report.size);
-  }, [isEdit, report?.orderId, report?.size, report?.points?.length, loadPoints]);
+  }, [report?.orderId, report?.size, report?.points?.length, loadPoints]);
 
   const summary = useMemo(() => measurementResult(report?.points || []), [report?.points]);
 
@@ -222,7 +224,7 @@ const MeasurementReportForm = () => {
               <FieldLabel>Size (from the order&apos;s size run)</FieldLabel>
               <FormSelect value={report.size} style={{ width: 110 }}
                 options={(order?.sizes || []).map((s) => ({ value: s, label: s }))}
-                onChange={(v) => { patch({ size: v, points: [] }); loadPoints(report.orderId, v); }} />
+                onChange={(v) => patch({ size: v, points: [] })} />
             </div>
             <div>
               <FieldLabel>Date</FieldLabel>

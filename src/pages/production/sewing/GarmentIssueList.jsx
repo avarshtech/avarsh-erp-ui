@@ -61,7 +61,7 @@ const GarmentIssueList = () => {
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
-        <span style={{ color: 'var(--text-secondary)' }}>Over-issuance beyond order quantity needs Production Manager approval; zero balance notifies the merchandiser.</span>
+        <span style={{ color: 'var(--text-secondary)' }}>Over-issuance beyond order quantity is allowed, and those sizes show in red; zero balance notifies the merchandiser.</span>
         {canAdd && <ActionButton action="create" text="New Garment Issue" onClick={() => setDrawerOpen(true)} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}

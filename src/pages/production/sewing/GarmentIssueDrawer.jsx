@@ -70,7 +70,7 @@ const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
         lines: entered.map((l) => ({ size: l.size, currentQty: l.currentQty })),
       });
       message.success(`${saved.issueNo}: ${saved.totalQty} pcs issued${
-        saved.overIssuedSizes?.length ? ' (over-issue — PM approval required)' : ''}`);
+        saved.overIssuedSizes?.length ? ` (over-issued on size(s) ${saved.overIssuedSizes.join(', ')})` : ''}`);
       setLines([]); setOrderId(null);
       onSaved();
     } catch (e) {
@@ -107,7 +107,7 @@ const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
       </div>
       {overIssued.length > 0 && (
         <Alert type="warning" showIcon style={{ marginBottom: 12 }}
-          title={`Over-issuance on size(s) ${overIssued.map((l) => l.size).join(', ')} — requires Production Manager approval`} />
+          title={`Over-issuance on size(s) ${overIssued.map((l) => l.size).join(', ')} — more than the order quantity will be issued`} />
       )}
       <Table rowKey="size" size="small" columns={columns} dataSource={lines} pagination={false}
         locale={{ emptyText: 'Select an order to load its size-wise balances' }} />
