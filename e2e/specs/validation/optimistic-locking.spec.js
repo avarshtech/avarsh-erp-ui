@@ -38,9 +38,12 @@ test.describe('Optimistic Locking — API Tests', () => {
     const { data: supplier } = await api.get('/suppliers/1');
     expect(supplier).toHaveProperty('version');
 
-    await api.post('/suppliers', { ...supplier, contactPerson: `Updated by E2E ${Date.now()}` });
+    // Suppliers update via PUT /suppliers/{id}: POST is create-only, and a copy of supplier 1 is refused as a
+    // second active holder of its GSTIN (BIZ-117) before any version is read.
+    const first = await api.put(`/suppliers/${supplier.id}`, { ...supplier, contactPerson: `Updated by E2E ${Date.now()}` });
+    expect(first.status).toBeLessThan(300);
 
-    const res = await api.post('/suppliers', { ...supplier, contactPerson: 'Stale update' });
+    const res = await api.put(`/suppliers/${supplier.id}`, { ...supplier, contactPerson: 'Stale update' });
     expect(res.status).toBe(409);
     expect(res.data.error).toBe('OPTIMISTIC_LOCK_CONFLICT');
   });
@@ -75,12 +78,23 @@ test.describe('Optimistic Locking — API Tests', () => {
   });
 
   test('Item — stale version update returns 409', async () => {
-    const { data: item } = await api.get('/items/1');
+    // An item in use is locked (only new variants and Active change), so its description cannot move: edit one
+    // nothing uses yet. The seed has several (FAB-TW-001, FAB-FL-001, THD-EM-001, ...).
+    const { data: list } = await api.get('/items', { size: 200 });
+    let item;
+    for (const row of list.content || list) {
+      if (!(await api.get(`/items/${row.id}/usage`)).data?.inUse) {
+        item = (await api.get(`/items/${row.id}`)).data;
+        break;
+      }
+    }
+    expect(item, 'an item nothing uses yet').toBeTruthy();
     expect(item).toHaveProperty('version');
 
     // Items update via PUT /items/{id} — POST is create-only and trips the duplicate
     // classifier-triple guard instead of ever reaching the version check.
-    await api.put(`/items/${item.id}`, { ...item, description: `Updated by E2E ${Date.now()}` });
+    const first = await api.put(`/items/${item.id}`, { ...item, description: `Updated by E2E ${Date.now()}` });
+    expect(first.status).toBeLessThan(300);
 
     const res = await api.put(`/items/${item.id}`, { ...item, description: 'Stale update' });
     expect(res.status).toBe(409);

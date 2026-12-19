@@ -81,6 +81,20 @@ export const getPurchaseOrderById = async (id) => {
 };
 
 /**
+ * What a PO naming these orders may buy: the variants and items on their BOMs, and the orders whose BOM
+ * lists nothing yet. A save is held to the same scope.
+ * @param {number[]} orderIds
+ * @returns {Promise<{variantIds: number[], itemIds: number[], ordersWithoutBom: string[]}>}
+ */
+export const getPoBomScope = async (orderIds, config = {}) => {
+  const response = await axiosInstance.get(`${ENDPOINTS.PURCHASE_ORDERS}/bom-scope`, {
+    ...config,
+    params: { orderIds: orderIds.join(',') },
+  });
+  return response.data;
+};
+
+/**
  * Create a new purchase order
  * @param {Object} poData - Purchase order data
  * @returns {Promise<Object>} Created purchase order

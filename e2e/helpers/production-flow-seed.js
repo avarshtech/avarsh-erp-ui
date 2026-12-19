@@ -9,7 +9,7 @@
  */
 import { seedApprovedCosting, loadOrderRefs, buildOrderPayload } from './order-seed.js';
 import { loadBomRefs, buildBomPayload } from './bom-seed.js';
-import { loadPoRefs, buildGeneralPo } from './po-seed.js';
+import { loadPoRefs, loadPoItem, buildGeneralPo } from './po-seed.js';
 import { fabricGrnPayload, fabricQcPayload, refreshPO, submitGrn, submitQc, approveQc } from './grn-qc-data.js';
 
 export const FLOW_MARK = 'E2E production flow';
@@ -47,7 +47,9 @@ export async function buildUpstreamChain(api, { stamp, fabricQty = 200, buyerId 
   ok(await api.patch(`/production/pp-status/${order.id}`, { status: 'COMPLETED' }), 'complete PP sample');
 
   const poRefs = await loadPoRefs(api);
-  const draft = buildGeneralPo(poRefs.localSupplier, poRefs.item, poRefs.terms, {
+  // The PO buys the fabric the flow's BOM lists: a PO buys only its orders' BOM variants (API PoBomScope)
+  const fabric = await loadPoItem(api, bomRefs.item.id, bomRefs.item.variantId);
+  const draft = buildGeneralPo(poRefs.localSupplier, fabric, poRefs.terms, {
     qty: fabricQty, unitPrice: 120,
     orderReferences: [{ orderId: order.id, orderNo: order.orderNo, styleName: order.styleNo }],
   });

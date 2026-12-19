@@ -69,6 +69,8 @@ import { getVariantStockAvailability } from '../../services/inventory/inventoryS
 import BomLineSelectionDrawer from './BomLineSelectionDrawer';
 import GeneralPoOrderPicker from './components/GeneralPoOrderPicker';
 import { GENERAL_PO_ORDERS_REQUIRED, generalOrderReferences } from './components/generalPoOrders';
+import usePoBomScope from './components/usePoBomScope';
+import { itemOnBom, orderLabel, variantsOnBom } from './poBomScope';
 import FabricStagesDialog from './FabricStagesDialog';
 import PantoneColorSwatch from '../../components/PantoneColorSwatch';
 import { isPantoneCode } from '../../services/core/pantoneService';
@@ -82,7 +84,8 @@ const { TextArea } = Input;
 // ============================================================
 // ItemSearchInput - Debounced item search with dropdown
 // ============================================================
-const ItemSearchInput = ({ value, onSelect, onChange, disabled }) => {
+// isOffered(item): false greys the item out (not on the PO's orders' BOMs); left out, every item is offered.
+const ItemSearchInput = ({ value, onSelect, onChange, disabled, isOffered }) => {
   const [searchText, setSearchText] = useState(value || '');
   const [options, setOptions] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -142,15 +145,20 @@ const ItemSearchInput = ({ value, onSelect, onChange, disabled }) => {
           noResultPrefixRef.current = '';
         }
         setOptions(
-          items.map((item) => ({
-            value: `${item.itemCode || ''} - ${item.itemName || ''}`,
-            label: (
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{item.itemCode || ''} - {item.itemName || ''}</span>
-              </div>
-            ),
-            item,
-          }))
+          items.map((item) => {
+            const offered = !isOffered || isOffered(item);
+            return {
+              value: `${item.itemCode || ''} - ${item.itemName || ''}`,
+              disabled: !offered,
+              label: (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>{item.itemCode || ''} - {item.itemName || ''}</span>
+                  {!offered && <Text type="secondary" style={{ fontSize: 12 }}>not on the order&apos;s BOM</Text>}
+                </div>
+              ),
+              item,
+            };
+          })
         );
       } catch {
         setOptions([]);
@@ -393,6 +401,16 @@ const POForm = () => {
   const [bomOrders, setBomOrders] = useState([]);
   const [bomLoading, setBomLoading] = useState(false);
   const [bomDrawerOpen, setBomDrawerOpen] = useState(false);
+
+  // A PO buys only the variants on its orders' BOMs (API PoBomScope): a General PO's picked orders, else the BOMs'.
+  const generalOrdersPicked = Form.useWatch('generalOrders', form);
+  const scopeOrders = poType === PO_TYPE.GENERAL ? (generalOrdersPicked || []) : bomOrders;
+  const bomScope = usePoBomScope(scopeOrders.map((o) => o.orderId));
+  const scopeOrderNos = orderLabel(scopeOrders.map((o) => o.orderNo));
+  const bomScopeRef = useRef({ status: 'none', scope: null, orderNos: [] });
+  useEffect(() => {
+    bomScopeRef.current = { ...bomScope, orderNos: scopeOrderNos ? scopeOrderNos.split(', ') : [] };
+  }, [bomScope, scopeOrderNos]);
 
   // Original PO data for edit mode (to know previous status)
   const [originalPO, setOriginalPO] = useState(null);
@@ -776,9 +794,23 @@ const POForm = () => {
   // Handle item selection from search - with variant support
   const handleItemSelect = useCallback(
     (selectedItem, lineKey) => {
-      const variants = (selectedItem.variants || []).filter(
-        (v) => v.isActive !== false
-      );
+      // Only the variants the PO's orders' BOMs use can be bought (API PoBomScope); the orders come first
+      const held = bomScopeRef.current;
+      if (held.status === 'none') {
+        message.warning('Pick the order(s) this PO is for first: a purchase order buys only the variants on its'
+          + ' orders\' BOMs.');
+        return;
+      }
+      if (held.status === 'loading') {
+        message.info('Reading the BOM of the selected order(s). Pick the item again in a moment.');
+        return;
+      }
+      const { variants, refusal } = variantsOnBom(selectedItem,
+        (selectedItem.variants || []).filter((v) => v.isActive !== false), held.scope, held.orderNos);
+      if (refusal) {
+        message.error(refusal);
+        return;
+      }
 
       // Store item for variant column display
       setItemsWithVariants((prev) => ({
@@ -790,7 +822,7 @@ const POForm = () => {
       if (variants.length > 1) {
         setVariantModalState({
           show: true,
-          pendingItem: selectedItem,
+          pendingItem: { ...selectedItem, variants },
           pendingLineKey: lineKey,
           isChange: false,
           currentVariantId: null,
@@ -913,9 +945,13 @@ const POForm = () => {
     if (!item) return;
     // Find the current variant ID for this line item
     const lineItem = lineItems.find((li) => li.key === lineKey);
+    const held = bomScopeRef.current;
+    const active = (item.variants || []).filter((v) => v.isActive !== false);
+    const { variants } = variantsOnBom(item, active, held.scope, held.orderNos);
     setVariantModalState({
       show: true,
-      pendingItem: item,
+      // The BOM's variants of the item; all of them while the scope is unknown (the save is checked anyway)
+      pendingItem: variants.length ? { ...item, variants } : item,
       pendingLineKey: lineKey,
       isChange: true,
       currentVariantId: lineItem?.variantId || null,
@@ -1800,6 +1836,7 @@ const POForm = () => {
                 : ''
             }
             onSelect={(item) => handleItemSelect(item, record.key)}
+            isOffered={bomScope.status === 'ready' ? (item) => itemOnBom(item, bomScope.scope) : undefined}
             onChange={(val) => {
               if (!val) {
                 // Clear all fields when item is cleared
@@ -2342,6 +2379,10 @@ const POForm = () => {
                     <Form.Item
                       name="generalOrders"
                       label="Order(s)"
+                      extra={bomScope.scope?.ordersWithoutBom?.length
+                        ? `${orderLabel(bomScope.scope.ordersWithoutBom)}: no BOM materials yet. A purchase order buys`
+                          + ' only the variants on its orders\' BOMs.'
+                        : undefined}
                       required
                       rules={[{
                         validator: (_, refs) => (refs?.length

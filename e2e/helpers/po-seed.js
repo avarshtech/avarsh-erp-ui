@@ -15,6 +15,9 @@
  * cancelled (PoOrderRefs#requireNamedOrders); without one the API answers 400 "A purchase
  * order must name the order(s) it is for". loadPoRefs therefore carries orderReferences,
  * and buildGeneralPo refuses to build a payload without them.
+ *
+ * A PO also buys only the variants on the BOMs of the orders it names (PoBomScope, 2026-12-19). ORD/0001's
+ * seeded BOM (e2e seed V20261219120000) lists FAB-SJ-001 in navy and black, so loadPoRefs buys the navy one.
  */
 
 import { formField } from './ui-master.js';
@@ -28,6 +31,17 @@ const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * job-work / production-po specs count what is raised on ORD/0003.
  */
 export const E2E_PO_ORDER_NO = 'ORD/0001';
+
+/** The item and variant seeded General POs buy: on E2E_PO_ORDER_NO's BOM. */
+export const E2E_PO_ITEM_CODE = 'FAB-SJ-001';
+export const E2E_PO_VARIANT_CODE = 'FAB-SJ-001-NVY';
+
+/**
+ * The variant a PO for a spec's own fresh order buys, after bomForPo puts it on that order's BOM: on no seeded BOM,
+ * so a confirmed spec order never becomes a mapping candidate for the seed's navy and black lines
+ * (po-order-mapping asserts navy is offered ORD/0002 alone).
+ */
+export const E2E_OWN_ORDER_VARIANT_CODE = 'FAB-SJ-001-WHT';
 
 /** An /orders/search row as a PO order reference: the shape the PO form saves for a General PO. */
 export const poOrderReference = (order) => ({
@@ -67,16 +81,37 @@ export async function pickGeneralPoOrder(page, orderNo = E2E_PO_ORDER_NO) {
     .waitFor({ state: 'visible', timeout: 5000 });
 }
 
-/** Find a non-IGST supplier and a free-form item + a terms record. */
+/** An /items row and one of its variants as the item a PO line buys (computeLine's shape). */
+const toPoItem = (item, variant) => ({
+  id: item.id, code: item.itemCode ?? item.code, name: item.name ?? item.itemName, uom: item.uomName,
+  uomId: item.uomId ?? null, hsn: item.hsnCode ?? null, category: item.categoryName ?? null,
+  itemTypeId: item.itemTypeId ?? null, variantId: variant.id,
+});
+
+/** The item a PO line buys, read by id: e.g. a BOM line's item and variant, which is all a PO may buy. */
+export async function loadPoItem(api, itemId, variantId) {
+  const item = (await api.get(`/items/${itemId}`)).data;
+  const variant = (item?.variants || []).find((v) => v.id === variantId);
+  if (!variant) throw new Error(`loadPoItem: item ${itemId} has no active variant ${variantId}`);
+  return toPoItem(item, variant);
+}
+
+/** An item + one of its variants, by code, as the item a PO line buys. */
+export async function loadPoVariant(api, itemCode, variantCode) {
+  const itemsData = (await api.get('/items', { search: itemCode, size: 5 })).data;
+  const item = (itemsData.content || itemsData || []).find((i) => (i.itemCode ?? i.code) === itemCode);
+  const variant = (item?.variants || []).find((v) => v.variantCode === variantCode);
+  if (!variant) throw new Error(`loadPoVariant: no ${variantCode} variant of ${itemCode}`);
+  return toPoItem(item, variant);
+}
+
+/** Find a non-IGST supplier, the item + variant on ORD/0001's BOM, and a terms record. */
 export async function loadPoRefs(api) {
   const suppliers = (await api.get('/suppliers')).data;
   const sArr = suppliers.content || suppliers;
   const localSupplier = sArr.find((s) => !s.igstApplicable) || sArr[0];
 
-  const itemsData = (await api.get('/items', { search: 'Cotton', size: 5 })).data;
-  const items = itemsData.content || itemsData || [];
-  const item = items[0];
-  if (!item) throw new Error('loadPoRefs: no item found for "Cotton"');
+  const item = await loadPoVariant(api, E2E_PO_ITEM_CODE, E2E_PO_VARIANT_CODE);
 
   let tnc = [];
   try { tnc = (await api.get('/terms-conditions')).data || []; } catch { /* optional */ }
@@ -88,9 +123,8 @@ export async function loadPoRefs(api) {
     localSupplier,
     order,
     orderReferences: [poOrderReference(order)],
-    // /items enriches each item with its ACTIVE variants, and an item always has at
-    // least one. A PO line is raised against the variant, so carry the first one.
-    item: { id: item.id, code: item.itemCode ?? item.code, name: item.name ?? item.itemName, uom: item.uomName, uomId: item.uomId ?? null, hsn: item.hsnCode ?? null, category: item.categoryName ?? null, variantId: (item.variants || [])[0]?.id ?? null },
+    // A PO line is raised against the variant: the one ORD/0001's BOM lists.
+    item,
     terms,
   };
 }
