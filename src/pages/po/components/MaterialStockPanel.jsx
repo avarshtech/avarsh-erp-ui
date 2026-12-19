@@ -67,6 +67,11 @@ const MaterialStockPanel = ({ rows = [], materialType = 'fabric', loading = fals
     { title: 'PO No', dataIndex: 'poNumber', width: 150, render: (v) => v || '—' },
     { title: 'Req / Garment', dataIndex: 'bomPerPc', width: 120, align: 'right',
       render: (v, r) => <Text type="secondary">{(v || 0).toFixed(3)}<Uom>{perPcUom(r)}</Uom></Text> },
+    // Each row's requirement is for its own pieces: a colour's fabric line for that colour's (B3)
+    ...(materialType === 'fabric'
+      ? [{ title: hint('Pcs', "The pieces this line is required for: the PO's pieces of the colour this fabric is, or every piece"),
+        dataIndex: 'plannedQty', width: 90, align: 'right', render: (v) => (v == null ? '—' : formatCount(v)) }]
+      : []),
     { title: 'BOM Req', dataIndex: 'bomRequired', width: 120, align: 'right', render: (v, r) => qty(v, reqUom(r)) },
     ...(materialType === 'fabric'
       ? [{ title: 'CAD Req', dataIndex: 'cadRequired', width: 120, align: 'right', render: (v, r) => qty(v, reqUom(r)) }]

@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { reviseDeliveryDate } from '../../services/po/purchaseOrderService';
 import { getEffectiveDeliveryDate } from '../../utils/poStatusConstants';
 import { toastUnlessHandled } from '../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -142,7 +143,7 @@ const ReviseDeliveryDateDialog = ({ open, po, onClose, onSaved }) => {
         render: (_, row) => (
           <DatePicker
             size="small"
-            format="DD-MMM-YYYY"
+            format={DATE_INPUT_FORMATS}
             style={{ width: '100%' }}
             disabled={!newDate}
             allowClear={false}
@@ -190,7 +191,7 @@ const ReviseDeliveryDateDialog = ({ open, po, onClose, onSaved }) => {
             New Revised Date <span style={{ color: 'var(--error-color)' }}>*</span>
           </Text>
           <DatePicker
-            format="DD-MMM-YYYY"
+            format={DATE_INPUT_FORMATS}
             style={{ width: '100%' }}
             value={newDate}
             allowClear={false}

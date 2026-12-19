@@ -7,6 +7,7 @@ import {
   getEffectiveDispatchDeadline, getEffectiveBuyerApprovalDeadline,
 } from '../../../utils/sampleRequestConstants';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -102,7 +103,7 @@ const ReviseDeadlineDialog = ({ open, sr, onClose, onSaved }) => {
         <div style={{ minWidth: 200 }}>
           <Label required>New Dispatch Deadline</Label>
           <DatePicker
-            format="DD-MMM-YYYY"
+            format={DATE_INPUT_FORMATS}
             style={{ width: '100%' }}
             value={newDispatch}
             allowClear={false}
@@ -127,7 +128,7 @@ const ReviseDeadlineDialog = ({ open, sr, onClose, onSaved }) => {
         <div style={{ minWidth: 200 }}>
           <Label>New Buyer Approval Deadline</Label>
           <DatePicker
-            format="DD-MMM-YYYY"
+            format={DATE_INPUT_FORMATS}
             style={{ width: '100%' }}
             value={newApproval}
             allowClear={false}

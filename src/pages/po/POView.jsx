@@ -88,6 +88,7 @@ import useBusyAction from '../../hooks/useBusyAction';
 import { PO_STATUS_CONFIG } from '../../utils/statusConfig';
 import POVersionHistory from './POVersionHistory';
 import FabricStagesDialog from './FabricStagesDialog';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -140,7 +141,7 @@ const StageCompleteModal = ({ open, onCancel, poDate, isUpdating, onComplete, me
           Actual Completion Date <span style={{ color: 'var(--error-color)' }}>*</span>
         </Text>
         <DatePicker
-          format="DD-MMM-YYYY"
+          format={DATE_INPUT_FORMATS}
           style={{ width: '100%' }}
           value={date}
           getPopupContainer={(trigger) => trigger.parentElement}

@@ -8,6 +8,7 @@ import { FormSelect } from '../../../components/form';
 import useSewingMasters from '../../../hooks/useSewingMasters';
 import { saveStyleSam } from '../../../services/production/sewingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 let rowSeq = 0;
 const blankRow = () => ({ key: `new-${++rowSeq}`, id: null, operationId: null, machineTypeId: null, sam: null });
@@ -135,7 +136,7 @@ const SamSheetDrawer = ({ open, sheet, styleOptions, onClose, onSaved }) => {
             <Input maxLength={100} />
           </Form.Item>
           <Form.Item name="approvedOn" label="Approved On">
-            <DatePicker format="DD-MMM-YYYY" />
+            <DatePicker format={DATE_INPUT_FORMATS} />
           </Form.Item>
         </Space>
         <Form.Item name="remarks" label="Remarks">

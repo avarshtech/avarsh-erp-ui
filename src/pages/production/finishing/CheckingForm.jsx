@@ -13,6 +13,7 @@ import {
   getBomLabelItems,
 } from '../../../services/production/finishingService';
 import CheckingDefectsCard from './CheckingDefectsCard';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -164,7 +165,7 @@ const CheckingForm = () => {
           </div>
           <div>
             <FieldLabel>Date</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(sheet.date)} onChange={(d) => patch({ date: d.format('YYYY-MM-DD') })} />
+            <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(sheet.date)} onChange={(d) => patch({ date: d.format('YYYY-MM-DD') })} />
           </div>
           {sheet.stage === 'FINAL' && (
             <>

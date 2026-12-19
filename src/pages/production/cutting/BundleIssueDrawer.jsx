@@ -5,7 +5,7 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import { issueBundles, listBundles } from '../../../services/production/cuttingService';
 import { getApprovedWorkOrders } from '../../../services/po/production/workOrderService';
 import { toastUnlessHandled } from '../../../utils/apiError';
-import { PRINT_BLOCKED, openSavePrintWindow, printSaved } from './printSaved';
+import { openSavePrintWindow, printSaved } from './printSaved';
 
 /** The bundle list's columns: static, so they are not rebuilt on every selection in the drawer. */
 const BUNDLE_COLUMNS = [
@@ -72,7 +72,6 @@ const BundleIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
     if (!workOrderNo) return message.warning('Select the Work Order the bundles are sewn on');
     if (!selectedIds.length) return message.warning('Select at least one bundle');
     const printWindow = openSavePrintWindow('Preparing the issue note…');
-    if (!printWindow) return message.warning(PRINT_BLOCKED);
     const cutPo = cutPos.find((p) => p.id === Number(cutPoId));
     setSaving(true);
     try {
@@ -85,10 +84,10 @@ const BundleIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
       // The note lists the bundles the issue took, as the server answered them, else as ticked
       const taken = issue.bundles?.length ? issue.bundles : selected;
       if (!await printSaved(printWindow, (prints, org) => prints.bundleIssueNoteHtml({ issue, bundles: taken, cutPo, org }))) {
-        message.warning(`${issue.issueNo} is saved, but its issue note did not print.`);
+        message.warning(`${issue.issueNo} is saved, but its issue note did not print. Print it from Issues to Sewing.`);
       }
     } catch (e) {
-      printWindow.close();
+      printWindow?.close();
       toastUnlessHandled(message, e, 'Failed to issue bundles');
     } finally { setSaving(false); }
   };

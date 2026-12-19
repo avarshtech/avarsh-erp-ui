@@ -9,7 +9,7 @@ import { buildShortageReportHtml } from '../../../../../utils/jobWorkInward/inwa
 import { MATERIAL_KIND } from '../../../../../utils/jobWorkInward/inwardConstants';
 import { validateInward } from '../../../../../utils/jobWorkInward/materialRules';
 import { toastUnlessHandled } from '../../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../../utils/uiConstants';
 import FabricRollsEditor from './FabricRollsEditor';
 import CountLinesEditor from './CountLinesEditor';
 import { fmtQty } from '../../jwFormat';
@@ -18,7 +18,7 @@ const { Text } = Typography;
 const today = () => dayjs().format('YYYY-MM-DD');
 const Label = ({ children }) => <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>{children}</Text>;
 const dateInput = (name, value, onChange) => (
-  <DatePicker name={name} style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(value)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => onChange(d.format('YYYY-MM-DD'))} />
+  <DatePicker name={name} style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(value)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => onChange(d.format('YYYY-MM-DD'))} />
 );
 
 /** The principal's material arriving on their challan — a GRN with no PO and no value: it stays theirs. */

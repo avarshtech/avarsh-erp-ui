@@ -59,9 +59,11 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
     let active = true;
     // The PO's own reservation is not counted against it, so an approved PO is not shown short (U147)
     // A failed read counts as read, with nothing in it: the interceptor has said why
+    // A Cutting PO's rows go too: each colour's fabric line is required for that colour's pieces only (B3)
     getStockByBom(record, KIND[poType], {
       cadPerPc: record.cadConsumptionPerPc, plannedQty: record.totalPlannedQty, branchId: record.branchId,
       excludeType: ENGINE_ENTITY_TYPE[poType], excludePoId: record.id,
+      rows: poType === PO_TYPE.CUTTING && Array.isArray(record.items) ? record.items : undefined,
     }).then((rows) => active && setStock({ of: record, rows }))
       .catch(() => active && setStock({ of: record, rows: NO_ROWS }));
     getPpApprovalStatus(record.orderId)

@@ -18,7 +18,7 @@ import {
 import { validateFabricQC } from '../../../utils/qcValidation';
 import { QC_STATUS, ROLL_RESULT, getInventoryStatusLabel } from '../../../utils/inventoryConstants';
 import { QC_STATUS_CONFIG } from '../../../utils/statusConfig';
-import { formatNumber } from '../../../utils/formatters';
+import { formatCount, formatNumber } from '../../../utils/formatters';
 import StatusTag from '../../../components/StatusTag';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import FabricQCParameters from './FabricQCParameters';
@@ -497,12 +497,12 @@ const FabricQCInspection = () => {
                     title={
                       supplyNotice.kind === 'extra' ? (
                         <span>
-                          Supplier sent <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> extra over the requested PO quantity — {formatNumber(supplyNotice.diff)} {supplyNotice.uom} above the ordered {formatNumber(supplyNotice.qtyOrdered)} {supplyNotice.uom}.
+                          Supplier sent <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> extra over the requested PO quantity — {formatCount(supplyNotice.diff)} {supplyNotice.uom} above the ordered {formatCount(supplyNotice.qtyOrdered)} {supplyNotice.uom}.
                           {supplyNotice.allowance != null && <> Item allowance: <strong>{formatNumber(supplyNotice.allowance, 2)}%</strong>.</>}
                         </span>
                       ) : (
                         <span>
-                          Supplier short by <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> from the requested PO quantity — received {formatNumber(supplyNotice.qtyReceived)} {supplyNotice.uom} of ordered {formatNumber(supplyNotice.qtyOrdered)} {supplyNotice.uom} ({formatNumber(supplyNotice.diff)} {supplyNotice.uom} short).
+                          Supplier short by <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> from the requested PO quantity — received {formatCount(supplyNotice.qtyReceived)} {supplyNotice.uom} of ordered {formatCount(supplyNotice.qtyOrdered)} {supplyNotice.uom} ({formatCount(supplyNotice.diff)} {supplyNotice.uom} short).
                           {supplyNotice.allowance != null && <> Item allowance: <strong>{formatNumber(supplyNotice.allowance, 2)}%</strong>.</>}
                         </span>
                       )

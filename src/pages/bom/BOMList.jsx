@@ -239,7 +239,8 @@ const BOMList = () => {
           onChange={list.onTableChange}
           pagination={getTablePagination({ ...list.pagination, total: list.total }, 'BOMs')}
           locale={{
-            emptyText: (
+            // antd still draws the empty placeholder under the spinner when the rows are [] (not undefined)
+            emptyText: list.loading ? ' ' : (
               <EmptyState
                 title="No BOMs found"
                 description="Create a new Bill of Materials to get started."

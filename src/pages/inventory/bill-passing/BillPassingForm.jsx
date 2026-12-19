@@ -11,7 +11,7 @@ import useBillPassingMasters from '../../../hooks/useBillPassingMasters';
 import { useTheme } from '../../../context/ThemeContext';
 import { hasPermission } from '../../../utils/permissions';
 import { formatCurrency, formatNumber } from '../../../utils/formatters';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 import { recalcBill, recalcTaxes, billLines, debitPercentOfInvoice, hasSupplierInvoice } from '../../../utils/billPassingCalc';
 import { printBillPassingVoucher } from '../../../utils/billPassingVoucherPrint';
 import {
@@ -554,7 +554,7 @@ const BillPassingForm = () => {
                 rules={[{ required: true, message: 'Invoice date is required' }]}
               >
                 <DatePicker
-                  format={DATE_FORMAT}
+                  format={DATE_INPUT_FORMATS}
                   style={{ width: '100%' }}
                   disabledDate={(d) => d && d.isAfter(dayjs(), 'day')}
                 />

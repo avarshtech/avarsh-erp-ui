@@ -103,17 +103,20 @@ export async function ensureIgstSupplier(api) {
   if (existing) return existing;
 
   const stamp = Date.now().toString().slice(-6);
+  // A well-formed GSTIN (15 characters) whose characters 3 to 12 are the PAN, as the supplier API requires.
+  const pan = `AAAPA${stamp.slice(-4)}A`;
   const created = await api.post('/suppliers', {
     name: `E2E IGST Supplier ${stamp}`,
     email: `igst${stamp}@e2e.test`,
     phone: '+919000000000',
     contactPerson: 'E2E Tester',
-    gstin: `27AAAAA${stamp}1Z5`,
+    gstin: `27${pan}1Z5`,
     igstApplicable: true,
     address: 'Interstate Rd', city: 'Mumbai', state: 'Maharashtra', stateCode: '27',
-    country: 'India', pincode: '400001', pan: `AAAAA${stamp}M`,
+    country: 'India', pincode: '400001', pan,
     suppliesFabric: true, suppliesTrims: true, active: true,
   });
+  if (!created.data?.id) throw new Error(`IGST supplier not created: ${created.status} ${JSON.stringify(created.data)}`);
   return created.data;
 }
 

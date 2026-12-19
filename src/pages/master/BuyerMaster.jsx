@@ -47,6 +47,7 @@ import { COUNTRIES, getCountryISO2 } from '../../utils/countries';
 import { lookupPostalCode } from '../../services/master/locationService';
 import { findOpenOrders, describeOrders } from './buyerOpenOrders';
 import { toastUnlessHandled } from '../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
 
 /** Enter or Space opens the buyer, as a click does. */
 const onActivate = (open) => (e) => {
@@ -519,7 +520,7 @@ const BuyerMaster = () => {
     },
     {
       title: 'Valid Till', dataIndex: 'validTill', width: 160,
-      render: (v, r) => <DatePicker aria-label="Valid till" value={v ? dayjs(v) : null} format="DD-MMM-YYYY" style={{ width: '100%' }} placeholder="No expiry" onChange={(d) => patchUnit(r.key, { validTill: d ? d.format('YYYY-MM-DD') : null })} />,
+      render: (v, r) => <DatePicker aria-label="Valid till" value={v ? dayjs(v) : null} format={DATE_INPUT_FORMATS} style={{ width: '100%' }} placeholder="No expiry" onChange={(d) => patchUnit(r.key, { validTill: d ? d.format('YYYY-MM-DD') : null })} />,
     },
     {
       title: 'Audit Ref', dataIndex: 'auditRef', width: 170,

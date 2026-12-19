@@ -18,6 +18,7 @@ import { useBranch } from '../../../context/BranchContext';
 import { unitOptions } from '../../../utils/hrLabels';
 import { hasPermission } from '../../../utils/permissions';
 import PageHeader from '../../../components/PageHeader';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -194,7 +195,7 @@ const AttendanceImport = () => {
               style={{ width: '100%' }}
               value={period}
               onChange={setPeriod}
-              format="DD-MMM-YYYY"
+              format={DATE_INPUT_FORMATS}
               allowClear={false}
             />
           </Col>

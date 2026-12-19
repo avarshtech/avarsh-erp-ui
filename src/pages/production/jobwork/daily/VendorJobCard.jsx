@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import {
   FLAG_LABEL, ISSUE_CATEGORY_LABEL, SOURCE_LABEL, toOptions,
 } from '../../../../utils/jobWorkTracker/constants';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import StageEntryGrid from './StageEntryGrid';
 
 const { Text } = Typography;
@@ -32,7 +32,7 @@ const VendorJobCard = memo(function VendorJobCard({ job, errors, onCell, onField
           <DatePicker
             name={`revised-${job.jobId}`}
             size="small"
-            format={DATE_FORMAT}
+            format={DATE_INPUT_FORMATS}
             style={{ width: '100%' }}
             disabled={disabled}
             value={job.revisedDue ? dayjs(job.revisedDue) : null}

@@ -30,38 +30,14 @@ import RecentSuggestionsButton from '../../components/RecentSuggestionsButton';
 import { isPantoneCode } from '../../services/core/pantoneService';
 import { getRecentBoms } from '../../services/bom/bomService';
 import orderInputIllustration from '../../assets/images/order-input-illustration.svg';
-import { formattedIdKeyDown } from '../../utils/inputHelpers';
+import { formattedIdKeyDown, formatPrefixedId } from '../../utils/inputHelpers';
 
 const { Text } = Typography;
 
 /** Format order number with SG/ prefix and auto-hyphens/slashes (same as BOMForm) */
 const ORDER_NO_PATTERN = /^SG\/\d{2}-\d{2}\/\d{4,}$/;
-const formatOrderNo = (raw, prev = '') => {
-  const prefix = 'SG/';
-  if (!raw || raw.length < prefix.length) return prefix;
-  const isDeleting = raw.length < prev.length;
-  if (isDeleting && raw.length <= prefix.length) return prefix;
-  let digits = raw.slice(prefix.length).replace(/[^0-9]/g, '');
-  // When deleting and the removed char was a separator (- or /),
-  // also remove the digit before it so backspace feels natural
-  if (isDeleting && prev.length > prefix.length) {
-    const removedChar = prev[raw.length];
-    if (removedChar === '-' || removedChar === '/') {
-      digits = digits.slice(0, -1);
-    }
-  }
-  let result = prefix;
-  for (let i = 0; i < digits.length; i++) {
-    if (i === 2) result += '-';
-    if (i === 4) result += '/';
-    result += digits[i];
-  }
-  if (!isDeleting) {
-    if (digits.length === 2 && !result.endsWith('-')) result += '-';
-    if (digits.length === 4 && !result.endsWith('/')) result += '/';
-  }
-  return result;
-};
+/** formatOrderNo: the shared prefixed-id mask (utils/inputHelpers). */
+const formatOrderNo = (raw, prev = '') => formatPrefixedId(raw, prev, 'SG/');
 
 /**
  * Detect if a BOM line is Fabric category.

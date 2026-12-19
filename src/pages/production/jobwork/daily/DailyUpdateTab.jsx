@@ -5,7 +5,7 @@ import {
 import dayjs from 'dayjs';
 import { getJobVendors } from '../../../../services/production/jobwork/jobWorkTrackerApi';
 import { errorText, toastUnlessHandled } from '../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import { SOURCE, SOURCE_LABEL, toOptions } from '../../../../utils/jobWorkTracker/constants';
 import { validateJobCells } from '../../../../utils/jobWorkTracker/sheetRules';
 import { RiskTag, StaleTag } from '../components/JwTags';
@@ -93,7 +93,7 @@ const DailyUpdateTab = ({ refresh, actions, preset }) => {
             options={vendors.map((v) => ({ value: v.id, label: `${v.name} — ${v.city} (${v.openJobs} open)` }))} />
         </Col>
         <Col xs={12} md={5}>
-          <DatePicker name="sheetDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(date)}
+          <DatePicker name="sheetDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)}
             disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setDate(d.format('YYYY-MM-DD'))} />
         </Col>
         <Col xs={12} md={5}>

@@ -7,7 +7,7 @@ import { savePanelIssue } from '../../../services/production/cuttingService';
 import PanelIssueFromPo from './PanelIssueFromPo';
 import PanelIssueFreeText from './PanelIssueFreeText';
 import { incompleteRowMessage, rowComplete } from '../shared/incompleteRows';
-import { PRINT_BLOCKED, openSavePrintWindow, printSaved } from './printSaved';
+import { openSavePrintWindow, printSaved } from './printSaved';
 
 const EMPTY_PO = { jobWorkPoId: null, processId: null, qty: {} };
 const EMPTY_FREE = { processId: null, lines: [] };
@@ -64,7 +64,6 @@ const PanelIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
     const ready = body();
     if (typeof ready === 'string') return message.warning(ready);
     const printWindow = openSavePrintWindow('Preparing the delivery challan…');
-    if (!printWindow) return message.warning(PRINT_BLOCKED);
     setSaving(true);
     try {
       const saved = await savePanelIssue({ cuttingPoId: cutPoId, issueDate: dayjs().format('YYYY-MM-DD'), ...ready });
@@ -76,7 +75,7 @@ const PanelIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
         message.warning(`${saved.panelPoNo} is saved, but its delivery challan did not print.`);
       }
     } catch {
-      printWindow.close();
+      printWindow?.close();
       // the API's own message has been shown
     } finally { setSaving(false); }
   };

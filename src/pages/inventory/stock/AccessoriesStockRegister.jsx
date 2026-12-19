@@ -86,7 +86,17 @@ const AccessoriesStockRegister = ({ embedded = false }) => {
 
       <Card>
         <Space wrap style={{ marginBottom: 16 }}>
-          <Input name="accessories-stock-search" aria-label="Search accessories stock" placeholder="Search items..." prefix={<SearchOutlined />} style={{ width: 250 }} value={list.searchText} onChange={(e) => list.setSearchText(e.target.value)} allowClear />
+          <Input
+            name="accessories-stock-search"
+            aria-label="Search accessories stock"
+            placeholder="Item / variant code, description, GRN or batch no., style, order, supplier"
+            title="Searches item and variant code, description, GRN or opening batch number, style, order no. and supplier"
+            prefix={<SearchOutlined />}
+            style={{ width: 420 }}
+            value={list.searchText}
+            onChange={(e) => list.setSearchText(e.target.value)}
+            allowClear
+          />
           <Select aria-label="Category" placeholder="Category" style={{ width: 160 }} allowClear options={categoryOptions} value={list.filters.category} onChange={list.setFilter('category')} />
         </Space>
         <Table

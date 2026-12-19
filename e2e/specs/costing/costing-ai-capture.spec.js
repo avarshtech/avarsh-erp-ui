@@ -42,12 +42,13 @@ async function masters() {
   const key = (name) => (name.includes(' ')
     ? name.split(' ').map((w, i) => (i ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase())).join('')
     : name.toLowerCase());
-  const newName = `AI Fabric ${Date.now() % 1000000}`;
+  const stamp = Date.now() % 1000000;
+  const newName = `AI Fabric ${stamp}`;
   const proposedItem = {
     categoryId: fabric.id, categoryName: fabric.name, subCategoryId: sub.id, subCategoryName: sub.name,
     itemTypeId: type.id, itemTypeName: type.name, uomId: unit.id, uomSymbol: unit.symbol,
     variantName: newName,
-    attributes: Object.fromEntries((type.attributes || []).map((a) => [key(a.attributeName), /gsm|weight|count|width/i.test(a.attributeName) ? '180' : 'E2E'])),
+    attributes: Object.fromEntries((type.attributes || []).map((a) => [key(a.attributeName), /gsm|weight|count|width/i.test(a.attributeName) ? String(100 + (stamp % 900)) : `E2E ${stamp}`])),
     missing: [],
   };
   return { existing: variants[0], proposedItem, newName, colour, key };

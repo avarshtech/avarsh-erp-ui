@@ -86,15 +86,13 @@ export const orderValidationErrors = (header, lines, isSubmit) => {
         if (!hasAnyQty) {
           errors.push(`Line #${lineNum}: Enter at least one size quantity`);
         } else {
-          // For every size with qty, price must be set; for every size with price, qty must be set
+          // Every size with a quantity needs a price. A size with a price and no quantity is fine: "apply to all
+          // sizes" prices the preset's every size, and a size the buyer orders none of is simply worth nothing.
           sizes.forEach((s) => {
             const sizeHasQty = (line.colorRows || []).some((row) => (row.quantities?.[s] || 0) > 0);
             const sizePrice = sizePrices[s] || 0;
             if (sizeHasQty && sizePrice <= 0) {
               errors.push(`Line #${lineNum}: Price is missing for size "${s}" which has quantity entered`);
-            }
-            if (!sizeHasQty && sizePrice > 0) {
-              errors.push(`Line #${lineNum}: Quantity is missing for size "${s}" which has a price entered`);
             }
           });
         }

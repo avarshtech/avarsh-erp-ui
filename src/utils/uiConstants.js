@@ -6,6 +6,12 @@ export const MODAL_WIDTHS = {
 };
 
 export const DATE_FORMAT = 'DD-MMM-YYYY';
+
+/**
+ * A date picker's `format`: shown as DATE_FORMAT, and typed in any of these (an antd picker parses typed text with
+ * every format of the list, strictly, and displays the first). Day before month, as written in India.
+ */
+export const DATE_INPUT_FORMATS = [DATE_FORMAT, 'YYYY-MM-DD', 'DD/MM/YYYY', 'DD-MM-YYYY'];
 export const DATE_TIME_FORMAT = 'DD-MMM-YYYY HH:mm';
 
 export const FORM_GUTTER = {

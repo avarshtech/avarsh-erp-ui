@@ -4,7 +4,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { recordMilestone } from '../../../services/tna/tnaService';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 /**
  * Records one of the three milestones the ERP holds no source record for — PP meeting, pattern release,
@@ -44,7 +44,7 @@ const RecordMilestoneModal = ({ planId, activity, orderDate, onClose, onSaved })
       <Form form={form} layout="vertical" preserve={false}
         initialValues={activity ? { date: activity.actualDate ? dayjs(activity.actualDate) : dayjs(), remarks: '' } : undefined}>
         <Form.Item name="date" label="Completed on" rules={[{ required: true, message: 'Pick the date' }]}>
-          <DatePicker format={DATE_FORMAT} allowClear={false}
+          <DatePicker format={DATE_INPUT_FORMATS} allowClear={false}
             disabledDate={(d) => d.isAfter(dayjs(), 'day') || (orderDate && d.isBefore(dayjs(orderDate), 'day'))} />
         </Form.Item>
         <Form.Item name="remarks" label={correction ? 'Reason for the correction' : 'Remarks — minutes, attendees or the reference that shows it'}

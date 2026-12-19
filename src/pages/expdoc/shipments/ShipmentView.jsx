@@ -18,8 +18,64 @@ const when = (at, by) => (at ? `${at.replace('T', ' ').slice(0, 16)} · ${by || 
 const orderText = (o) => [o.orderNo, o.styleNo].filter(Boolean).join(' — ')
   + (o.pos?.length ? ` · PO ${o.pos.map((p) => p.buyerPoNo).join(', ')}` : ' · every PO');
 
+const pcs = (n) => Number(n).toLocaleString('en-IN');
+// What a PO row sends; null for one saved before quantities were recorded
+const poPieces = (p) => (p.colorQty ? (p.shipQty ?? 0) : null);
+// What the shipment sends of an order; null when no PO row of it records pieces (an order without POs travels whole)
+const orderPieces = (o) => {
+  const recorded = (o.pos || []).map(poPieces).filter((n) => n != null);
+  return recorded.length ? recorded.reduce((a, n) => a + n, 0) : null;
+};
+const sumOf = (values) => values.reduce((a, n) => a + n, 0);
+
+/** "Short 20 pcs (2%)" against the order, coloured as the packing list's quantity check is. */
+const VsOrder = ({ sent, ordered }) => {
+  if (sent == null || !ordered) return null;
+  const diff = sent - ordered;
+  if (diff === 0) return <Tag color="green">Full order</Tag>;
+  const pct = Math.round((Math.abs(diff) / ordered) * 1000) / 10;
+  return <Tag color={diff < 0 ? 'orange' : 'blue'}>{`${diff < 0 ? 'Short' : 'Excess'} ${pcs(Math.abs(diff))} pcs (${pct}%)`}</Tag>;
+};
+
+/**
+ * What one order sends on the shipment against what it ordered (980 of 1,000), and PO by PO. A PO booked with
+ * nothing yet on an open shipment is filled with its packed balance when the shipment closes.
+ */
+const OrderPieces = ({ order, open }) => {
+  const sent = orderPieces(order);
+  if (sent == null) {
+    return (
+      <Text type="secondary">
+        {order.pos?.length ? 'Pieces not recorded (saved before quantities)' : 'Travels whole: its packing lists give the pieces'}
+        {order.orderQty != null ? ` · ${pcs(order.orderQty)} pcs ordered` : ''}
+      </Text>
+    );
+  }
+  return (
+    <Space orientation="vertical" size={2}>
+      <Space size={6} wrap>
+        <Text strong>{`${pcs(sent)} pcs`}</Text>
+        {order.orderQty != null && <Text type="secondary">{`of ${pcs(order.orderQty)} ordered`}</Text>}
+        <VsOrder sent={sent} ordered={order.orderQty} />
+      </Space>
+      <Text type="secondary" style={{ fontSize: 12 }}>
+        {order.pos.map((p) => {
+          const n = poPieces(p);
+          const label = `PO ${p.buyerPoNo}${p.destination ? ` (${p.destination})` : ''}`;
+          if (n == null) return `${label}: —`;
+          return `${label}: ${pcs(n)}${n === 0 && open ? ' (its packed balance, at close)' : ''}`;
+        }).join(' · ')}
+      </Text>
+    </Space>
+  );
+};
+
 /**
  * Read-only shipment view.
+ *
+ * Pieces: what the shipment sends of each order, PO by PO, against what the order ordered, so a short
+ * shipment (980 of 1,000) shows here before the invoice; the packing list's quantity check (V-05) flags
+ * the same lines.
  *
  * Opening a record must not drop the user into an edit form — the dialog is the
  * view, and Edit is a deliberate second step from here (while the shipment is OPEN).
@@ -45,6 +101,11 @@ const ShipmentView = ({ open, shipmentId, onClose, onEdit, onReopened, canUpdate
   // one in state until its fetch resolves, so gate every read on the id matching.
   const fresh = record && record.id === Number(shipmentId) ? record : null;
   const isClosed = fresh?.status === SHIPMENT_STATUS.CLOSED;
+  // The shipment's pieces, over the orders that record them, against what those orders ordered
+  const counted = (fresh?.orders || []).filter((o) => orderPieces(o) != null);
+  const totalSent = counted.length ? sumOf(counted.map(orderPieces)) : null;
+  const totalOrdered = counted.length && counted.every((o) => o.orderQty != null)
+    ? sumOf(counted.map((o) => o.orderQty)) : null;
 
   const reopen = async () => {
     setReopening(true);
@@ -103,6 +164,32 @@ const ShipmentView = ({ open, shipmentId, onClose, onEdit, onReopened, canUpdate
                 : null}
             />
           </DetailCard>
+
+          {fresh.orders?.length > 0 && (
+            <DetailCard title="Pieces" style={{ marginTop: 16 }}>
+              {fresh.orders.map((o) => (
+                <DetailCard.Field
+                  key={o.orderId ?? o.orderNo}
+                  span={24}
+                  label={[o.orderNo, o.styleNo].filter(Boolean).join(' — ')}
+                  value={<OrderPieces order={o} open={!isClosed} />}
+                />
+              ))}
+              {totalSent != null && fresh.orders.length > 1 && (
+                <DetailCard.Field
+                  span={24}
+                  label="Shipment total"
+                  value={(
+                    <Space size={6} wrap>
+                      <Text strong>{`${pcs(totalSent)} pcs`}</Text>
+                      {totalOrdered != null && <Text type="secondary">{`of ${pcs(totalOrdered)} ordered`}</Text>}
+                      <VsOrder sent={totalSent} ordered={totalOrdered} />
+                    </Space>
+                  )}
+                />
+              )}
+            </DetailCard>
+          )}
 
           <DetailCard title="Routing" style={{ marginTop: 16 }}>
             <DetailCard.Field label="Pre-carriage by" value={fresh.preCarriageBy} />

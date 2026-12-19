@@ -14,6 +14,7 @@ import MarkerMatrix from './MarkerMatrix';
 import SizeJumpAlert from './SizeJumpAlert';
 import { CUTTING, can, canSave } from '../shared/productionRights';
 import { withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -169,12 +170,12 @@ const MarkerPlanForm = () => {
             </div>
             <div>
               <FieldLabel>Plan St. Dt</FieldLabel>
-              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.planStartDate ? dayjs(plan.planStartDate) : null}
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={plan.planStartDate ? dayjs(plan.planStartDate) : null}
                 onChange={(d) => patch({ planStartDate: d ? d.format('YYYY-MM-DD') : null })} />
             </div>
             <div>
               <FieldLabel>Plan End Dt</FieldLabel>
-              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.planEndDate ? dayjs(plan.planEndDate) : null}
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={plan.planEndDate ? dayjs(plan.planEndDate) : null}
                 onChange={(d) => patch({ planEndDate: d ? d.format('YYYY-MM-DD') : null })} />
             </div>
             <div>

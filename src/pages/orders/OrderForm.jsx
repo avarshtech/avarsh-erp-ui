@@ -25,7 +25,7 @@ import {
   Image,
   Segmented,
 } from 'antd';
-import { numericInputProps, integerInputProps, getZeroClearHandlers, formattedIdKeyDown } from '../../utils/inputHelpers';
+import { numericInputProps, integerInputProps, getZeroClearHandlers, formattedIdKeyDown, formatPrefixedId } from '../../utils/inputHelpers';
 import {
   PlusOutlined,
   DeleteOutlined,
@@ -49,6 +49,7 @@ import { ORDER_STATUS_CONFIG } from '../../utils/statusConfig';
 import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
 import { toastUnlessHandled } from '../../utils/apiError';
+import { showValidationErrors } from '../../utils/showValidationErrors';
 import { orderLineSizes } from '../../utils/orderSizes';
 import { formatMoney } from '../../utils/formatters';
 import { orderValidationErrors, COSTING_ID_PATTERN } from '../../utils/orderValidation';
@@ -76,34 +77,8 @@ import orderAssortmentColumns from './orderAssortmentColumns';
 const { Title, Text } = Typography;
 const { TextArea } = Input;
 
-/** Auto-format costing ID: user types after "CST/" prefix, auto-inserts - and / */
-const formatCostingId = (raw, prev = '') => {
-  const prefix = 'CST/';
-  if (!raw || raw.length < prefix.length) return prefix;
-  const isDeleting = raw.length < prev.length;
-  if (isDeleting && raw.length <= prefix.length) return prefix;
-  let digits = raw.slice(prefix.length).replace(/[^0-9]/g, '');
-  // When deleting and the removed char was a separator (- or /),
-  // also remove the digit before it so backspace feels natural
-  if (isDeleting && prev.length > prefix.length) {
-    const removedChar = prev[raw.length]; // char that was just deleted
-    if (removedChar === '-' || removedChar === '/') {
-      digits = digits.slice(0, -1);
-    }
-  }
-  let result = prefix;
-  for (let i = 0; i < digits.length; i++) {
-    if (i === 2) result += '-';
-    if (i === 4) result += '/';
-    result += digits[i];
-  }
-  // Append separator immediately when segment is complete (not deleting)
-  if (!isDeleting) {
-    if (digits.length === 2 && !result.endsWith('-')) result += '-';
-    if (digits.length === 4 && !result.endsWith('/')) result += '/';
-  }
-  return result;
-};
+/** formatCostingId: the shared prefixed-id mask (utils/inputHelpers). */
+const formatCostingId = (raw, prev = '') => formatPrefixedId(raw, prev, 'CST/');
 
 // ==================== COSTING ATTACHMENTS PREVIEW ====================
 
@@ -1636,7 +1611,7 @@ const OrderForm = () => {
     }
     const errors = validateForm(false);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       return;
     }
     setSavingDraft(true);
@@ -1674,7 +1649,7 @@ const OrderForm = () => {
     }
     const errors = validateForm(true);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       return;
     }
     modal.confirm({

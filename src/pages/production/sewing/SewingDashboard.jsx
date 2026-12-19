@@ -18,6 +18,8 @@ const SewingDashboard = () => {
   }, [message]);
 
   if (!data) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
+  // A line running two plans raises the same alert once per plan: show each alert once.
+  const alerts = [...new Map(data.alerts.map((a) => [a.text, a])).values()];
 
   return (
     <div>
@@ -75,9 +77,9 @@ const SewingDashboard = () => {
         ))}
       </Row>
       <Card title="Alerts" size="small">
-        {data.alerts.length === 0
+        {alerts.length === 0
           ? <EmptyState title="No alerts" description="All lines healthy" />
-          : data.alerts.map((a) => <Alert key={a.text} type={a.type} showIcon title={a.text} style={{ marginBottom: 8 }} />)}
+          : alerts.map((a) => <Alert key={a.text} type={a.type} showIcon title={a.text} style={{ marginBottom: 8 }} />)}
       </Card>
     </div>
   );

@@ -9,6 +9,7 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getBomItems, saveTrimCard } from '../../../services/production/sewingService';
 import { SEWING, can } from '../shared/productionRights';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -175,7 +176,7 @@ const TrimVerificationDrawer = ({ open, record, orders, onClose, onSaved }) => {
           </div>
           <div>
             <FieldLabel>Date</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(card.cardDate)}
+            <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(card.cardDate)}
               onChange={(d) => setCard((prev) => ({ ...prev, cardDate: d.format('YYYY-MM-DD') }))} />
           </div>
           <div>

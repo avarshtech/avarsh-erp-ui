@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Spin } from 'antd';
+import { Button, Result, Spin } from 'antd';
 import { useBranch } from '../../context/BranchContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useHealthRules } from './data/useHealthRules';
@@ -21,6 +21,11 @@ import FactoryCanvas from './scene/FactoryCanvas';
 import { defaultQuality } from './scene/quality';
 import './virtualFactory.css';
 
+/** What the spinner says while the first reading is under way: how many of the floor's sources have answered. */
+const openingTip = (progress) => (progress?.total
+  ? `Opening the factory floor… ${progress.done} of ${progress.total} sources read`
+  : 'Opening the factory floor…');
+
 /**
  * Virtual factory: the garment floor in 3D, driven by live ERP data, with a health score, what needs
  * attention, achievements, order following, "replay today" and a what-if simulation.
@@ -28,9 +33,10 @@ import './virtualFactory.css';
 export default function VirtualFactoryPage() {
   const health = useHealthRules();
   const data = useTwinData(health.rules);
-  const { activeBranchId, activeBranch, loaded: branchesLoaded } = useBranch();
+  const { activeBranchId, activeBranch, loaded: branchesLoaded, failed: branchesFailed } = useBranch();
   const branchKey = activeBranchId ?? 'all';
-  useTwinRefresh({ load: data.load, reset: data.reset, branchKey, ready: branchesLoaded });
+  // A branch list that could not be read must not hold the floor closed: it opens on the branch last chosen
+  useTwinRefresh({ load: data.load, reset: data.reset, branchKey, ready: branchesLoaded || branchesFailed });
   const { isDarkMode } = useTheme();
   const reducedMotion = usePrefersReducedMotion();
   const [quality, setQuality] = useState(defaultQuality);
@@ -87,7 +93,16 @@ export default function VirtualFactoryPage() {
             />
           </div>
         ) : (
-          <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><Spin size="large" tip="Opening the factory floor…"><div style={{ width: 200, height: 60 }} /></Spin></div>
+          <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+            {data.error ? (
+              <Result
+                status="warning" title="The factory floor could not be opened" subTitle={data.error}
+                extra={<Button type="primary" onClick={() => data.load(ALL_TIERS)}>Retry</Button>}
+              />
+            ) : (
+              <Spin size="large" tip={openingTip(data.progress)}><div style={{ width: 260, height: 60 }} /></Spin>
+            )}
+          </div>
         )}
         <div ref={labelsRef} className="vf-labels" />
         {model && (

@@ -5,6 +5,7 @@ import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveReceiving, listGarmentIssues } from '../../../services/production/finishingService';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -173,7 +174,7 @@ const ReceivingDrawer = ({ open, orders, onClose, onSaved }) => {
         </div>
         <div>
           <FieldLabel>Date</FieldLabel>
-          <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(form.date)} onChange={(d) => patch({ date: d.format('YYYY-MM-DD') })} />
+          <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(form.date)} onChange={(d) => patch({ date: d.format('YYYY-MM-DD') })} />
         </div>
       </Space>
 

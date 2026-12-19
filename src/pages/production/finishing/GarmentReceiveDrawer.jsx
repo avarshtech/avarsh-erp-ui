@@ -3,6 +3,7 @@ import { App, Drawer, Form, Button, Space, DatePicker, Input, InputNumber, Table
 import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import { createProcessReturn } from '../../../services/production/finishingService';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 /**
  * Garment Receive from Process: what comes back against one Process PO, good and
@@ -89,7 +90,7 @@ const GarmentReceiveDrawer = ({ open, issues, issueId, onClose, onSaved }) => {
               }))} />
           </Form.Item>
           <Form.Item name="returnDate" label="Receipt Date" rules={[{ required: true, message: 'Receipt date is required' }]}>
-            <DatePicker format="DD-MMM-YYYY" />
+            <DatePicker format={DATE_INPUT_FORMATS} />
           </Form.Item>
           <Form.Item name="vendorDcNo" label="Vendor DC #"
             rules={[{ required: true, whitespace: true, message: "Enter the vendor's DC number" }]}>

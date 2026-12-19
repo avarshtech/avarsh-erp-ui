@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { listTemplates, getTemplate, activateTemplate } from '../../../services/tna/tnaService';
 import { hasPermission } from '../../../utils/permissions';
 import { ATTRIBUTION, DAY_TYPE, fmtDate } from '../../../utils/tnaConstants';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 import TemplateActivityModal from './TemplateActivityModal';
 import NewTemplateModal from './NewTemplateModal';
 
@@ -93,7 +93,7 @@ const TemplatesTab = () => {
       <NewTemplateModal open={creating} templates={templates} onClose={() => setCreating(false)} onCreated={(t) => { setCreating(false); loadList(t.header.id); }} />
       <Modal open={approving} title={`Activate ${header?.name} v${header?.versionNo}`} okText="Activate" onOk={approve} onCancel={() => setApproving(false)} destroyOnHidden>
         <p>Orders confirmed from now on that match {header ? scopeOf(header) : ''} are planned with this version; the version it replaces is retired. Plans already generated keep theirs.</p>
-        <DatePicker name="templateEffectiveFrom" format={DATE_FORMAT} value={effective} onChange={(d) => setEffective(d || dayjs())} allowClear={false} />
+        <DatePicker name="templateEffectiveFrom" format={DATE_INPUT_FORMATS} value={effective} onChange={(d) => setEffective(d || dayjs())} allowClear={false} />
       </Modal>
     </div>
   );

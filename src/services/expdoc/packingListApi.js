@@ -105,7 +105,8 @@ export const createApiPackingList = (p) => list(axiosInstance.post(BASE, {
 /**
  * A draft's header, saved whole: the list's own values, with the version it was read at. The tolerance is
  * the list's own (`ownTolerancePercent`, null for none: the default applies), never the one it works with
- * (`tolerancePercent`), or every save would write the default onto a list that has none.
+ * (`tolerancePercent`), or every save would write the default onto a list that has none. Above the
+ * cap (`toleranceCapPercent`) `toleranceReason` goes with it; the server keeps none at or under it.
  */
 export const updateApiPlHeader = (id, h) => list(axiosInstance.put(`${BASE}/${id}`, {
   version: h.version,
@@ -118,6 +119,7 @@ export const updateApiPlHeader = (id, h) => list(axiosInstance.put(`${BASE}/${id
   numbering: h.numbering ?? null,
   firstCartonNo: h.firstCartonNo ?? null,
   tolerancePercent: h.ownTolerancePercent ?? null,
+  toleranceReason: h.toleranceReason ?? null,
 }));
 
 export const deleteApiPackingList = (id, version) => call(axiosInstance.delete(`${BASE}/${id}`, { params: { version } }));
@@ -148,6 +150,13 @@ export const markApiNotShipping = (id, version, orderId, planRowId, reason) =>
 /** A warning acknowledged: named by its rule and target, its values read again on the server. */
 export const acknowledgeApiFinding = (id, version, { code, targetKey }, reason) =>
   list(axiosInstance.post(`${BASE}/${id}/ack`, { version, code, targetKey, reason }));
+
+/**
+ * Several warnings of one rule acknowledged with one reason (every short line's V-05 at once): named by the rule
+ * and each one's target, all taken or none.
+ */
+export const acknowledgeApiFindings = (id, version, code, targetKeys, reason) =>
+  list(axiosInstance.post(`${BASE}/${id}/ack-all`, { version, code, targetKeys, reason }));
 
 /** The cartons and the orders read again. */
 export const refreshApiPackingList = (id, version) => list(axiosInstance.post(`${BASE}/${id}/refresh`, { version }));

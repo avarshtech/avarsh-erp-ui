@@ -17,6 +17,7 @@ import OperationBreakdownGrid from './OperationBreakdownGrid';
 import { SEWING, can, canSave } from '../shared/productionRights';
 import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 /** A plan as the breakdown grid edits it: every operation with its client key. */
 const keyedPlan = (plan) => ({ ...plan, operations: withRowKeys(plan.operations) });
@@ -187,12 +188,12 @@ const SewingPlanForm = () => {
             </div>
             <div>
               <FieldLabel>Production Start</FieldLabel>
-              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.startDate ? dayjs(plan.startDate) : null}
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={plan.startDate ? dayjs(plan.startDate) : null}
                 onChange={(d) => patch({ startDate: d ? d.format('YYYY-MM-DD') : null })} />
             </div>
             <div>
               <FieldLabel>Production End</FieldLabel>
-              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={plan.endDate ? dayjs(plan.endDate) : null}
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={plan.endDate ? dayjs(plan.endDate) : null}
                 onChange={(d) => patch({ endDate: d ? d.format('YYYY-MM-DD') : null })} />
             </div>
             <div>

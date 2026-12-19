@@ -106,7 +106,9 @@ const useServerList = (fetchPage, initialFilters, errorText = 'Could not load th
   const [pagination, setPagination] = useState(initial.pagination);
   const [sort, setSort] = useState(initial.sort);
   const [data, setData] = useState({ content: [], totalElements: 0 });
-  const [loading, setLoading] = useState(false);
+  // Loading from the first paint: the first fetch starts in an effect, after the table has rendered once, and an
+  // empty table that is not loading reads as "nothing found" for that instant.
+  const [loading, setLoading] = useState(true);
   const latest = useRef(0);
   const lastSearch = useRef(debouncedSearch);
 

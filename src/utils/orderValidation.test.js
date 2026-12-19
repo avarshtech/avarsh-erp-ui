@@ -34,6 +34,12 @@ describe('savedOrderSubmitErrors (the order view\'s Submit)', () => {
     ]);
   });
 
+  it('passes a size that is priced (apply to all sizes) but ordered none of', () => {
+    const order = completeOrder();
+    order.orderLines[0].sizePrices = { S: 4.5, M: 4.5, XXL: 4.5 };
+    expect(savedOrderSubmitErrors(order)).toEqual([]);
+  });
+
   it('refuses a draft with no size breakdown yet', () => {
     const order = completeOrder();
     order.orderLines[0].sizePresetId = null;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Button, Card, Drawer, Empty, Input, Space, Table, Tag, Typography,
+  Button, Card, Drawer, Empty, Input, Skeleton, Space, Table, Tag, Typography,
 } from 'antd';
 import { EyeOutlined, ReloadOutlined, AuditOutlined } from '@ant-design/icons';
 import { getPendingApprovals, getApprovalHistory } from '../../services/core/approvalFlowService';
@@ -67,7 +67,8 @@ const MyApprovals = () => {
   const openDrawer = useCallback(async (record) => {
     shownRef.current = record;
     setSelected(record);
-    setSelectedHistory([]);
+    // null while it loads, so the drawer shows a placeholder rather than "No approval history"
+    setSelectedHistory(null);
     let history = [];
     try {
       history = await getApprovalHistory(record.entityType, record.entityId) || [];
@@ -239,7 +240,9 @@ const MyApprovals = () => {
             />
             <div>
               <Text strong>History</Text>
-              <ApprovalHistoryTimeline requests={selectedHistory} />
+              {selectedHistory === null
+                ? <Skeleton active title={false} paragraph={{ rows: 3 }} style={{ marginTop: 8 }} />
+                : <ApprovalHistoryTimeline requests={selectedHistory} />}
             </div>
           </Space>
         )}

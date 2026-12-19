@@ -10,7 +10,7 @@ import { returnCharges } from '../../../../../utils/jobWorkInward/chargeRules';
 import { validateReturn } from '../../../../../utils/jobWorkInward/returnRules';
 import { WASTE_RULE } from '../../../../../utils/jobWorkInward/inwardConstants';
 import { toastUnlessHandled } from '../../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../../utils/uiConstants';
 import ReturnGarmentsGrid from './ReturnGarmentsGrid';
 import ReturnLotsGrid from './ReturnLotsGrid';
 import { fmtMoney, fmtQty } from '../../jwFormat';
@@ -62,7 +62,7 @@ const ReturnDrawer = ({ jobOrderId: givenId, onClose, onSaved, openPrint }) => {
       {form && (
         <>
           <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
-            <Col xs={12} md={6}><Label>Date</Label><DatePicker name="retDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(head.date)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => set({ date: d.format('YYYY-MM-DD') })} /></Col>
+            <Col xs={12} md={6}><Label>Date</Label><DatePicker name="retDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(head.date)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => set({ date: d.format('YYYY-MM-DD') })} /></Col>
             <Col xs={12} md={6}><Label>Our challan no. (from the book)</Label><Input name="retChallan" value={head.ourChallanNo} onChange={(e) => set({ ourChallanNo: e.target.value })} /></Col>
             <Col xs={12} md={6}><Label>Vehicle</Label><Input name="retVehicle" value={head.vehicleNo} onChange={(e) => set({ vehicleNo: e.target.value })} /></Col>
             <Col xs={12} md={6}><Label>E-way bill (typed for now)</Label><Input name="retEway" value={head.ewayBillNo} onChange={(e) => set({ ewayBillNo: e.target.value })} /></Col>

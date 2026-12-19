@@ -3,7 +3,9 @@
  * line: a production plan is saved, approved and started; the bundles cutting issued are received; the
  * trim card is verified physically; an hourly sheet is booked; a measurement report passes against the
  * style's chart; an end-line check is filed; a damaged part goes to cutting, is re-cut and delivered;
- * and the sewn garments are issued to finishing.
+ * and the sewn garments are issued to finishing. The figures follow the floor's own order, as the API
+ * holds them: garments sewn no more than the cut parts received, end-line inspected and issued to
+ * finishing no more than the garments sewn, and a size issued no more than its cut parts received.
  */
 import { test, expect } from '../../fixtures.js';
 import { findFlowLine, findFlowOrder } from '../../helpers/production-flow-seed.js';
@@ -87,6 +89,9 @@ test.describe('Production flow — sewing floor', () => {
       () => drawer.getByRole('button', { name: /Confirm Receipt/ }).click());
     await successToast(authedPage, new RegExp(`${receipt.receiptNo}: bundles received and verified`));
     expect(receipt.status).toBe('VERIFIED');
+    expect(receipt.receivedQty).toBe(issue.totalPcs);
+    // What the line may sew: every garment below is made from these cut parts
+    ctx.received = receipt.receivedQty;
     expect(consoleGuard).toEqual([]);
   });
 
@@ -115,22 +120,29 @@ test.describe('Production flow — sewing floor', () => {
     expect(consoleGuard).toEqual([]);
   });
 
-  test('Hourly Production: the line books its first three hours against the plan operations', async ({ api, authedPage, consoleGuard }) => {
+  test('Hourly Production: the line sews every cut part received over its first three hours', async ({ api, authedPage, consoleGuard }) => {
+    // Garments sewn may not pass the cut parts received: the three hours add up to exactly what came in,
+    // enough for the 50 the end-line check inspects and the garments issued to finishing below
+    expect(ctx.received, 'the cut parts received must cover the 50 garments inspected below').toBeGreaterThanOrEqual(50);
+    const perHour = Math.floor(ctx.received / 3);
+    const booked = [perHour, perHour, ctx.received - 2 * perHour];
+
     await sewing(authedPage, 'hourly');
     await choose(authedPage, activePane(authedPage).locator('.ant-select').first(), `${ctx.line.name} · ${ctx.order.orderNo}`);
     const rows = activePane(authedPage).locator('.ant-table-tbody .ant-table-row');
     await expect(rows).toHaveCount(ctx.operations.length, { timeout: 20000 });
     for (let i = 0; i < ctx.operations.length; i++) {
       const hours = rows.nth(i).locator('.ant-input-number input');
-      await hours.nth(0).fill('6');
-      await hours.nth(1).fill('8');
-      await hours.nth(2).fill('9');
+      for (let h = 0; h < booked.length; h++) await hours.nth(h).fill(String(booked[h]));
     }
     const sheet = await responseOf(authedPage, 'POST', /\/sewing\/hourly$/,
       () => authedPage.getByRole('button', { name: /Save Sheet/ }).click());
     await successToast(authedPage, /Hourly production saved/);
     expect(sheet.planId).toBe(ctx.plan.id);
-    expect(sheet.rows.every((r) => r.hr1 === 6 && r.hr2 === 8 && r.hr3 === 9)).toBeTruthy();
+    expect(sheet.rows.every((r) => r.hr1 === booked[0] && r.hr2 === booked[1] && r.hr3 === booked[2])).toBeTruthy();
+    // Finished garments are the last operation's count
+    expect(sheet.completed).toBe(ctx.received);
+    ctx.sewn = sheet.completed;
 
     const { data: reread } = await api.get('/sewing/hourly/sheet', { planId: ctx.plan.id, date: sheet.sheetDate, shiftId: sheet.shiftId });
     expect(reread.sheetNo).toBe(sheet.sheetNo);
@@ -183,20 +195,22 @@ test.describe('Production flow — sewing floor', () => {
     expect(consoleGuard).toEqual([]);
   });
 
-  test('End-Line TOPSE: 100 checked with 2 defects reads GREEN', async ({ authedPage, consoleGuard }) => {
+  test('End-Line TOPSE: 50 of the garments sewn checked with 1 defect reads GREEN', async ({ authedPage, consoleGuard }) => {
+    // End-line inspects only garments the line has sewn; the rest are left for the sewing suite's own check
     await authedPage.goto('/production/sewing/topse/new');
     await waitForPageReady(authedPage);
     await chooseCaptioned(authedPage, 'Order', ctx.order.orderNo);
     await chooseCaptioned(authedPage, 'Line', ctx.line.name);
-    await captioned(authedPage, 'Total Inspected').locator('input').fill('100');
+    await captioned(authedPage, 'Total Inspected').locator('input').fill('50');
     await authedPage.getByRole('button', { name: /Add Defect/ }).click();
     const row = authedPage.locator('.ant-card', { hasText: 'Defects Found' }).locator('.ant-table-row').first();
     await choose(authedPage, row.locator('.ant-select', { hasText: 'Type' }), '');
-    await row.locator('.ant-input-number input').first().fill('2');
+    await row.locator('.ant-input-number input').first().fill('1');
 
     const report = await responseOf(authedPage, 'POST', /\/sewing\/topse$/,
       () => authedPage.getByRole('button', { name: /Save Report/ }).click());
     await successToast(authedPage, new RegExp(`${report.reportNo} saved — DHU 2`));
+    expect(report.totalInspected).toBeLessThanOrEqual(ctx.sewn);
     expect(report.trafficLight).toBe('GREEN');
     expect(consoleGuard).toEqual([]);
   });
@@ -249,7 +263,9 @@ test.describe('Production flow — sewing floor', () => {
     await drawer.getByPlaceholder('Received by').fill('E2E Finishing Incharge');
     const rows = drawer.locator('.ant-table-row');
     await expect(rows).toHaveCount(ctx.sizes.length);
-    const perSize = 10;
+    // No more than the garments sewn in all, and no size past its cut parts received (one marker ply a size)
+    const perSize = Math.min(10, Math.floor(ctx.sewn / ctx.sizes.length));
+    expect(perSize).toBeGreaterThan(0);
     for (let i = 0; i < ctx.sizes.length; i++) await rows.nth(i).locator('.ant-input-number input').fill(String(perSize));
 
     const issue = await responseOf(authedPage, 'POST', /\/sewing\/garment-issues$/,

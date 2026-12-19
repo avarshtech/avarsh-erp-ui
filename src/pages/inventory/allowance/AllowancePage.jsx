@@ -7,6 +7,7 @@ import { formatDate, formatNumber, formatCurrency } from '../../../utils/formatt
 import { getAllowanceExceedGRNs } from '../../../services/inventory/inventoryService';
 import AllowanceDocket from './AllowanceDocket';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
@@ -113,7 +114,7 @@ const AllowancePage = () => {
               value={range}
               onChange={handleRangeChange}
               allowClear={false}
-              format="DD-MMM-YYYY"
+              format={DATE_INPUT_FORMATS}
               disabledDate={(d) => d && d.isAfter(dayjs().endOf('day'))}
               style={{ width: 280 }}
               inputReadOnly

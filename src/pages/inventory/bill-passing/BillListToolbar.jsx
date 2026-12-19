@@ -3,6 +3,7 @@ import { SearchOutlined } from '@ant-design/icons';
 import { ActionButton } from '../../../components/buttons';
 import { billSourceOf } from '../../../utils/jobWorkBillConstants';
 import { LIST_VIEW, QUICK_FILTER_OPTIONS, SOURCE_OPTIONS, STATUS_OPTIONS } from './billListConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 
@@ -60,7 +61,7 @@ const BillListToolbar = ({ state, set, partyOptions, poOptions, showDemo, resett
         {isBills && (
           <Col xs={24} sm={24} md={16} lg={6}>
             <RangePicker id="billInvoiceRange" style={{ width: '100%' }} placeholder={['Invoice From', 'Invoice To']}
-              format="DD-MMM-YYYY" value={invoiceRange} onChange={set.invoiceRange} allowClear />
+              format={DATE_INPUT_FORMATS} value={invoiceRange} onChange={set.invoiceRange} allowClear />
           </Col>
         )}
       </Row>

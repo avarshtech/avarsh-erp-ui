@@ -22,6 +22,8 @@ export default function CommercialInputs() {
   const { sheet, dispatch, totals, header } = useSheet();
   const { commercial } = sheet;
   const set = (patch) => dispatch({ type: 'SET_COMMERCIAL', patch });
+  // The profit % on screen was worked out from the target, not typed: say so where it is shown
+  const fromTarget = Number(commercial.targetPrice) > 0 && totals.making > 0;
 
   return (
     <Row gutter={8} align="bottom" data-genie-anchor="commercials">
@@ -37,6 +39,16 @@ export default function CommercialInputs() {
         <InputNumber name="targetPrice" value={commercial.targetPrice} min={0} step={0.01} placeholder="Optional"
           style={{ width: '100%' }} onChange={(v) => set({ targetPrice: v })} {...numericInputProps} />
       </Field>
+      {fromTarget && (
+        <Col span={24} data-testid="profit-from-target-hint">
+          <Text type={totals.profitPct < 0 ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
+            {totals.profitPct < 0
+              ? `The target is below the making cost: it leaves ${totals.profitPct}% profit.`
+              : `Profit % is worked out from the target price (${totals.profitPct}%).`}
+            {' '}Typing a profit % removes the target.
+          </Text>
+        </Col>
+      )}
     </Row>
   );
 }

@@ -23,20 +23,39 @@ const AccessoriesIssueItemTable = ({ items = [], onItemChange }) => {
         ),
       },
       {
+        // Not capped silently at what is available (A3/A4): a figure above it shows in error with what this order
+        // can draw on, and the form refuses to issue it. A line with nothing available takes no quantity.
         title: 'Issue Qty', dataIndex: 'issueQty', key: 'issueQty', width: 160, align: 'center',
-        render: (val, record, i) => (
-          <InputNumber
-            value={val || null}
-            onChange={(v) => onItemChange(i, 'issueQty', v)}
-            suffix={record.uom || ''}
-            placeholder="0"
-            controls={false}
-            style={{ width: '100%' }}
-            min={0}
-            max={record.availableStock || 0}
-            {...numericInputProps}
-          />
-        ),
+        render: (val, record, i) => {
+          const available = record.availableStock || 0;
+          const over = (val || 0) > available;
+          return (
+            <>
+              <InputNumber
+                value={val || null}
+                onChange={(v) => onItemChange(i, 'issueQty', v)}
+                suffix={record.uom || ''}
+                placeholder={available > 0 ? '0' : 'None available'}
+                aria-label={`Issue qty ${record.variantCode || record.itemCode || ''}`}
+                controls={false}
+                style={{ width: '100%' }}
+                min={0}
+                // The most this line may take, told to assistive tech (and read by the go-live e2e helper) without
+                // capping what is typed
+                aria-valuemax={available}
+                aria-invalid={over || undefined}
+                status={over ? 'error' : undefined}
+                disabled={available <= 0 && !val}
+                {...numericInputProps}
+              />
+              {over && (
+                <Text type="danger" style={{ fontSize: 12, display: 'block' }}>
+                  Only {formatNumber(available)}{record.uom ? ` ${record.uom}` : ''} available
+                </Text>
+              )}
+            </>
+          );
+        },
       },
       {
         title: 'Excess / Shortage', key: 'delta', width: 140, align: 'center',

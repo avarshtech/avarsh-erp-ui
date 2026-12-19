@@ -16,6 +16,7 @@ import { formatCurrency } from '../../../utils/formatters';
 import { RETURN_TYPE, RETURN_TYPE_LABEL } from '../../../utils/returnToSupplierConstants';
 import ReturnItemsTable from './ReturnItemsTable';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { Text } = Typography;
 
@@ -165,7 +166,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
             <DatePicker
               value={returnDate}
               onChange={(d) => setReturnDate(d || dayjs())}
-              format="DD-MMM-YYYY"
+              format={DATE_INPUT_FORMATS}
               allowClear={false}
               style={{ width: '100%' }}
             />

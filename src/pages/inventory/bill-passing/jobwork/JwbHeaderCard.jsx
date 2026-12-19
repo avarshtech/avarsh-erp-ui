@@ -2,7 +2,7 @@ import { Col, DatePicker, Form, Input, Row } from 'antd';
 import { FileTextOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import DetailCard from '../../../../components/DetailCard';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import { billSourceOf } from '../../../../utils/jobWorkBillConstants';
 
 /** The vendor's invoice as he sent it: number, date and remarks; vendor and PO are fixed by the bill. */
@@ -28,7 +28,7 @@ const JwbHeaderCard = ({ bill, readOnly, onChange }) => (
         </Col>
         <Col xs={24} md={6}>
           <Form.Item label="Invoice Date" htmlFor="jwbInvoiceDate" required>
-            <DatePicker id="jwbInvoiceDate" format={DATE_FORMAT} style={{ width: '100%' }} allowClear={false}
+            <DatePicker id="jwbInvoiceDate" format={DATE_INPUT_FORMATS} style={{ width: '100%' }} allowClear={false}
               value={bill.vendorInvoiceDate ? dayjs(bill.vendorInvoiceDate) : null}
               disabledDate={(d) => d && d.isAfter(dayjs(), 'day')}
               onChange={(d) => onChange({ vendorInvoiceDate: d ? d.format('YYYY-MM-DD') : null })} />

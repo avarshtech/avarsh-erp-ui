@@ -9,6 +9,7 @@ import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
 import { useBranch } from '../../../context/BranchContext';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import rowViewColumn from '../rowViewColumn';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 
@@ -92,7 +93,7 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
           <RangePicker
             value={dateRange}
             onChange={(v) => setDateRange(v)}
-            format="DD-MMM-YYYY"
+            format={DATE_INPUT_FORMATS}
             allowClear
           />
           <Button icon={<ReloadOutlined />} onClick={fetchData}>Refresh</Button>

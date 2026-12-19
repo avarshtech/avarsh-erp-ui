@@ -97,16 +97,25 @@ const ALL_LABELS = {
 export const getInventoryStatusLabel = (status) => ALL_LABELS[status] || status?.replace(/_/g, ' ') || '';
 
 // ─── FABRIC QC PARAMETERS (kept; star-rating colour adapted for theme) ─────────
+// `direction` says which side of the standard passes (the API's QcParamDirection, judged the same way by
+// judgeParameter in qcValidation.js): MIN — at least the standard; MAX — the reading's size at most the
+// standard (shrinkage is signed, a negative reading is growth); RANGE — within ±FABRIC_QC_TOLERANCE_PCT %.
+export const QC_PARAM_DIRECTION = {
+  MIN: 'MIN',
+  MAX: 'MAX',
+  RANGE: 'RANGE',
+};
+
 export const FABRIC_QC_PARAMETERS = [
-  { key: 'gsm', label: 'GSM (Weight)', unit: 'g/m²', type: 'number' },
-  { key: 'width', label: 'Width', unit: 'inches', type: 'number' },
+  { key: 'gsm', label: 'GSM (Weight)', unit: 'g/m²', type: 'number', direction: QC_PARAM_DIRECTION.RANGE },
+  { key: 'width', label: 'Width', unit: 'inches', type: 'number', direction: QC_PARAM_DIRECTION.MIN },
   { key: 'shadeMatch', label: 'Shade Variation', unit: 'Grade 1-5', type: 'rating' },
-  { key: 'shrinkageLength', label: 'Shrinkage (Length)', unit: '%', type: 'number' },
-  { key: 'shrinkageWidth', label: 'Shrinkage (Width)', unit: '%', type: 'number' },
+  { key: 'shrinkageLength', label: 'Shrinkage (Length)', unit: '%', type: 'number', direction: QC_PARAM_DIRECTION.MAX },
+  { key: 'shrinkageWidth', label: 'Shrinkage (Width)', unit: '%', type: 'number', direction: QC_PARAM_DIRECTION.MAX },
   { key: 'colorFastnessWash', label: 'Color Fastness (Wash)', unit: 'Grade 1-5', type: 'rating' },
   { key: 'colorFastnessRub', label: 'Color Fastness (Rubbing)', unit: 'Grade 1-5', type: 'rating' },
   { key: 'pillingResistance', label: 'Pilling Resistance', unit: 'Grade 1-5', type: 'rating' },
-  { key: 'tensileStrength', label: 'Tensile Strength', unit: 'N', type: 'number' },
+  { key: 'tensileStrength', label: 'Tensile Strength', unit: 'N', type: 'number', direction: QC_PARAM_DIRECTION.MIN },
 ];
 
 // ─── FABRIC QC — per-roll defect-count threshold (guidance only) ──────────────
@@ -114,7 +123,8 @@ export const FABRIC_QC_PARAMETERS = [
 // that is selected by hand on the Pre-Roll Inspection grid.
 export const FABRIC_QC_DEFECT_FAIL_THRESHOLD = 3;
 
-// ─── FABRIC QC — width / GSM tolerance (±5%, guidance only) ───────────────────
+// ─── FABRIC QC — width / GSM tolerance (±5%) ──────────────────────────────────
+// Guidance only on the roll grid; on the QC parameters it is the RANGE parameters' (GSM) tolerance.
 export const FABRIC_QC_TOLERANCE_PCT = 5;
 
 // ─── FABRIC QC — per-roll verdict, chosen by the inspector ────────────────────

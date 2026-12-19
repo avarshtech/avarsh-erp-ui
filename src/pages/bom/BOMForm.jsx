@@ -22,7 +22,7 @@ import {
   Segmented,
   Image,
 } from 'antd';
-import { numericInputProps, formattedIdKeyDown } from '../../utils/inputHelpers';
+import { numericInputProps, formattedIdKeyDown, formatPrefixedId } from '../../utils/inputHelpers';
 import {
   DeleteOutlined,
   LoadingOutlined,
@@ -35,6 +35,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
 import { toastUnlessHandled } from '../../utils/apiError';
+import { showValidationErrors } from '../../utils/showValidationErrors';
 import { formatAmount } from '../../utils/formatters';
 import { useTheme } from '../../context/ThemeContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
@@ -160,33 +161,8 @@ const isTrimCategory = (line) => (line?.categoryName || '').toLowerCase().includ
 /** Check if a BOM line's category is applicable for BOM (only Fabric & Trims) */
 const isBomApplicableCategory = (line) => isFabricCategory(line) || isTrimCategory(line);
 
-/** Auto-format order number: user types after "SG/" prefix, auto-inserts - and / */
-const formatOrderNo = (raw, prev = '') => {
-  const prefix = 'SG/';
-  if (!raw || raw.length < prefix.length) return prefix;
-  const isDeleting = raw.length < prev.length;
-  if (isDeleting && raw.length <= prefix.length) return prefix;
-  let digits = raw.slice(prefix.length).replace(/[^0-9]/g, '');
-  // When deleting and the removed char was a separator (- or /),
-  // also remove the digit before it so backspace feels natural
-  if (isDeleting && prev.length > prefix.length) {
-    const removedChar = prev[raw.length];
-    if (removedChar === '-' || removedChar === '/') {
-      digits = digits.slice(0, -1);
-    }
-  }
-  let result = prefix;
-  for (let i = 0; i < digits.length; i++) {
-    if (i === 2) result += '-';
-    if (i === 4) result += '/';
-    result += digits[i];
-  }
-  if (!isDeleting) {
-    if (digits.length === 2 && !result.endsWith('-')) result += '-';
-    if (digits.length === 4 && !result.endsWith('/')) result += '/';
-  }
-  return result;
-};
+/** formatOrderNo: the shared prefixed-id mask (utils/inputHelpers). */
+const formatOrderNo = (raw, prev = '') => formatPrefixedId(raw, prev, 'SG/');
 
 /**
  * Format variants object { GSM: '180', W: '58"' } as array of strings ["GSM:180", "W:58\""]
@@ -1125,6 +1101,9 @@ const BOMForm = () => {
       const allSelectedProcesses = resolveLineProcesses(selectedProcessIds, processesList, line?._processNames);
 
       if (!isAdding || allSelectedProcesses.length === 0) return;
+      // A multi-select keeps its dropdown open after a pick; left open, it sits over the row's buttons and under
+      // the allowance dialog, where Escape and clicks reach the wrong one. Leaving the field closes it first.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       openAllowanceDialog(lineKey, line, allSelectedProcesses);
     },
     [lines, processesList, updateLine, updateLineMulti, openAllowanceDialog],
@@ -1567,7 +1546,7 @@ const BOMForm = () => {
     }
     const { valid, errors } = validateBom('draft');
     if (!valid) {
-      errors.forEach((e) => message.warning(e));
+      showValidationErrors({ message, modal }, errors);
       return;
     }
 
@@ -1609,7 +1588,7 @@ const BOMForm = () => {
     }
     const { valid, errors } = validateBom('submit');
     if (!valid) {
-      errors.forEach((e) => message.warning(e));
+      showValidationErrors({ message, modal }, errors);
       return;
     }
 

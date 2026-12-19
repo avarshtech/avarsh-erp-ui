@@ -24,6 +24,7 @@ import BranchField from '../../../components/branch/BranchField';
 import { useBranch } from '../../../context/BranchContext';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import postedBatchSummary from './postedBatchSummary';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { TextArea } = Input;
 
@@ -290,7 +291,7 @@ const OpeningStockBatchForm = ({ batchType }) => {
                 rules={[{ required: true, message: 'Reference date is required' }]}
                 initialValue={dayjs()}
               >
-                <DatePicker style={{ width: '100%' }} format="DD-MMM-YYYY" />
+                <DatePicker style={{ width: '100%' }} format={DATE_INPUT_FORMATS} />
               </Form.Item>
             </Col>
             <Col xs={24} md={16}>

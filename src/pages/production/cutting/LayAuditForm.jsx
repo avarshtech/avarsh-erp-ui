@@ -12,6 +12,7 @@ import LayAuditRollGrid from './LayAuditRollGrid';
 import { CUTTING, canSave } from '../shared/productionRights';
 import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -123,7 +124,7 @@ const LayAuditForm = () => {
             </div>
             <div>
               <FieldLabel>Date</FieldLabel>
-              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(lay.layDate)} onChange={(d) => patch({ layDate: d.format('YYYY-MM-DD') })} />
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(lay.layDate)} onChange={(d) => patch({ layDate: d.format('YYYY-MM-DD') })} />
             </div>
             <div>
               <FieldLabel>Lay # (auto per marker)</FieldLabel>

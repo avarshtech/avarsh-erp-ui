@@ -80,31 +80,40 @@ const CuttingPoForm = () => {
 
   // The server's figures as they come: Allocated is what other POs have reserved, so Available
   // and the shortage include them (U128). branchId: the branch the PO is made at, once known (U148).
+  // opts.rows: the PO's size-colour rows, so each colour's fabric line is figured on that colour's pieces (B3);
+  // the consumption totals take each row's pieces from the same answer, keeping any CAD figure typed in.
   const loadStock = useCallback((o, opts) => {
     const mine = ++stockRequest.current;
     setStockLoading(true);
     return getStockByBom(o, 'fabric', opts)
-      .then((rows) => { if (mine === stockRequest.current) setStock(rows); })
+      .then((rows) => {
+        if (mine !== stockRequest.current) return;
+        setStock(rows);
+        const pieces = new Map(rows.map((r) => [r.key, r.plannedQty]));
+        setConsumption((cons) => cons.map((r) => (pieces.get(r.key) != null ? { ...r, plannedQty: pieces.get(r.key) } : r)));
+      })
       .catch(() => { /* the interceptor has said why; the panel keeps its rows */ })
       .finally(() => { if (mine === stockRequest.current) setStockLoading(false); });
   }, []);
 
-  // plannedQty: the PO's total when editing; a fresh order's own planned rows otherwise.
-  // Both the consumption totals and the stock requirement are per-piece × this total.
+  // plannedQty: the PO's total when editing; a fresh order's own planned rows otherwise. rows: the size-colour
+  // rows those are (the PO's, or the order's for a fresh pick). A colour's fabric line is figured on the pieces of
+  // its colour, any other on the total, in both the consumption totals and the stock requirement (B3).
   // branchId: the edited PO's own, or the one a fresh pick starts with. Resolves to null when a later pick took over.
-  const hydrateFromOrder = useCallback(async (orderId, cadPerPc, plannedQty, branchId) => {
+  const hydrateFromOrder = useCallback(async (orderId, cadPerPc, plannedQty, branchId, poRows) => {
     const mine = ++orderRequest.current;
     const [o, pp, alloc] = await Promise.all([
       getOrderForPo(orderId), getPpApprovalStatus(orderId),
       getOrderAllocations(orderId).catch(() => null),
     ]);
     if (mine !== orderRequest.current) return null;
-    const total = plannedQty ?? sum(o.items || [], 'plannedQty');
-    const cons = await getConsumptionComparison(o, cadPerPc, total);
+    const rows = poRows || o.items || [];
+    const total = plannedQty ?? sum(rows, 'plannedQty');
+    const cons = await getConsumptionComparison(o, cadPerPc, total, rows);
     if (mine !== orderRequest.current) return null;
     setOrder(o); setConsumption(cons); setPpStatus(pp);
     setAllocations(alloc?.rows || []);
-    await loadStock(o, { cadPerPc: cons[0]?.cadPerPc, plannedQty: total, branchId });
+    await loadStock(o, { cadPerPc: cons[0]?.cadPerPc, plannedQty: total, branchId, rows });
     return o;
   }, [loadStock]);
 
@@ -114,7 +123,7 @@ const CuttingPoForm = () => {
     getCuttingPo(id).then(async (po) => {
       if (!po) { message.error('Cutting PO not found'); return navigate(listPath(LIST)); }
       setSaved(po);
-      const o = await hydrateFromOrder(po.orderId, po.cadConsumptionPerPc, po.totalPlannedQty, po.branchId);
+      const o = await hydrateFromOrder(po.orderId, po.cadConsumptionPerPc, po.totalPlannedQty, po.branchId, po.items || []);
       if (!o) return;
       setItems(po.items || []);
       getCuttingPoCoverage(po.orderId, id).then(setCoverage).catch(() => { /* the interceptor has said why */ });
@@ -156,7 +165,7 @@ const CuttingPoForm = () => {
   const handleAllocationSelect = (allocationId) => {
     const row = allocations.find((a) => a.id === allocationId);
     form.setFieldsValue({ branchId: row?.branchId, processingUnitId: undefined, processingUnitName: '' });
-    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: row?.branchId });
+    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: row?.branchId, rows: items });
   };
 
   const thisPoQty = sum(items, 'plannedQty');
@@ -180,16 +189,15 @@ const CuttingPoForm = () => {
 
   const refreshStock = (rows) => {
     setConsumption(rows);
-    if (order) loadStock(order, { cadPerPc: rows[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId') });
+    if (order) loadStock(order, { cadPerPc: rows[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId'), rows: items });
   };
 
-  // Editing Planned Qty re-derives the BOM-based requirement (per-garment from BOM × planned qty)
-  // in the consumption totals and the fabric stock panel.
+  // Editing Planned Qty re-derives the BOM-based requirement (per-garment from BOM × the pieces each line is cut
+  // for) in the consumption totals and the fabric stock panel: the server says each row's pieces (B3).
   const onItemsChange = (newItems) => {
     setItems(newItems);
     const total = sum(newItems, 'plannedQty');
-    setConsumption((cons) => cons.map((r) => ({ ...r, plannedQty: total })));
-    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: total, branchId: form.getFieldValue('branchId') });
+    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: total, branchId: form.getFieldValue('branchId'), rows: newItems });
   };
 
   // Allowance % is editable on the PO (decision ②) — default comes from the

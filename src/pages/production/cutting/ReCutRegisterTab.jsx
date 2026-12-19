@@ -14,6 +14,7 @@ import { listReCutEntries, addReCutEntry, getCutPos, getRolls } from '../../../s
 import { thenById } from '../../../utils/tableSort';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { CUTTING, can } from '../shared/productionRights';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const EMPTY_DRAFT = { entryDate: null, cuttingPoId: null, lineName: null, part: null, stNo: '', rollNo: null, qty: null, monitor: '', reason: null, qcSign: '' };
 
@@ -127,7 +128,7 @@ const ReCutRegisterTab = () => {
         confirmLoading={saving} destroyOnHidden>
         <Space orientation="vertical" size="middle" style={{ width: '100%', marginTop: 8 }}>
           <Space size="middle" wrap>
-            <DatePicker size="small" format="DD-MMM-YYYY" value={draft.entryDate} allowClear={false} onChange={(d) => setDraft((x) => ({ ...x, entryDate: d }))} />
+            <DatePicker size="small" format={DATE_INPUT_FORMATS} value={draft.entryDate} allowClear={false} onChange={(d) => setDraft((x) => ({ ...x, entryDate: d }))} />
             <FormSelect size="small" value={draft.cuttingPoId} style={{ width: 210 }} placeholder="Cut PO"
               options={cutPos.map((p) => ({ value: p.id, label: `${p.cutPoNo} · ${p.styleNo}` }))}
               onChange={(v) => {

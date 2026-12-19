@@ -79,6 +79,49 @@ export const openPrintWindow = (html, { delayMs = 400 } = {}) => {
 /** How many times a rewritten window is looked at for completion, `delayMs` apart, before it is left to its load. */
 const PRINT_WAIT_TRIES = 50;
 
+/** How long a print frame stays in the page when the browser never says the dialog closed. */
+const PRINT_FRAME_LIFETIME_MS = 60_000;
+
+/**
+ * Print a document through an off-screen frame of this page: no new window, so it prints even where the
+ * browser blocks pop-ups, and it needs no click of its own (a record saved first can still print its note).
+ * The frame is removed once the print dialog closes, or after a minute. False when no frame could be made.
+ */
+export const printInFrame = (html, { delayMs = 400 } = {}) => {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('tabindex', '-1');
+  frame.title = 'Print';
+  // Not display:none or visibility:hidden: some browsers then print an empty page
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:0;height:0;border:0';
+  document.body.appendChild(frame);
+  const win = frame.contentWindow;
+  if (!win) {
+    frame.remove();
+    return false;
+  }
+  const remove = () => { if (frame.isConnected) frame.remove(); };
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  let printed = false;
+  const once = () => {
+    if (printed || !frame.isConnected) return;
+    printed = true;
+    win.addEventListener('afterprint', () => setTimeout(remove, 0));
+    setTimeout(remove, PRINT_FRAME_LIFETIME_MS);
+    win.focus();
+    win.print();
+  };
+  const whenComplete = (tries) => {
+    if (printed) return;
+    if (win.document.readyState === 'complete' || tries <= 0) setTimeout(once, delayMs);
+    else setTimeout(() => whenComplete(tries - 1), delayMs);
+  };
+  whenComplete(PRINT_WAIT_TRIES);
+  return true;
+};
+
 /**
  * A print window opened before its document exists: a browser lets a click open a window, not the
  * promise that settles after it, so a document the server must record first opens its window inside

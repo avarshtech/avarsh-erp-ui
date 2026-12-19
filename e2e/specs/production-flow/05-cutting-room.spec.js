@@ -46,6 +46,8 @@ test.describe('Production flow — cutting room', () => {
     const drawer = openDrawer(authedPage);
     await chooseLabelled(authedPage, 'Cut PO #', ctx.no, drawer);
     for (const roll of pending) await expect(drawer.locator('.ant-table-row', { hasText: roll.rollNo })).toBeVisible();
+    // Received two days back: a relaxation may not start before its receipt date, and needs 24 h to release.
+    await typeDate(authedPage, labelled(authedPage, 'Date', drawer), dateTimeAgo(48).slice(0, 11));
     await labelled(authedPage, 'Received By', drawer).locator('input').fill('E2E Storekeeper');
     const receipt = await responseOf(authedPage, 'POST', /\/cutting\/fabric-receipts$/,
       () => drawer.getByRole('button', { name: /Save Receipt/ }).click());

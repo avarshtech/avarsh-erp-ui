@@ -16,6 +16,7 @@ import SewingStatusTag from './SewingStatusTag';
 import { SEWING, can } from '../shared/productionRights';
 import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 /** A sheet as the grid edits it: every row with its client key. */
 const keyedSheet = (sheet) => ({ ...sheet, rows: withRowKeys(sheet.rows) });
@@ -209,7 +210,7 @@ const HourlyProductionTab = () => {
       <FormSelect value={planId} style={{ width: 320 }}
         options={plans.map((p) => ({ value: p.id, label: `${p.line} · ${p.orderNo} · ${p.styleNo}` }))}
         onChange={switchSlot(setPlanId)} />
-      <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(date)}
+      <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)}
         onChange={switchSlot((d) => setDate(d.format('YYYY-MM-DD')))} />
       <FormSelect value={shiftId} style={{ width: 150 }} placeholder="Shift"
         options={shifts.map((s) => ({ value: s.id, label: s.name }))} onChange={switchSlot(setShiftId)} />

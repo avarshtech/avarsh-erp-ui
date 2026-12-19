@@ -16,6 +16,7 @@ import TmbCheckGrid from './TmbCheckGrid';
 import { CUTTING, canSave } from '../shared/productionRights';
 import { withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const layLabel = (l) => `${l.layRef} · ${l.markerNo || ''} · ${l.cuttingPoNo}`;
 // The newest lays, then the server's matches for a Cut PO number typed, so an older lay can still be checked.
@@ -111,7 +112,7 @@ const TmbCheckForm = () => {
             </div>
             <div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Date</div>
-              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(check.checkDate)} onChange={(d) => patch({ checkDate: d.format('YYYY-MM-DD') })} />
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(check.checkDate)} onChange={(d) => patch({ checkDate: d.format('YYYY-MM-DD') })} />
             </div>
             <div>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>Direction / Grain</div>

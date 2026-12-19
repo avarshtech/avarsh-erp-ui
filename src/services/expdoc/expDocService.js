@@ -128,6 +128,9 @@ export const updatePackingList = async (pl, patch = {}) => plApi.updateApiPlHead
 export const refreshFromPacking = async (pl) => plApi.refreshApiPackingList(pl.id, pl.version);
 /** A warning acknowledged with a reason; `finding` names it ({ code, targetKey }). */
 export const acknowledgeWarning = async (pl, finding, reason) => plApi.acknowledgeApiFinding(pl.id, pl.version, finding, reason);
+/** Several warnings of one rule acknowledged with one reason; `findings` share their code. */
+export const acknowledgeWarnings = async (pl, findings, reason) =>
+  plApi.acknowledgeApiFindings(pl.id, pl.version, findings[0].code, findings.map((f) => f.targetKey), reason);
 /** Block actions on a draft: take units (entry x PO) on, take one off, move a block, drop an orphan. */
 export const bindPackingEntries = async (id, units, version) => plApi.bindApiUnits(id, version, units);
 export const removePackingEntry = async (id, unit, version) => plApi.unbindApiUnit(id, version, unit);

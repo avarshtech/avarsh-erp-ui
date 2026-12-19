@@ -1,15 +1,21 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
-  Button, Form, InputNumber, Space, Typography,
+  Button, Col, Form, InputNumber, Space, Typography,
 } from 'antd';
 import dayjs from 'dayjs';
-import { FormSection, FormInput, FormDatePicker } from '../../../components/form';
+import { FormSection, FormInput, FormDatePicker, FormTextArea } from '../../../components/form';
 import { ClassifiedLabel } from '../shared/FieldClassBadge';
-import { FIELD_CLASS } from '../../../utils/expDocConstants';
+import { EXPDOC_MODULE, FIELD_CLASS } from '../../../utils/expDocConstants';
 import { numericInputProps } from '../../../utils/inputHelpers';
+import { hasPermission } from '../../../utils/permissions';
 
 const { Text } = Typography;
 const FULL_WIDTH = { width: '100%' };
+// The server's rule (PackingListService): a reason of at least 10 characters, trimmed; the column holds 300
+const MIN_REASON = 10;
+const MAX_REASON = 300;
+
+const sameNumber = (a, b) => (a == null || a === '' ? b == null || b === '' : b != null && b !== '' && Number(a) === Number(b));
 
 /**
  * The header fields a packing list owns (§12.1).
@@ -24,6 +30,11 @@ const FULL_WIDTH = { width: '100%' };
  * The shipping tolerance is the list's own (`ownTolerancePercent`): blank is none of its own,
  * and the default applies, shown greyed while the list has none. Saving a blank never writes
  * the default onto the list.
+ *
+ * Above the cap the API sends (`toleranceCapPercent`, a server setting) a tolerance needs the
+ * packing-list override permission and a reason, kept on the document and in its audit trail.
+ * The reason is asked for when such a tolerance is set or changed, or one is already on file;
+ * an over-cap tolerance left as it was (one set before the cap) saves without one.
  */
 const PlHeaderEditor = ({ pl, saving, onSave, onDirtyChange }) => {
   const [form] = Form.useForm();
@@ -37,9 +48,20 @@ const PlHeaderEditor = ({ pl, saving, onSave, onDirtyChange }) => {
     sealNo: pl.sealNo || undefined,
     remarks: pl.remarks || undefined,
     ownTolerancePercent: pl.ownTolerancePercent ?? null,
+    toleranceReason: pl.toleranceReason || undefined,
   }), [pl]);
   // The default the list works with while it has no tolerance of its own (the API sends the one in force)
   const defaultTolerance = pl.ownTolerancePercent == null ? pl.tolerancePercent : null;
+  const cap = pl.toleranceCapPercent ?? null;
+  const tolerance = Form.useWatch('ownTolerancePercent', form);
+  const overCap = cap != null && tolerance != null && tolerance !== '' && Number(tolerance) > Number(cap);
+  // Asked for when the over-cap tolerance is new or changed, or a reason is on file (it cannot be blanked)
+  const reasonRequired = overCap && (!sameNumber(tolerance, pl.ownTolerancePercent) || Boolean(pl.toleranceReason));
+  const canOverride = hasPermission(EXPDOC_MODULE.PACKING_LIST, 'override');
+  const toleranceHint = [
+    pl.toleranceCarriedFrom ? `From ${pl.toleranceCarriedFrom}, this buyer's last packing list.` : null,
+    cap != null ? `Up to ${cap}% as it is; above that needs the packing-list override permission and a reason.` : null,
+  ].filter(Boolean).join(' ');
 
   // Keyed on the document, not its version: an action elsewhere on the list (adding packing,
   // renumbering) must not wipe an edit in progress here. A revision is a new document.
@@ -69,6 +91,8 @@ const PlHeaderEditor = ({ pl, saving, onSave, onDirtyChange }) => {
     const saved = await onSave({
       ...v,
       plDate: v.plDate ? v.plDate.format('YYYY-MM-DD') : null,
+      // None at or under the cap; above it, left blank keeps the one on file (the server's rule)
+      toleranceReason: overCap ? (v.toleranceReason?.trim() || null) : null,
     });
     // Saved: what is on screen is now the document's own
     if (saved) setDirty(false);
@@ -99,7 +123,7 @@ const PlHeaderEditor = ({ pl, saving, onSave, onDirtyChange }) => {
           name="ownTolerancePercent"
           label="Shipping tolerance %"
           tooltip="How far packed quantities may differ from the order before the list warns (short or excess). Blank uses the default."
-          extra={pl.toleranceCarriedFrom ? `From ${pl.toleranceCarriedFrom}, this buyer's last packing list` : undefined}
+          extra={toleranceHint || undefined}
         >
           {/* Not FormInputNumber: it turns a blank into 0 on blur, and blank here means the default */}
           <InputNumber
@@ -112,6 +136,38 @@ const PlHeaderEditor = ({ pl, saving, onSave, onDirtyChange }) => {
             placeholder={defaultTolerance == null ? 'Default' : `${defaultTolerance} (default)`}
           />
         </Form.Item>
+        {overCap && (
+          <Col xs={24} md={12}>
+            <Form.Item
+              name="toleranceReason"
+              label="Reason for the higher tolerance"
+              required={reasonRequired}
+              extra={canOverride
+                ? `Above ${cap}%: needs the packing-list override permission. Kept on the document and in its audit trail.`
+                : `Above ${cap}%: needs the packing-list override permission, which you do not have. Ask someone who has it to set this tolerance.`}
+              rules={[{
+                validator: (_, value) => {
+                  const text = (value || '').trim();
+                  if (!text) {
+                    return reasonRequired
+                      ? Promise.reject(new Error(`Give the reason for a tolerance above ${cap}%`))
+                      : Promise.resolve();
+                  }
+                  return text.length >= MIN_REASON
+                    ? Promise.resolve()
+                    : Promise.reject(new Error(`At least ${MIN_REASON} characters — it is kept in the audit trail`));
+                },
+              }]}
+            >
+              <FormTextArea
+                rows={2}
+                maxLength={MAX_REASON}
+                showCount
+                placeholder="e.g. Buyer agreed a 15% short shipment by e-mail of 18 Dec"
+              />
+            </Form.Item>
+          </Col>
+        )}
       </FormSection>
 
       <FormSection title="Container" columns={4}>

@@ -109,13 +109,13 @@ test.describe('Fabric QC — Result Combinations (API)', () => {
     const qc = await submitQc(api, payload);
     trackQc(qc);
 
-    expect(qc.overallResult).toBe('PASS');
+    expect(qc.overallResult?.toUpperCase()).toBe('PASS');
     expect(qc.rollsPassed).toBe(3);
     expect(qc.rollsFailed).toBe(0);
 
     // Verify via GET
     const { data: fetched } = await api.get(`/qc/${qc.id}`);
-    expect(fetched.overallResult).toBe('PASS');
+    expect(fetched.overallResult?.toUpperCase()).toBe('PASS');
     expect(fetched.rollsPassed).toBe(3);
     expect(fetched.rollsFailed).toBe(0);
   });
@@ -140,7 +140,7 @@ test.describe('Fabric QC — Result Combinations (API)', () => {
     const qc = await submitQc(api, payload);
     trackQc(qc);
 
-    expect(qc.overallResult).toBe('FAIL');
+    expect(qc.overallResult?.toUpperCase()).toBe('FAIL');
     expect(qc.rollsFailed).toBe(2);
     expect(qc.rollsPassed).toBe(1);
   });
@@ -173,7 +173,7 @@ test.describe('Fabric QC — Result Combinations (API)', () => {
     const qc = await submitQc(api, payload);
     trackQc(qc);
 
-    expect(qc.overallResult).toBe('FAIL');
+    expect(qc.overallResult?.toUpperCase()).toBe('FAIL');
     expect(qc.rollsFailed).toBe(2);
     expect(qc.rollsPassed).toBe(1);
   });
@@ -207,7 +207,7 @@ test.describe('Fabric QC — Result Combinations (API)', () => {
     const qc = await submitQc(api, payload);
     trackQc(qc);
 
-    expect(qc.overallResult).toBe('FAIL');
+    expect(qc.overallResult?.toUpperCase()).toBe('FAIL');
     expect(qc.rollsFailed).toBe(2);
     expect(qc.rollsPassed).toBe(1);
   });
@@ -237,10 +237,11 @@ test.describe('Fabric QC — Result Combinations (API)', () => {
     // NOTE: If server recomputes result differently from client, this may reveal
     // a tolerance calculation defect (< vs <= at boundary).
     // Accept both PASS (correct) and FAIL (defect in server tolerance calc)
-    if (qc.overallResult === 'FAIL') {
+    // The API spells the verdict Pass / Fail.
+    if (qc.overallResult?.toUpperCase() === 'FAIL') {
       console.warn('DEFECT: Tolerance boundary at exactly 5% returns FAIL — server uses strict < instead of <=');
     }
-    expect(['PASS', 'FAIL'].includes(qc.overallResult)).toBeTruthy();
+    expect(['PASS', 'FAIL'].includes(qc.overallResult?.toUpperCase())).toBeTruthy();
   });
 });
 

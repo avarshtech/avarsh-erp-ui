@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Row, Col, Form, Input, Radio, DatePicker } from 'antd';
 import { FormSelect } from '../../../components/form';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 import { PROCESSING_UNIT_TYPE, PROCESSING_UNIT_OPTIONS, PO_TYPE } from '../../../utils/productionConstants';
 import { getProcessingUnits, getVendors } from '../../../services/po/production/productionLookupService';
 
@@ -70,7 +70,7 @@ const ProcessingUnitSelector = ({ poType = PO_TYPE.CUTTING, disabled = false }) 
           label="Planned Delivery Date"
           rules={[{ required: true, message: 'Select a delivery date' }]}
         >
-          <DatePicker format={DATE_FORMAT} style={{ width: '100%' }} disabled={disabled} />
+          <DatePicker format={DATE_INPUT_FORMATS} style={{ width: '100%' }} disabled={disabled} />
         </Form.Item>
       </Col>
     </Row>

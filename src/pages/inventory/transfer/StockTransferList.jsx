@@ -15,6 +15,7 @@ import { searchTransfers } from '../../../services/inventory/stockTransferServic
 import { formatNumber } from '../../../utils/formatters';
 import { TRANSFER_STATUS, TRANSFER_STATUS_CONFIG, TRANSFER_STATUS_OPTIONS, getTransferStatusLabel } from './transferConstants';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -119,7 +120,7 @@ const StockTransferList = () => {
             value={status}
             onChange={setStatus}
           />
-          <RangePicker value={dateRange} onChange={setDateRange} format="DD-MMM-YYYY" allowClear />
+          <RangePicker value={dateRange} onChange={setDateRange} format={DATE_INPUT_FORMATS} allowClear />
           <Button icon={<ReloadOutlined />} onClick={fetchData}>Refresh</Button>
         </Space>
         <Table

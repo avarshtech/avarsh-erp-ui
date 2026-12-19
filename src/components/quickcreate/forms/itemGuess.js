@@ -11,24 +11,46 @@ export const NEW = '__new__';
 export const tokens = (text) =>
   String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1);
 
-const overlap = (wanted, name) => {
-  const have = new Set(tokens(name));
-  return wanted.filter((w) => have.has(w)).length;
+/** A word without its plural "s", as the server's classifier names compare ("Labels" is "Label"). */
+const stem = (word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word);
+
+/** How many words the name has, when the text states every one of them; 0 otherwise. */
+const named = (have, name) => {
+  const words = tokens(name).map(stem);
+  return words.length && words.every((w) => have.has(w)) ? words.length : 0;
 };
 
-/** The item type (and so sub-category) whose names share the most words with the text. */
+/** The best-scoring guess; on a tie only what the tied guesses share (their sub-category), else none. */
+const clearWinner = (guesses) => {
+  if (!guesses.length) return null;
+  const top = Math.max(...guesses.map((g) => g.score));
+  const best = guesses.filter((g) => g.score === top);
+  if (best.length === 1) return best[0];
+  return best.every((g) => g.sub === best[0].sub) ? { sub: best[0].sub, type: null, score: top } : null;
+};
+
+/**
+ * The item type (and so sub-category) the text names outright: every word of the type's name must
+ * be in it. A guess that merely shares a word ("test", a date, "muse") would put a new carton on the
+ * polybag's item, so when no name is stated in full — or two are, equally — nothing is guessed and
+ * the user picks. A sub-category the text names in full limits the guess to its own types, and is
+ * guessed alone when none of them is named ("woven label" is not the Printed sub-category's Label).
+ */
 export function guessClassifiers(category, text) {
-  const wanted = tokens(text);
-  let best = null;
+  const have = new Set(tokens(text).map(stem));
+  const types = [];
+  const subs = [];
   (category?.subCategories || []).forEach((sub) => {
+    const subWords = named(have, sub.name);
+    if (subWords) subs.push({ sub, type: null, score: subWords });
     (sub.itemTypes || []).filter((type) => type.isActive !== false).forEach((type) => {
-      const score = overlap(wanted, type.name) * 2 + overlap(wanted, sub.name);
-      if (score > 0 && (!best || score > best.score)) best = { score, sub, type };
+      const typeWords = named(have, type.name);
+      if (typeWords) types.push({ sub, type, score: typeWords * 2 + subWords });
     });
-    const subOnly = overlap(wanted, sub.name);
-    if (subOnly > 0 && (!best || subOnly > best.score)) best = { score: subOnly, sub, type: null };
   });
-  return best;
+  if (!subs.length) return clearWinner(types);
+  const namedSubs = subs.map((s) => s.sub);
+  return clearWinner(types.filter((t) => namedSubs.includes(t.sub))) || clearWinner(subs);
 }
 
 const titleCase = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());

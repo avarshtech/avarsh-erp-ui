@@ -18,7 +18,7 @@ import {
 import { getFilesByEntity } from '../../../services/core/fileService';
 import { processGrnAttachments } from './grnAttachments';
 import { validateTrimsGRN } from '../../../utils/grnValidation';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 import { GRN_STATUS, GRN_CATEGORY, matchesGrnCategory, getInventoryStatusLabel } from '../../../utils/inventoryConstants';
 import { GRN_STATUS_CONFIG } from '../../../utils/statusConfig';
 import StatusTag from '../../../components/StatusTag';
@@ -391,7 +391,7 @@ const AccessoriesGRNForm = () => {
                   <Col xs={24} md={12}>
                     <Form.Item label="GRN Date">
                       <DatePicker
-                        format={DATE_FORMAT}
+                        format={DATE_INPUT_FORMATS}
                         style={{ width: '100%' }}
                         value={grnRecord?.grnDate ? dayjs(grnRecord.grnDate) : null}
                         disabled
@@ -434,7 +434,7 @@ const AccessoriesGRNForm = () => {
                     rules={[{ required: true, message: 'Invoice Date is required' }]}
                   >
                     <DatePicker
-                      format={DATE_FORMAT}
+                      format={DATE_INPUT_FORMATS}
                       style={{ width: '100%' }}
                       disabled={readOnly || !selectedPO}
                       disabledDate={(d) => {
@@ -455,7 +455,7 @@ const AccessoriesGRNForm = () => {
                     rules={[{ required: true, message: 'Delivery Challan Date is required' }]}
                   >
                     <DatePicker
-                      format={DATE_FORMAT}
+                      format={DATE_INPUT_FORMATS}
                       style={{ width: '100%' }}
                       disabled={readOnly || !selectedPO}
                       disabledDate={(d) => {

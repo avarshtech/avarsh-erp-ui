@@ -14,6 +14,7 @@ import { unitOptions } from '../../../utils/hrLabels';
 import useEmployeePicker from '../useEmployeePicker';
 import PageHeader from '../../../components/PageHeader';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { Text } = Typography;
 
@@ -353,7 +354,7 @@ const AttendanceCalendar = () => {
                   size="small"
                   value={customRange}
                   onChange={setCustomRange}
-                  format="DD-MMM-YYYY"
+                  format={DATE_INPUT_FORMATS}
                   allowClear={false}
                 />
               )}

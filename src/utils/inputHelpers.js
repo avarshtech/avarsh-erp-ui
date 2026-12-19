@@ -97,6 +97,40 @@ export const getZeroClearHandlers = (value, onChange) => ({
 });
 
 /**
+ * Formats a prefixed document id as it is typed or pasted: `CST/` + `YY-YY/NNNN` (cost sheets), `SG/` + the same
+ * (orders). Only the digits count; the dash after the first two and the slash after the next two are put in.
+ *
+ * The digits are read after the prefix when the text starts with it, and from the whole text otherwise, so pasting
+ * or filling `26-27/1070` over a selection, or typing a digit over a selected id, keeps every digit (it used to drop
+ * the first characters as if they were the prefix). Backspacing a separator also removes the digit before it.
+ */
+export const formatPrefixedId = (raw, prev, prefix) => {
+  const text = raw || '';
+  const before = prev || '';
+  const isDeleting = text.length < before.length;
+  const rest = text.startsWith(prefix) ? text.slice(prefix.length) : text;
+  let digits = rest.replace(/[^0-9]/g, '');
+  if (!digits) return prefix;
+  // Backspace over a separator at the end also removes the digit before it, so it does not look stuck
+  if (isDeleting && text.startsWith(prefix) && before.length === text.length + 1) {
+    const removedChar = before[text.length];
+    if (removedChar === '-' || removedChar === '/') digits = digits.slice(0, -1);
+  }
+  let result = prefix;
+  for (let i = 0; i < digits.length; i += 1) {
+    if (i === 2) result += '-';
+    if (i === 4) result += '/';
+    result += digits[i];
+  }
+  // A complete segment gets its separator at once while typing forward
+  if (!isDeleting) {
+    if (digits.length === 2) result += '-';
+    if (digits.length === 4) result += '/';
+  }
+  return result;
+};
+
+/**
  * onKeyDown handler for auto-formatted ID inputs (CostingId, Order No).
  * Only allows digits; blocks Delete key entirely; blocks Backspace into the prefix.
  * @param {KeyboardEvent} e

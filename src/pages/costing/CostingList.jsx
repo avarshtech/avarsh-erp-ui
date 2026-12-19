@@ -421,7 +421,8 @@ const CostingList = () => {
           onChange={list.onTableChange}
           pagination={getTablePagination({ ...list.pagination, total: list.total }, 'cost sheets')}
           locale={{
-            emptyText: (
+            // antd still draws the empty placeholder under the spinner when the rows are [] (not undefined)
+            emptyText: list.loading ? ' ' : (
               <EmptyState
                 title="No cost sheets found"
                 description="Try adjusting your filters or create a new cost sheet."

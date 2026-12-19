@@ -12,6 +12,7 @@ import BundleIssueDrawer from './BundleIssueDrawer';
 import BundleTicketPreview from './BundleTicketPreview';
 import { CUTTING, can } from '../shared/productionRights';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { printSaved } from './printSaved';
 
 const NO_FILTERS = {};
 
@@ -41,6 +42,14 @@ const BundlingTab = () => {
 
   const poOf = useCallback((id) => cutPos.find((p) => p.id === id), [cutPos]);
 
+  // The issue note again, for one that did not print when the bundles were issued
+  const printIssueNote = useCallback(async (issue) => {
+    const printed = await printSaved(null, (prints, org) => prints.bundleIssueNoteHtml({
+      issue, bundles: issue.bundles || [], cutPo: poOf(issue.cuttingPoId), org,
+    }));
+    if (!printed) message.warning(`${issue.issueNo}: the issue note could not be printed.`);
+  }, [poOf, message]);
+
   const bundleColumns = useMemo(() => [
     { title: 'Bundle #', dataIndex: 'bundleNo', width: 90, align: 'center', render: (v) => <strong>B-{v}</strong> },
     { title: 'Cut PO', dataIndex: 'cuttingPoId', width: 150, render: (v) => poOf(v)?.cutPoNo || '—' },
@@ -65,7 +74,11 @@ const BundlingTab = () => {
     },
     { title: 'Total Pieces', dataIndex: 'totalPcs', width: 110, align: 'center', render: (v) => <strong>{v}</strong> },
     { title: 'Issued By', dataIndex: 'issuedBy', width: 130 },
-  ], []);
+    {
+      title: 'Note', key: 'note', width: 80, align: 'center', fixed: 'right',
+      render: (_, r) => <ActionButton action="print" size="small" onClick={() => printIssueNote(r)} />,
+    },
+  ], [printIssueNote]);
 
   return (
     <Card>
@@ -85,7 +98,7 @@ const BundlingTab = () => {
       ) : (
         <Table rowKey="id" size="small" columns={issueColumns} dataSource={issues.rows} loading={issues.loading}
           onChange={issues.onTableChange}
-          scroll={{ x: 1000 }} pagination={getTablePagination({ ...issues.pagination, total: issues.total }, 'issues')}
+          scroll={{ x: 1080 }} pagination={getTablePagination({ ...issues.pagination, total: issues.total }, 'issues')}
           locale={{ emptyText: <EmptyState title="No bundle issues" description="Issue verified bundles to a sewing line" /> }} />
       )}
       <BundlingDrawer open={bundlingOpen} cutPos={cutPos}

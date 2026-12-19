@@ -15,6 +15,7 @@ import useInspectorPicker from './useInspectorPicker';
 import { SEWING, can } from '../shared/productionRights';
 import { rowKeyOf, withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -182,7 +183,7 @@ const TopseForm = () => {
             </div>
             <div>
               <FieldLabel>Date</FieldLabel>
-              <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(report.reportDate)}
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(report.reportDate)}
                 onChange={(d) => patch({ reportDate: d.format('YYYY-MM-DD') })} />
             </div>
             <div>

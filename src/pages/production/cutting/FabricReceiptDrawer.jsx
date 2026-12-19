@@ -6,6 +6,7 @@ import { formatNumber } from '../../../utils/formatters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { createReceipt, updateReceipt, getPendingRolls, getCutPoFabrics } from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 /**
  * FR-01 drawer, in three modes.
@@ -200,7 +201,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
             </Form.Item>
           )}
           <Form.Item name="receiptDate" label="Date" rules={[{ required: true }]}>
-            <DatePicker format="DD-MMM-YYYY" />
+            <DatePicker format={DATE_INPUT_FORMATS} />
           </Form.Item>
           <Form.Item name="receivedBy" label="Received By">
             <Input placeholder="Storekeeper name" style={{ width: 190 }} />

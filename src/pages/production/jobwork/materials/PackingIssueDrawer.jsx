@@ -5,7 +5,7 @@ import {
 import dayjs from 'dayjs';
 import { getPackingTargets, issuePacking, PACKING_ITEMS } from '../../../../services/production/jobwork/jobWorkMaterialsApi';
 import { toastUnlessHandled } from '../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import { DOC_TYPE_LABEL } from '../../../../utils/jobWorkTracker/constants';
 
 const { Text } = Typography;
@@ -67,7 +67,7 @@ const PackingIssueDrawer = ({ jobId: givenJobId, onClose, onSaved }) => {
         </Col>
         <Col xs={24} md={8}>
           <Text type="secondary" style={{ fontSize: 12 }}>Issue date</Text>
-          <DatePicker name="packDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(date)}
+          <DatePicker name="packDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)}
             disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setDate(d.format('YYYY-MM-DD'))} />
         </Col>
       </Row>

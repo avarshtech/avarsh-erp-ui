@@ -4,7 +4,7 @@ import { CalendarOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { getDailyPackingSummary } from '../../../services/production/packingService';
 import { formatDate, formatNumber } from '../../../utils/formatters';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
@@ -60,7 +60,7 @@ const DailyPackingSummary = ({ refreshKey }) => {
           name="dailyPackingDate"
           aria-label="Daily packing date"
           value={date}
-          format={DATE_FORMAT}
+          format={DATE_INPUT_FORMATS}
           disabledDate={isFutureDay}
           allowClear={false}
           onChange={(d) => d && setDate(d)}

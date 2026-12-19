@@ -17,7 +17,7 @@ import StatusTag from '../../../components/StatusTag';
 import { ActionButton } from '../../../components/buttons';
 import { QC_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { QC_STATUS, ROLL_RESULT, getInventoryStatusLabel } from '../../../utils/inventoryConstants';
-import { formatNumber, formatDate } from '../../../utils/formatters';
+import { formatCount, formatNumber, formatDate } from '../../../utils/formatters';
 import { generateFabricQCPdf } from '../../../utils/fabricQCPdfGenerator';
 import { generateTrimsQCPdf } from '../../../utils/trimsQCPdfGenerator';
 import QCApprovalActions from './QCApprovalActions';
@@ -272,15 +272,15 @@ const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', on
                       <>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Ordered</Text>
-                          <Text strong style={{ fontSize: 14 }}>{formatNumber(qc.qtyOrdered || 0)}</Text>
+                          <Text strong style={{ fontSize: 14 }}>{formatCount(qc.qtyOrdered || 0)}</Text>
                         </Col>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Received (cumulative)</Text>
-                          <Text strong style={{ fontSize: 14 }}>{formatNumber(qc.qtyReceived || 0)}</Text>
+                          <Text strong style={{ fontSize: 14 }}>{formatCount(qc.qtyReceived || 0)}</Text>
                         </Col>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Checked (this GRN)</Text>
-                          <Text strong style={{ fontSize: 14 }}>{formatNumber(qc.qtyChecked || 0)}</Text>
+                          <Text strong style={{ fontSize: 14 }}>{formatCount(qc.qtyChecked || 0)}</Text>
                         </Col>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Verdict</Text>

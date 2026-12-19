@@ -59,6 +59,7 @@ import { getCurrentUser, hasPermission } from '../../utils/permissions';
 import { PO_STATUS, LINE_ITEM_STATUS, PO_TYPE, PO_TYPE_OPTIONS, BOM_UNLOCK_STATUSES } from '../../utils/poStatusConstants';
 import { getBomByOrderNo, updateBomLinePoStatus } from '../../services/bom/bomService';
 import { errorText, toastUnlessHandled } from '../../utils/apiError';
+import { showValidationErrors } from '../../utils/showValidationErrors';
 import { CONSUMPTION_MODE } from '../../utils/bomConstants';
 import { formatNumber } from '../../utils/formatters';
 import { poLineAmount, poLineTax, poTotals } from '../../utils/poAmounts';
@@ -73,6 +74,7 @@ import PantoneColorSwatch from '../../components/PantoneColorSwatch';
 import { isPantoneCode } from '../../services/core/pantoneService';
 import { getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -1528,7 +1530,7 @@ const POForm = () => {
     // For draft, validate all fields
     const errors = validateForm(false);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e, 5));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       focusFirstErrorField(errors[0]);
       return;
     }
@@ -1612,7 +1614,7 @@ const POForm = () => {
     }
     const errors = validateForm(true);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e, 5));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       focusFirstErrorField(errors[0]);
       return;
     }
@@ -2290,7 +2292,7 @@ const POForm = () => {
                   >
                     <DatePicker
                       style={{ width: '100%', height: 40 }}
-                      format="DD-MMM-YYYY"
+                      format={DATE_INPUT_FORMATS}
                       disabledDate={disabledPoDate}
                     />
                   </Form.Item>
@@ -2327,7 +2329,7 @@ const POForm = () => {
                   >
                     <DatePicker
                       style={{ width: '100%', height: 40 }}
-                      format="DD-MMM-YYYY"
+                      format={DATE_INPUT_FORMATS}
                       disabledDate={disabledDeliveryDate}
                     />
                   </Form.Item>

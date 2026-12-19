@@ -8,7 +8,7 @@ import {
   cancelPullBack, createPullBack, submitPullBack, updatePullBack,
 } from '../../../../services/production/jobwork/jobWorkPullBackApi';
 import { toastUnlessHandled } from '../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import { PULLBACK_REASON_LABEL, PULLBACK_STATUS, toOptions } from '../../../../utils/jobWorkTracker/constants';
 import { validatePullBackLines } from '../../../../utils/jobWorkTracker/pullBackRules';
 import { fmtDate, fmtQty, lineKey } from '../jwFormat';
@@ -60,8 +60,8 @@ const PullBackRequestForm = ({ form, pb, onSaved }) => {
       {referred && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={`Referred back by ${referred.by}`} description={referred.comment} />}
       <Row gutter={[12, 12]} style={{ marginBottom: 12 }}>
         <Col xs={24} md={6}><Label>Reason</Label><Select name="pbReason" style={{ width: '100%' }} placeholder="Why pull back?" value={head.reason} options={toOptions(PULLBACK_REASON_LABEL)} onChange={(v) => set({ reason: v })} /></Col>
-        <Col xs={12} md={6}><Label>Finish in-house by</Label><DatePicker name="pbTarget" style={{ width: '100%' }} format={DATE_FORMAT} value={head.targetDate ? dayjs(head.targetDate) : null} onChange={(d) => set({ targetDate: d?.format('YYYY-MM-DD') || null })} /></Col>
-        <Col xs={12} md={6}><Label>Vendor&apos;s new date for what stays</Label><DatePicker name="pbVendorDue" style={{ width: '100%' }} format={DATE_FORMAT} value={head.vendorNewDue ? dayjs(head.vendorNewDue) : null} onChange={(d) => set({ vendorNewDue: d?.format('YYYY-MM-DD') || null })} /></Col>
+        <Col xs={12} md={6}><Label>Finish in-house by</Label><DatePicker name="pbTarget" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} value={head.targetDate ? dayjs(head.targetDate) : null} onChange={(d) => set({ targetDate: d?.format('YYYY-MM-DD') || null })} /></Col>
+        <Col xs={12} md={6}><Label>Vendor&apos;s new date for what stays</Label><DatePicker name="pbVendorDue" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} value={head.vendorNewDue ? dayjs(head.vendorNewDue) : null} onChange={(d) => set({ vendorNewDue: d?.format('YYYY-MM-DD') || null })} /></Col>
         <Col xs={24} md={6}><Label>Remarks</Label><Input name="pbRemarks" value={head.remarks} onChange={(e) => set({ remarks: e.target.value })} placeholder="Who finishes it, which line" /></Col>
       </Row>
       <Alert

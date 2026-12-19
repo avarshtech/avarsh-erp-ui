@@ -5,7 +5,7 @@ import {
 import dayjs from 'dayjs';
 import { getJobMaterials, postVendorReturn } from '../../../../services/production/jobwork/jobWorkMaterialsApi';
 import { toastUnlessHandled } from '../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import { MATERIAL_CONDITION, MATERIAL_KIND_LABEL } from '../../../../utils/jobWorkTracker/constants';
 import { fmtQty } from '../jwFormat';
 
@@ -75,7 +75,7 @@ const VendorReturnDrawer = ({ jobId, pullBackId = null, title, onClose, onSaved 
       <Row gutter={12} style={{ marginBottom: 12 }}>
         <Col xs={12} md={8}>
           <Text type="secondary" style={{ fontSize: 12 }}>Arrived on</Text>
-          <DatePicker name="vmrDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(date)}
+          <DatePicker name="vmrDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)}
             disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setDate(d.format('YYYY-MM-DD'))} />
         </Col>
         <Col xs={12} md={8}>

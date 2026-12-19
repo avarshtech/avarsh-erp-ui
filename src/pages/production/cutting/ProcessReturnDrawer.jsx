@@ -5,7 +5,7 @@ import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useServerPicker from '../../../hooks/useServerPicker';
 import { saveProcessReturn, listPanelIssues, PICKER_SIZE } from '../../../services/production/cuttingService';
-import { PRINT_BLOCKED, openSavePrintWindow, printSaved } from './printSaved';
+import { openSavePrintWindow, printSaved } from './printSaved';
 
 // The newest panel issues, then the server's matches for a Panel PO number or process typed; only those
 // with panels still out are offered.
@@ -95,7 +95,6 @@ const ProcessReturnDrawer = ({ open, onClose, onSaved }) => {
     if (!rows.length) return message.warning('Enter the good or rejected quantity for at least one panel');
     if (rows.some((l) => shortOf(l) > 0 && !l.shortfallReason)) return message.error('Every shortfall needs a reason (Lost / Damaged / Retained / Pending)');
     const printWindow = openSavePrintWindow('Preparing the receipt…');
-    if (!printWindow) return message.warning(PRINT_BLOCKED);
     // The receipt names the colours and reasons the screen showed: the saved return carries codes and no colour
     const colourOf = (lineId) => lines.find((l) => l.panelIssueLineId === lineId)?.color;
     const reasonLabel = (code) => shortfallReasons.find((o) => o.value === code)?.label;
@@ -113,7 +112,7 @@ const ProcessReturnDrawer = ({ open, onClose, onSaved }) => {
         message.warning(`${saved.returnDcNo} is saved, but its receipt did not print.`);
       }
     } catch {
-      printWindow.close();
+      printWindow?.close();
       // the API's own message has been shown
     } finally { setSaving(false); }
   };

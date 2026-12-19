@@ -5,8 +5,10 @@
  *     even when the item type has no attributes, and a new variant can be added and saved —
  *     also on an older fabric saved without a secondary UOM (the field is locked when editing).
  *   - Item Master refuses a variant whose name another variant already has.
- *   - find-or-create (costing): a name in another case, the same attribute values under another
- *     name, and a near-identical classifier name all return what exists instead of a duplicate.
+ *   - find-or-create (costing): a name in another case and a near-identical classifier name return
+ *     what exists instead of a duplicate; the same attribute values under another name are refused
+ *     (409 VARIANT_ATTRIBUTE_TWIN, naming the variant) until the caller confirms that variant, and
+ *     an item other than the one the caller showed (expectedItemId) is refused — never attached silently.
  *
  * Self-sufficient: seeds its own classifier chains and items via the API in beforeAll.
  */
@@ -131,7 +133,7 @@ test.describe.serial('Item variants — shown for existing items, never duplicat
     await expect(modal).toBeVisible();
   });
 
-  test('find-or-create reuses what exists instead of creating a duplicate', async () => {
+  test('find-or-create reuses what exists by name, and never attaches by attributes silently', async () => {
     const base = { categoryId: fabric.catId, uomId: kg.id, defaultAllowance: 0 };
 
     // The same name in another case and spacing → the existing variant.
@@ -141,6 +143,8 @@ test.describe.serial('Item variants — shown for existing items, never duplicat
     });
     expect(byName.status).toBe(200);
     expect(byName.data.variantCreated).toBe(false);
+    expect(byName.data.matchedBy).toBe('NAME');
+    expect(byName.data.notice).toContain(fabric.item.itemCode);
     expect(byName.data.variant.variantName).toBe(`White Jersey ${S}`);
 
     // Near-identical classifier names ("…-s", other case) → the existing sub-category and item type.
@@ -155,22 +159,45 @@ test.describe.serial('Item variants — shown for existing items, never duplicat
     expect(byClassifier.data.item.id).toBe(fabric.item.id);
     expect(byClassifier.data.variantCreated).toBe(false);
 
-    // The same attribute values under another name → the existing variant; another value → a new one.
+    // The same attribute values under another name → refused, naming the existing variant; confirmed
+    // with useExistingVariantId → that variant; another value → a new one.
     const shadedBase = {
       categoryId: shaded.catId, subCategoryId: shaded.subId, itemTypeId: shaded.typeId, uomId: kg.id, defaultAllowance: 0,
     };
-    const sameShade = await api.post('/items/find-or-create', {
+    const twin = shaded.item.variants.find((v) => v.variantName === `Label Jet Black ${S}`);
+    const sameShadeBody = {
       ...shadedBase, clientRef: 'same', variant: { variantName: `Black Woven Label ${S}`, attributes: { [shadeKey]: ' black ' } },
+    };
+    const sameShade = await api.post('/items/find-or-create', sameShadeBody);
+    expect(sameShade.status).toBe(409);
+    expect(sameShade.data.error).toBe('VARIANT_ATTRIBUTE_TWIN');
+    expect(sameShade.data.existingVariantId).toBe(twin.id);
+    expect(sameShade.data.message).toContain(`Label Jet Black ${S}`);
+    expect(sameShade.data.message).toContain(twin.variantCode);
+
+    const confirmed = await api.post('/items/find-or-create', { ...sameShadeBody, useExistingVariantId: twin.id });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.data.variantCreated).toBe(false);
+    expect(confirmed.data.matchedBy).toBe('ATTRIBUTES');
+    expect(confirmed.data.variant.variantName).toBe(`Label Jet Black ${S}`);
+
+    // The caller showed the user another item → refused, nothing saved.
+    const otherItem = await api.post('/items/find-or-create', {
+      ...shadedBase, clientRef: 'other', expectedItemId: fabric.item.id,
+      variant: { variantName: `Label Teal ${S}`, attributes: { [shadeKey]: 'Teal' } },
     });
-    expect(sameShade.status).toBe(200);
-    expect(sameShade.data.variantCreated).toBe(false);
-    expect(sameShade.data.variant.variantName).toBe(`Label Jet Black ${S}`);
+    expect(otherItem.status).toBe(409);
+    expect(otherItem.data.error).toBe('EXPECTED_ITEM_MISMATCH');
+    expect(otherItem.data.message).toContain(shaded.item.itemCode);
 
     const newShade = await api.post('/items/find-or-create', {
       ...shadedBase, clientRef: 'new', variant: { variantName: `Label Navy ${S}`, attributes: { [shadeKey]: 'Navy' } },
     });
     expect(newShade.status).toBe(201);
     expect(newShade.data.variantCreated).toBe(true);
+    expect(newShade.data.itemCreated).toBe(false);
+    expect(newShade.data.matchedBy).toBe('NONE');
+    expect(newShade.data.notice).toContain('not a new item');
     expect(newShade.data.item.id).toBe(shaded.item.id);
 
     // Still one item per combination.

@@ -14,10 +14,11 @@ import { escInline, openPrintWindow } from './printDoc';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const formatNum = (val, digits = 0) => {
+// Quantities keep their decimals (20.4 CON, not 20): up to three places, none added.
+const formatQty = (val) => {
   const n = parseFloat(val);
   if (!isFinite(n)) return '—';
-  return n.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
 };
 
 const formatDate = (d) => (d ? dayjs(d).format('DD-MMM-YYYY') : '—');
@@ -327,9 +328,9 @@ const buildTrimsQCHtml = (qc, grn, org) => {
       <div class="meta-card">
         <div class="row"><div class="label">Supplier</div><div class="value">${escInline(supplier)}</div></div>
         <div class="row"><div class="label">DC # / Date</div><div class="value mono">${escInline(dcNumber)} / ${formatDate(dcDate)}</div></div>
-        <div class="row"><div class="label">Qty Ordered</div><div class="value">${formatNum(qtyOrdered)}</div></div>
-        <div class="row"><div class="label">Qty Received (cum.)</div><div class="value">${formatNum(qtyReceived)}</div></div>
-        <div class="row"><div class="label">Qty Checked (GRN)</div><div class="value">${formatNum(qtyChecked)}</div></div>
+        <div class="row"><div class="label">Qty Ordered</div><div class="value">${formatQty(qtyOrdered)}</div></div>
+        <div class="row"><div class="label">Qty Received (cum.)</div><div class="value">${formatQty(qtyReceived)}</div></div>
+        <div class="row"><div class="label">Qty Checked (GRN)</div><div class="value">${formatQty(qtyChecked)}</div></div>
       </div>
     </div>
 
@@ -356,7 +357,7 @@ const buildTrimsQCHtml = (qc, grn, org) => {
       <tbody>
         <tr>
           <td style="width:160px">Qty Checked (this GRN)</td>
-          <td class="num">${formatNum(qtyChecked)}</td>
+          <td class="num">${formatQty(qtyChecked)}</td>
           <td style="width:160px">Verdict</td>
           <td class="center">
             ${qtyVerdict === 'MATCHED'

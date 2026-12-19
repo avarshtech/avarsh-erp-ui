@@ -7,6 +7,7 @@ import { CUTTING_BY_OPTIONS } from '../../../utils/cuttingConstants';
 import { addReportLay, listMarkersForPo, listLayAudits } from '../../../services/production/cuttingService';
 import { CUTTING, can } from '../shared/productionRights';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 /**
  * FR-05 pivot — rows are lays, columns are sizes. Recording a lay now starts
@@ -133,7 +134,7 @@ const CuttingReportPivot = ({ report, onLayAdded }) => {
                   setDraft((d) => ({ ...d, layAuditId: v, layNo: l?.layNo, date: l?.layDate ?? d.date, plies: l?.plies ?? d.plies }));
                 }} />
               <span>Height<InputNumber size="small" min={1} value={draft.plies} style={{ width: 80, marginLeft: 6 }} onChange={(v) => setDraft((d) => ({ ...d, plies: v }))} /></span>
-              <DatePicker size="small" format="DD-MMM-YYYY" allowClear={false} value={dayjs(draft.date)} onChange={(d) => setDraft((x) => ({ ...x, date: d.format('YYYY-MM-DD') }))} />
+              <DatePicker size="small" format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(draft.date)} onChange={(d) => setDraft((x) => ({ ...x, date: d.format('YYYY-MM-DD') }))} />
               <FormSelect size="small" value={draft.cutBy} style={{ width: 120 }}
                 options={CUTTING_BY_OPTIONS.map((o) => ({ value: o, label: o }))} onChange={(v) => setDraft((d) => ({ ...d, cutBy: v }))} />
               {draft.cutBy === 'Contractor' && (

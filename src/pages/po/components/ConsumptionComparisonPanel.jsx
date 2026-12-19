@@ -7,8 +7,19 @@ import { computeVariancePercent, getVarianceStatus, VARIANCE_THRESHOLD } from '.
 const { Text } = Typography;
 
 // Per-piece consumption is in the BOM's unit (Gms); totals are stated in the unit the
-// stock is held in (Kg), so they compare with the Fabric Stock tab.
+// stock is held in (Kg), so they compare with the Fabric Stock tab. r.plannedQty is the pieces the row is cut for:
+// the PO's pieces of its colour on a colour's fabric line, else the PO's total (B3).
 const total = (perPc, r) => ((perPc || 0) * (r.plannedQty || 0)) / (r.uomDivisor || 1);
+const itemOf = (r) => r?.itemId ?? r?.itemCode;
+
+/**
+ * The rows after a CAD figure is typed on row `index`. With `mainFabricOnly` the figure is the main fabric's - the
+ * first row's item, a line per colour - and goes on every row of that item, as the PO saves and the API applies it.
+ */
+const withCad = (rows, index, value, mainFabricOnly) => {
+  const main = mainFabricOnly && index === 0 ? itemOf(rows[0]) : undefined;
+  return rows.map((r, i) => (i === index || (main != null && itemOf(r) === main) ? { ...r, cadPerPc: value } : r));
+};
 const withUom = (value, uom) => (
   <>{value}{uom && <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>{uom}</Text>}</>
 );
@@ -21,17 +32,18 @@ const ConsumptionComparisonPanel = ({ rows = [], mode = 'editable', onChange, ca
   const cadEditable = mode === 'editable';
   // The rows and handler as last rendered, so a CAD edit always starts from the latest rows while the
   // columns below stay the same across keystrokes (U186)
-  const latest = useRef({ rows, onChange });
-  useEffect(() => { latest.current = { rows, onChange }; });
+  const latest = useRef({ rows, onChange, cadMainFabricOnly });
+  useEffect(() => { latest.current = { rows, onChange, cadMainFabricOnly }; });
   const handleCad = useCallback((index, value) => {
     const { rows: current, onChange: notify } = latest.current;
-    notify?.(current.map((r, i) => (i === index ? { ...r, cadPerPc: value } : r)));
+    notify?.(withCad(current, index, value, latest.current.cadMainFabricOnly));
   }, []);
 
   const columns = useMemo(() => {
-    // `cadMainFabricOnly` (Cutting PO): the PO stores one CAD figure, the main (first) fabric's, and the
-    // other fabric lines are required, reserved and issued at their BOM consumption. A CAD typed on
-    // them would change only this table and be dropped on save (U127), so they show their BOM figure.
+    // `cadMainFabricOnly` (Cutting PO): the PO stores one CAD figure, the main (first) fabric's. It applies to
+    // every line of that fabric item - the body fabric in each colour (B3) - and is typed on the first; the other
+    // fabrics are required, reserved and issued at their BOM consumption. A CAD typed on any other row would
+    // change only this table and be dropped on save (U127), so those rows show the figure that applies.
     const rowCadEditable = (index) => cadEditable && (!cadMainFabricOnly || index === 0);
     return [
       { title: 'Fabric Item', key: 'item', width: 220,

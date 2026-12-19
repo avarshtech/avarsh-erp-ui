@@ -29,33 +29,42 @@ export const setPpApprovalStatus = async (orderId, status = 'COMPLETED') => {
 /**
  * Stock availability for the order's BOM items.
  * order: { id, bomId, orderNo } (the eligible-order / PO record in state).
+ * opts.rows: the PO's size-colour rows ({ color, size, plannedQty }). Given, each colour's fabric line is figured on
+ * the PO's pieces of that colour, not its total (B3): the rows go in the body of a POST, which the API reads as a
+ * view, as it does the GET. Each row then carries the pieces it covers as plannedQty.
  */
 export const getStockByBom = async (order, kind = 'fabric', opts = {}) => {
   const bomId = order?.bomId;
   if (!bomId) return [];
-  const { data } = await axiosInstance.get(`/production/stock-by-bom/${bomId}`, {
-    params: {
-      kind,
-      plannedQty: opts.plannedQty,
-      cadPerPc: opts.cadPerPc,
-      orderNo: order?.orderNo,
-      excludeType: opts.excludeType,
-      excludePoId: opts.excludePoId,
-      // stock at the branch the PO is made at; absent = the working branch, else everywhere
-      branchId: opts.branchId || undefined,
-    },
-  });
+  const query = {
+    kind,
+    plannedQty: opts.plannedQty,
+    cadPerPc: opts.cadPerPc,
+    orderNo: order?.orderNo,
+    excludeType: opts.excludeType,
+    excludePoId: opts.excludePoId,
+    // stock at the branch the PO is made at; absent = the working branch, else everywhere
+    branchId: opts.branchId || undefined,
+  };
+  if (Array.isArray(opts.rows)) {
+    const rows = opts.rows.map((r) => ({ color: r.color, size: r.size, plannedQty: r.plannedQty }));
+    const { data } = await axiosInstance.post(`/production/stock-by-bom/${bomId}`, { ...query, rows });
+    return data || [];
+  }
+  const { data } = await axiosInstance.get(`/production/stock-by-bom/${bomId}`, { params: query });
   return data || [];
 };
 
 // Consumption comparison rows are the fabric stock rows — no separate endpoint needed.
-// Per-piece figures are in perPcUom (Gms); totals divide by uomDivisor into reqUom (Kg).
-export const getConsumptionComparison = async (order, cadPerPc, plannedQty) => {
-  const rows = await getStockByBom(order, 'fabric', { cadPerPc, plannedQty });
-  return rows.map((r) => ({
-    key: r.key, itemCode: r.itemCode, itemName: r.itemName, uom: r.uom,
+// Per-piece figures are in perPcUom (Gms); totals divide by uomDivisor into reqUom (Kg). Each row's plannedQty is
+// the server's: the pieces of its colour on a colour's fabric line, else the PO's total (B3).
+export const getConsumptionComparison = async (order, cadPerPc, plannedQty, rows) => {
+  const stockRows = await getStockByBom(order, 'fabric', { cadPerPc, plannedQty, rows });
+  return stockRows.map((r) => ({
+    key: r.key, itemId: r.itemId, itemCode: r.itemCode, itemName: r.itemName, uom: r.uom,
+    variantCode: r.variantCode, variantName: r.variantName,
     perPcUom: r.perPcUom || r.uom, reqUom: r.reqUom || r.stockUom || r.uom, uomDivisor: r.uomDivisor || 1,
-    bomPerPc: r.bomPerPc, cadPerPc: r.cadPerPc, plannedQty: plannedQty ?? r.plannedQty,
+    bomPerPc: r.bomPerPc, cadPerPc: r.cadPerPc, plannedQty: r.plannedQty ?? plannedQty,
   }));
 };
 

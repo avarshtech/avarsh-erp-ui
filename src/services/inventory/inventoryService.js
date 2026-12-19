@@ -772,12 +772,14 @@ const currentFYWindow = () => {
   return [new Date(startYear, 3, 1), new Date(startYear + 1, 2, 31)];
 };
 
-// Aggregate the flat mock roll list into item-level rows so the mock path
-// surfaces the same shape as the server endpoint. Rolls are nested on each row.
+// Aggregate the flat mock roll list into rows so the mock path surfaces the same shape as the server
+// endpoint: one row per item × variant × GRN (each colour its own row, as the API keys them), rolls nested.
+// A mock roll has no variant id, so its variant code or colour stands for it.
 const aggregateMockFabricRolls = (rolls) => {
   const map = new Map();
   for (const r of rolls) {
-    const key = `${r.itemCode}|${r.grnNumber}`;
+    const variant = r.variantId ?? r.variantCode ?? r.color ?? '';
+    const key = `${r.itemCode}|${variant}|${r.grnNumber}`;
     const entry = map.get(key) || {
       id: key,
       itemCode: r.itemCode,
@@ -795,10 +797,12 @@ const aggregateMockFabricRolls = (rolls) => {
       gsm: r.gsm,
       poLineValue: r.poLineValue,
       totalQty: 0,
+      stockValue: 0,
       rolls: [],
       statuses: new Set(),
     };
     entry.totalQty += Number(r.weight || 0);
+    entry.stockValue += Number(r.weight || 0) * Number(r.unitCost || 0);
     entry.rolls.push({
       rollId: r.rollId,
       rollNumber: r.rollNumber,
@@ -921,8 +925,11 @@ export const getAccessoriesStock = async (params = {}) => {
         || (s.supplier || '').toLowerCase().includes(q),
       );
     }
-    // Normalise mock rows to the item-level response shape: add `variants`.
-    const items = filtered.map((r) => ({ ...r, variants: buildMockAccessoryVariants(r) }));
+    // Normalise mock rows to the item-level response shape: add `variants` and the stock value they hold.
+    const items = filtered.map((r) => {
+      const variants = buildMockAccessoryVariants(r);
+      return { ...r, variants, stockValue: variants.reduce((sum, v) => sum + v.lineValue, 0) };
+    });
     return {
       content: items,
       totalElements: items.length,

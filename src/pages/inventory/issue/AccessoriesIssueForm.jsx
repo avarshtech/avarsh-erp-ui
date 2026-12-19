@@ -72,6 +72,14 @@ const AccessoriesIssueForm = () => {
         message.warning('Enter Issue Qty for at least one BOM item');
         return;
       }
+      // More than is available - this order's own and free stock - is refused here rather than capped unseen
+      // (A3/A4); the API refuses it too, as stock held for other orders is not this order's to issue
+      const over = withQty.filter((it) => it.issueQty > (it.availableStock || 0));
+      if (over.length) {
+        message.error(`Issue Qty is more than is available for ${over.map((it) => `${it.variantCode || it.itemCode}`
+          + ` (only ${formatNumber(it.availableStock || 0)}${it.uom ? ` ${it.uom}` : ''} available)`).join(', ')}`);
+        return;
+      }
       setSaving(true);
       try {
         const saved = await createAccessoriesIssue({

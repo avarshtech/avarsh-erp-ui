@@ -43,13 +43,14 @@ test.describe('Production flow — packing', () => {
     const colour = row.getByPlaceholder('Navy or 19-4052 TCX');
     if (await colour.count()) await colour.fill('Black');
     const size = ctx.sizes[0];
-    await (await cell(authedPage, row, size)).fill('10');
+    // Main cartons hold no more than the size's ordered pieces plus 10% (BIZ-091): the flow order has 10 a size.
+    await (await cell(authedPage, row, size)).fill('5');
     await (await cell(authedPage, row, 'N.W. (kg)')).fill('8');
     await (await cell(authedPage, row, 'G.W. (kg)')).fill('9');
     await (await cell(authedPage, row, 'L (cm)')).fill('60');
     await (await cell(authedPage, row, 'B (cm)')).fill('40');
     await (await cell(authedPage, row, 'H (cm)')).fill('30');
-    await expect(row.locator('td', { hasText: /^20$/ })).toHaveCount(1); // Total pcs = 2 cartons × 10
+    await expect(row.locator('td', { hasText: /^10$/ })).toHaveCount(1); // Total pcs = 2 cartons × 5
 
     const saved = await responseOf(authedPage, 'POST', /\/packing\/entries$/,
       () => authedPage.getByRole('button', { name: /Save/ }).last().click());
@@ -77,7 +78,7 @@ test.describe('Production flow — packing', () => {
     const ours = (Array.isArray(rows) ? rows : []).find((r) => r.orderNo === ctx.order.orderNo);
     expect(ours, 'the daily summary lists the flow order').toBeTruthy();
     expect(Number(ours.cartons)).toBe(2);
-    expect(Number(ours.pieces)).toBe(20);
+    expect(Number(ours.pieces)).toBe(10);
 
     await authedPage.goto('/production/packing/list');
     await waitForPageReady(authedPage);

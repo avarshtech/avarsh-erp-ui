@@ -5,7 +5,7 @@ import {
 import dayjs from 'dayjs';
 import { saveReturn } from '../../../../services/production/jobwork/jobWorkPullBackApi';
 import { toastUnlessHandled } from '../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import { PULLBACK_STATUS } from '../../../../utils/jobWorkTracker/constants';
 import ReturnLinesTable from './ReturnLinesTable';
 import { prefillReturnRows, returnProblems, stageOptions } from './returnRows';
@@ -69,7 +69,7 @@ const ReturnDrawer = ({ pb, ret, onClose, onSaved }) => {
       <Row gutter={12} style={{ marginBottom: 12 }}>
         <Col xs={12} md={8}>
           <Text type="secondary" style={{ fontSize: 12 }}>Arrived on</Text>
-          <DatePicker name="retDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(date)}
+          <DatePicker name="retDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)}
             disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setDate(d.format('YYYY-MM-DD'))} />
         </Col>
         <Col xs={12} md={8}>

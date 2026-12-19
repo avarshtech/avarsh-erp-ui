@@ -1,37 +1,57 @@
 import { memo, useCallback, useMemo } from 'react';
-import { Card, InputNumber, Rate, Tag, Typography, Table, Empty } from 'antd';
+import { Card, InputNumber, Rate, Space, Tag, Tooltip, Typography, Table, Empty } from 'antd';
 import {
   FABRIC_QC_PARAMETERS,
   FABRIC_QC_TOLERANCE_PCT,
+  QC_PARAM_DIRECTION,
 } from '../../../utils/inventoryConstants';
-import { numericInputProps } from '../../../utils/inputHelpers';
+import { judgeParameter } from '../../../utils/qcValidation';
+import { numericInputProps, numericKeyDown, numericParser } from '../../../utils/inputHelpers';
 
 const { Text } = Typography;
 
+// Shrinkage, the MAX parameters, is signed: a negative reading is growth, so its reading takes a minus sign
+const signedInputProps = {
+  onKeyDown: (e) => numericKeyDown(e, { allowNegative: true }),
+  parser: (v) => numericParser(v, { allowNegative: true }),
+};
+
 /**
  * Normalised QC parameter row shape (A7):
- *   { key, label, unit, standard?, actual, result? }
+ *   { key, label, unit, standard?, actual, result?, direction? }
  *
- * Three parameter flavours handled by this table:
- *   1. Numeric with tolerance (gsm, width, tensileStrength) — standard + actual + computed result
- *      via the ±5% tolerance rule (FABRIC_QC_TOLERANCE_PCT).
+ * Two parameter flavours handled by this table:
+ *   1. Numeric (gsm, width, shrinkageLength, shrinkageWidth, tensileStrength) — standard + actual, and a
+ *      Pass/Fail judged by the parameter's direction (judgeParameter):
+ *        gsm                  RANGE — within ±FABRIC_QC_TOLERANCE_PCT % of the standard
+ *        width, tensile       MIN   — at least the standard
+ *        shrinkage (L / W)    MAX   — its size at most the standard; signed, a negative reading is growth
  *   2. Rating 1–5 (shadeMatch, colorFastnessWash, colorFastnessRub, pillingResistance) —
- *      actual only, rendered as stars.
- *   3. Percentage (shrinkageLength, shrinkageWidth) — actual only, signed number.
+ *      actual only, rendered as stars, no Pass/Fail.
  *
- * The `type` on FABRIC_QC_PARAMETERS drives the editor widget. Pass/Fail chips only appear on
- * numeric parameters — ratings and percentages show a dash.
+ * The API judges and stores the result of the standard parameters itself, so the chip shown while typing
+ * is the one saved. The `type` on FABRIC_QC_PARAMETERS drives the editor widget.
  */
 
 const isNumericParam = (type) => type === 'number';
 const isRatingParam = (type) => type === 'rating';
 
-const computeResult = (type, standard, actual) => {
-  if (actual == null || actual === '') return null;
+// The rule beside the standard, and what it means on hover
+const RULES = {
+  [QC_PARAM_DIRECTION.MIN]: { label: '≥', hint: 'Passes at or above the standard' },
+  [QC_PARAM_DIRECTION.MAX]: { label: '≤', hint: 'Passes when the shrinkage or growth is at most the standard' },
+  [QC_PARAM_DIRECTION.RANGE]: {
+    label: `±${FABRIC_QC_TOLERANCE_PCT}%`,
+    hint: `Passes within ${FABRIC_QC_TOLERANCE_PCT}% either side of the standard`,
+  },
+};
+
+// The saved row's direction (the API's), else the definition's
+const directionOf = (definition, row) => row?.direction ?? definition?.direction;
+
+const computeResult = (type, direction, standard, actual) => {
   if (!isNumericParam(type)) return null;
-  if (standard == null || standard === '') return null;
-  const tolerance = standard * (FABRIC_QC_TOLERANCE_PCT / 100);
-  return Math.abs(Number(actual) - Number(standard)) <= tolerance ? 'Pass' : 'Fail';
+  return judgeParameter(direction, standard, actual);
 };
 
 /**
@@ -67,23 +87,26 @@ const FabricQCParameters = memo(function FabricQCParameters({
       ...existing,
       ...patch,
     };
-    // Recompute result for numeric parameters
+    // Recompute result for numeric parameters, by the parameter's direction
     if (isNumericParam(definition.type)) {
-      next.result = computeResult(definition.type, next.standard, next.actual);
+      next.direction = directionOf(definition, next);
+      next.result = computeResult(definition.type, next.direction, next.standard, next.actual);
     }
     onParameterChange(key, next);
   }, [onParameterChange]);
 
   const dataSource = useMemo(() => FABRIC_QC_PARAMETERS.map((def) => {
     const row = rowLookup.get(def.key);
+    const direction = directionOf(def, row);
     return {
       key: def.key,
       label: def.label,
       unit: def.unit,
       type: def.type,
+      direction,
       standard: row?.standard ?? null,
       actual: row?.actual ?? null,
-      result: row?.result ?? computeResult(def.type, row?.standard, row?.actual),
+      result: row?.result ?? computeResult(def.type, direction, row?.standard, row?.actual),
       saved: row,
     };
   }), [rowLookup]);
@@ -110,16 +133,36 @@ const FabricQCParameters = memo(function FabricQCParameters({
       render: (val, row) => {
         if (isRatingParam(row.type)) return <Text type="secondary" style={{ fontSize: 12 }}>Grade 1-5</Text>;
         if (!isNumericParam(row.type)) return <Text type="secondary">—</Text>;
-        if (readOnly) return <Text>{val ?? '—'}</Text>;
+        // The rule the reading is judged by, beside the standard: ≥, ≤ or ±5%
+        const rule = RULES[row.direction];
+        const ruleTag = rule && (
+          <Tooltip title={rule.hint}>
+            <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }} aria-label={rule.hint}>
+              {rule.label}
+            </Text>
+          </Tooltip>
+        );
+        if (readOnly) {
+          return (
+            <Space size={4}>
+              {ruleTag}
+              <Text>{val ?? '—'}</Text>
+            </Space>
+          );
+        }
         return (
-          <InputNumber
-            size="small"
-            style={{ width: '100%' }}
-            value={val}
-            controls={false}
-            onChange={(v) => updateRow(row, { standard: v })}
-            {...numericInputProps}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            {ruleTag}
+            <InputNumber
+              size="small"
+              style={{ flex: 1, minWidth: 0 }}
+              value={val}
+              controls={false}
+              aria-label={`${row.label} standard`}
+              onChange={(v) => updateRow(row, { standard: v })}
+              {...numericInputProps}
+            />
+          </div>
         );
       },
     },
@@ -148,8 +191,9 @@ const FabricQCParameters = memo(function FabricQCParameters({
             style={{ width: '100%' }}
             value={val}
             controls={false}
+            aria-label={`${row.label} actual`}
             onChange={(v) => updateRow(row, { actual: v })}
-            {...numericInputProps}
+            {...(row.direction === QC_PARAM_DIRECTION.MAX ? signedInputProps : numericInputProps)}
           />
         );
       },

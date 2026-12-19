@@ -132,9 +132,10 @@ const FabricStockViewDrawer = ({ open, onClose, record }) => {
             <Stat label="Total Qty" value={formatNumber(record.totalQty, 2)} suffix={record.uom || 'kg'} />
           </Col>
           <Col xs={12} sm={8}>
+            {/* What these rolls hold at their cost, as the register's value card; not the PO line's ordered value */}
             <Stat
-              label="Value (Excl. GST)"
-              value={record.poLineValue != null ? `₹ ${formatNumber(record.poLineValue, 2)}` : '—'}
+              label="Stock value (excl. GST)"
+              value={record.stockValue != null ? `₹ ${formatNumber(record.stockValue, 2)}` : '—'}
             />
           </Col>
           <Col xs={12} sm={8}>
@@ -181,6 +182,12 @@ const FabricStockViewDrawer = ({ open, onClose, record }) => {
             value={record.width ? `${formatNumber(record.width, 0)} in` : null}
           />
           <DetailCard.Field {...FIELD_SPAN} label="Std GSM" value={record.gsm} />
+          {/* The ordered value of the PO lines these rolls came on, each line once: what was bought, not what is left */}
+          <DetailCard.Field
+            {...FIELD_SPAN}
+            label="PO value (excl. GST)"
+            value={record.poLineValue != null ? `₹ ${formatNumber(record.poLineValue, 2)}` : null}
+          />
         </DetailCard>
 
         <div style={SECTION_HEADING}>{`Rolls (${rolls.length})`}</div>

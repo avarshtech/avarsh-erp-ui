@@ -172,7 +172,8 @@ const ApprovalActionBar = ({
       // but the bar and the caller now belong to the other document, so leave them alone.
       if (loadAtStart !== latestLoad.current) return;
       setActiveAction(null);
-      await loadRequest();
+      // Quietly: the bar stays on screen while it reloads instead of blinking to a spinner
+      await loadRequest({ quiet: true });
       onActionComplete?.(updated);
     } catch (error) {
       // The interceptor already showed the server's reason; toast only a failure it never saw.

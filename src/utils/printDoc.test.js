@@ -4,7 +4,7 @@
 import { afterEach, describe, test, expect, vi } from 'vitest';
 import {
   cell, documentFileName, documentShell, draftWatermarkCss, esc, escAttr, escInline, openPendingPrintWindow,
-  openPrintWindow, pageCss, watermarkCss,
+  openPrintWindow, pageCss, printInFrame, watermarkCss,
 } from './printDoc';
 
 const XSS = '<img src=x onerror=alert(1)>';
@@ -227,5 +227,66 @@ describe('openPendingPrintWindow', () => {
     expect(closed.document.open).not.toHaveBeenCalled();
     job.close();
     expect(closed.close).not.toHaveBeenCalled();
+  });
+});
+
+describe('printInFrame: prints without a pop-up', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const framed = () => {
+    const listeners = {};
+    const win = {
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn(), readyState: 'loading' },
+      focus: vi.fn(),
+      print: vi.fn(),
+      addEventListener: vi.fn((type, fn) => { listeners[type] = fn; }),
+    };
+    const frame = {
+      style: {}, setAttribute: vi.fn(), contentWindow: win, isConnected: true,
+      remove: vi.fn(() => { frame.isConnected = false; }),
+    };
+    const appendChild = vi.fn();
+    vi.stubGlobal('document', { createElement: vi.fn(() => frame), body: { appendChild } });
+    return { frame, win, appendChild, listeners };
+  };
+
+  test('writes the document into an off-screen frame and prints it once complete, once', () => {
+    vi.useFakeTimers();
+    const { frame, win, appendChild } = framed();
+
+    expect(printInFrame('<p>note</p>', { delayMs: 100 })).toBe(true);
+    expect(appendChild).toHaveBeenCalledWith(frame);
+    expect(frame.style.cssText).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+    expect(win.document.write).toHaveBeenCalledWith('<p>note</p>');
+    expect(win.document.close).toHaveBeenCalled();
+
+    vi.advanceTimersByTime(300);
+    expect(win.print).not.toHaveBeenCalled();
+    win.document.readyState = 'complete';
+    vi.advanceTimersByTime(300);
+    expect(win.print).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(win.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('removes the frame when the print dialog closes', () => {
+    vi.useFakeTimers();
+    const { frame, win, listeners } = framed();
+    win.document.readyState = 'complete';
+    printInFrame('<p>note</p>', { delayMs: 10 });
+    vi.advanceTimersByTime(20);
+    listeners.afterprint();
+    vi.advanceTimersByTime(1);
+    expect(frame.remove).toHaveBeenCalledTimes(1);
+  });
+
+  test('is false, and leaves nothing behind, when the frame has no window', () => {
+    const { frame } = framed();
+    frame.contentWindow = null;
+    expect(printInFrame('<p>note</p>')).toBe(false);
+    expect(frame.remove).toHaveBeenCalled();
   });
 });

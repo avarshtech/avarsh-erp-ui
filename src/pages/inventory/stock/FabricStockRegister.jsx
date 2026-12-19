@@ -89,9 +89,10 @@ const FabricStockRegister = ({ embedded = false }) => {
           <Input
             name="fabric-stock-search"
             aria-label="Search fabric stock"
-            placeholder="Search item code / description / GRN..."
+            placeholder="Item / variant code, description, GRN or batch no., style, order, supplier"
+            title="Searches item and variant code, description, GRN or opening batch number, style, order no. and supplier"
             prefix={<SearchOutlined />}
-            style={{ width: 320 }}
+            style={{ width: 420 }}
             value={list.searchText}
             onChange={(e) => list.setSearchText(e.target.value)}
             allowClear

@@ -29,7 +29,7 @@ import {
 } from '../../../services/inventory/inventoryService';
 import { validateTrimsQC } from '../../../utils/qcValidation';
 import { QC_STATUS } from '../../../utils/inventoryConstants';
-import { formatNumber } from '../../../utils/formatters';
+import { formatCount, formatNumber } from '../../../utils/formatters';
 import TrimsQCCriteriaTable from './TrimsQCCriteriaTable';
 import useInspectedLines, { lineOption } from './useInspectedLines';
 
@@ -77,7 +77,7 @@ const QtyBadge = ({ label, value, icon, color }) => (
         lineHeight: 1.15,
         color,
       }}>
-        {formatNumber(value)}
+        {formatCount(value)}
       </div>
     </div>
   </div>
@@ -466,12 +466,12 @@ const TrimsQCInspection = () => {
                     title={
                       supplyNotice.kind === 'extra' ? (
                         <span>
-                          Supplier sent <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> extra over the requested PO quantity — {formatNumber(supplyNotice.diff)} {selectedLineItem?.uom || ''} above the ordered {formatNumber(qtyOrdered)} {selectedLineItem?.uom || ''}.
+                          Supplier sent <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> extra over the requested PO quantity — {formatCount(supplyNotice.diff)} {selectedLineItem?.uom || ''} above the ordered {formatCount(qtyOrdered)} {selectedLineItem?.uom || ''}.
                           {itemAllowance != null && <> Item allowance: <strong>{formatNumber(itemAllowance, 2)}%</strong>.</>}
                         </span>
                       ) : (
                         <span>
-                          Supplier short by <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> from the requested PO quantity — received {formatNumber(qtyReceived)} {selectedLineItem?.uom || ''} of ordered {formatNumber(qtyOrdered)} {selectedLineItem?.uom || ''} ({formatNumber(supplyNotice.diff)} {selectedLineItem?.uom || ''} short).
+                          Supplier short by <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> from the requested PO quantity — received {formatCount(qtyReceived)} {selectedLineItem?.uom || ''} of ordered {formatCount(qtyOrdered)} {selectedLineItem?.uom || ''} ({formatCount(supplyNotice.diff)} {selectedLineItem?.uom || ''} short).
                           {itemAllowance != null && <> Item allowance: <strong>{formatNumber(itemAllowance, 2)}%</strong>.</>}
                         </span>
                       )
@@ -518,7 +518,7 @@ const TrimsQCInspection = () => {
                       GRN Quantity Verdict
                     </Text>
                     <Text type="secondary" style={{ fontSize: 12 }}>
-                      Does the physical count match this GRN&apos;s received quantity ({formatNumber(qtyChecked)})? Mark Short if pieces are missing in this lot.
+                      Does the physical count match this GRN&apos;s received quantity ({formatCount(qtyChecked)})? Mark Short if pieces are missing in this lot.
                     </Text>
                   </div>
                   <Segmented
