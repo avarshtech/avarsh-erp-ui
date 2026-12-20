@@ -60,6 +60,10 @@ const CuttingPoList = lazyRoute(() => import('./pages/po/cutting/CuttingPoList')
 const CuttingPoForm = lazyRoute(() => import('./pages/po/cutting/CuttingPoForm'));
 const WorkOrderList = lazyRoute(() => import('./pages/po/workorder/WorkOrderList'));
 const WorkOrderForm = lazyRoute(() => import('./pages/po/workorder/WorkOrderForm'));
+// Work Order Print and Trims Card (CR-WOP-001)
+const WoDocList = lazyRoute(() => import('./pages/po/workorderdocs/WoDocList'));
+const WoDocWorkspace = lazyRoute(() => import('./pages/po/workorderdocs/WoDocWorkspace'));
+const WoDocSettingsPage = lazyRoute(() => import('./pages/po/workorderdocs/WoDocSettingsPage'));
 const FinishingPoList = lazyRoute(() => import('./pages/po/finishing/FinishingPoList'));
 const FinishingPoGenerateWizard = lazyRoute(() => import('./pages/po/finishing/FinishingPoGenerateWizard'));
 const FinishingPoForm = lazyRoute(() => import('./pages/po/finishing/FinishingPoForm'));
@@ -337,6 +341,9 @@ const ThemedApp = () => {
             <Route path="purchase-orders/work-order/list" element={<PermissionRoute module="work-order" operation="view"><Suspense fallback={<PageSkeleton />}><WorkOrderList /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/work-order/new" element={<PermissionRoute module="work-order" operation="add"><Suspense fallback={<PageSkeleton />}><WorkOrderForm /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/work-order/edit/:id" element={<PermissionRoute module="work-order" operation="update"><Suspense fallback={<PageSkeleton />}><WorkOrderForm /></Suspense></PermissionRoute>} />
+            <Route path="purchase-orders/work-order-docs/list" element={<PermissionRoute module="work-order-docs" operation="view"><Suspense fallback={<PageSkeleton />}><WoDocList /></Suspense></PermissionRoute>} />
+            <Route path="purchase-orders/work-order-docs/work-order/:workOrderId" element={<PermissionRoute module="work-order-docs" operation="view"><Suspense fallback={<PageSkeleton />}><WoDocWorkspace /></Suspense></PermissionRoute>} />
+            <Route path="purchase-orders/work-order-docs/settings" element={<PermissionRoute module="work-order-docs" operation="view"><Suspense fallback={<PageSkeleton />}><WoDocSettingsPage /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/finishing-po/list" element={<PermissionRoute module="finishing-po" operation="view"><Suspense fallback={<PageSkeleton />}><FinishingPoList /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/finishing-po/new" element={<PermissionRoute module="finishing-po" operation="add"><Suspense fallback={<PageSkeleton />}><FinishingPoGenerateWizard /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/finishing-po/edit/:id" element={<PermissionRoute module="finishing-po" operation="update"><Suspense fallback={<PageSkeleton />}><FinishingPoForm /></Suspense></PermissionRoute>} />

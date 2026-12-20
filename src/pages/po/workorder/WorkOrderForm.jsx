@@ -25,6 +25,7 @@ import {
   getPpApprovalStatus, setPpApprovalStatus, getSewingLines,
 } from '../../../services/po/production/productionLookupService';
 import { getApprovedCuttingPos } from '../../../services/po/production/cuttingPoService';
+import { CAD_WASTAGE_BASIS_OPTIONS } from '../../../utils/workOrderDocConstants';
 import {
   getWorkOrder, createWorkOrder, updateWorkOrder, changeWorkOrderStatus, getWorkOrderCoverage,
   getWorkOrderJobWorkGaps,
@@ -44,6 +45,7 @@ const WorkOrderForm = () => {
   const { message, modal } = App.useApp();
   const [form] = Form.useForm();
   const unitType = Form.useWatch('processingUnitType', form);
+  const cadBasis = Form.useWatch('cadWastageBasis', form);
 
   const [orders, setOrders] = useState([]);
   const [order, setOrder] = useState(null);
@@ -143,6 +145,7 @@ const WorkOrderForm = () => {
         plannedDeliveryDate: wo.plannedDeliveryDate ? dayjs(wo.plannedDeliveryDate) : null,
         processingUnitType: wo.processingUnitType, processingUnitId: wo.processingUnitId, processingUnitName: wo.processingUnitName,
         sewingLineId: wo.sewingLineId, samMinutes: wo.samMinutes, targetDailyOutput: wo.targetDailyOutput, remarks: wo.remarks,
+        cadWastageBasis: wo.cadWastageBasis, cadWastagePct: wo.cadWastagePct,
       });
     }).catch((e) => {
       // The work order, its order or its cutting POs could not be read: nothing to edit, so back to the list (U183)
@@ -221,6 +224,9 @@ const WorkOrderForm = () => {
     consumptionVariance: +computeVariancePercent(cuttingPo?.cadConsumptionPerPc, cuttingPo?.bomConsumptionPerPc).toFixed(2),
     garmentProcesses: order.garmentProcesses || [],
     consumptionOverrideNote: null, items, remarks: values.remarks,
+    // Whether the CAD marker consumption already includes wastage (Work Order Print VAL-12)
+    cadWastageBasis: values.cadWastageBasis ?? null,
+    cadWastagePct: values.cadWastageBasis === 'INCLUDED' ? values.cadWastagePct : null,
   });
 
   const save = async (submit) => {
@@ -331,6 +337,16 @@ const WorkOrderForm = () => {
           <Form.Item name="sewingLineId" label="Sewing Line"><FormSelect placeholder="Select line" options={lines} allowClear /></Form.Item>
           <Form.Item name="samMinutes" label="SAM (mins)"><FormInputNumber /></Form.Item>
           <Form.Item name="targetDailyOutput" label="Target / Day"><FormInputNumber variant="quantity" uom="pcs" /></Form.Item>
+        </FormSection>
+        <FormSection title="CAD Marker Wastage" columns={2}>
+          <Form.Item name="cadWastageBasis" label="CAD consumption wastage">
+            <FormSelect allowClear placeholder="Not recorded" options={CAD_WASTAGE_BASIS_OPTIONS} />
+          </Form.Item>
+          {cadBasis === 'INCLUDED' && (
+            <Form.Item name="cadWastagePct" label="Wastage included (%)" rules={[{ required: true, message: 'Required' }]}>
+              <FormInputNumber variant="percentage" min={0.01} max={100} />
+            </Form.Item>
+          )}
         </FormSection>
         <FormSection title="Other" columns={1}>
           <Form.Item name="remarks" label="Remarks"><Input.TextArea rows={1} maxLength={300} /></Form.Item>

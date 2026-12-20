@@ -246,6 +246,23 @@ export const SCREENS = [
     path: '/purchase-orders/work-order/list',
     routes: ['/purchase-orders/work-order/list', '/purchase-orders/work-order/new', '/purchase-orders/work-order/edit/:id'],
     ops: [...STANDARD_OPERATIONS, 'approve'] },
+  // Work Order Print and Trims Card (CR-WOP-001): add generates, update submits, picks images, withdraws and issues,
+  // verify checks, approve signs off, receive is the factory's acknowledgement, override changes a fabric's CAD
+  // consumption. The module settings are a superuser's.
+  { id: 'work-order-docs', name: 'WO Prints & Trims Cards', section: 'purchase', kind: 'screen',
+    path: '/purchase-orders/work-order-docs/list',
+    routes: ['/purchase-orders/work-order-docs/list', '/purchase-orders/work-order-docs/work-order/:workOrderId',
+      '/purchase-orders/work-order-docs/settings'],
+    ops: ['view', 'add', 'update', 'verify', 'approve', 'receive', 'override'],
+    opLabels: {
+      add: 'Generate',
+      update: 'Submit / issue / choose images',
+      verify: 'Check',
+      approve: 'Approve / return to draft',
+      receive: 'Acknowledge receipt',
+      override: 'Override fabric consumption',
+    },
+    description: 'Controlled Work Order Prints and Trims Cards: generate, review, approve and issue to the factory.' },
   { id: 'finishing-po', name: 'Finishing PO', section: 'purchase', kind: 'screen',
     path: '/purchase-orders/finishing-po/list',
     routes: ['/purchase-orders/finishing-po/list', '/purchase-orders/finishing-po/new', '/purchase-orders/finishing-po/edit/:id'],

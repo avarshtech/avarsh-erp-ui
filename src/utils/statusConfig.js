@@ -20,6 +20,7 @@ import { PO_STATUS } from './poStatusConstants';
 import { BOM_STATUS } from './bomConstants';
 import { GRN_STATUS, QC_STATUS, STOCK_STATUS } from './inventoryConstants';
 import { PROD_PO_STATUS } from './productionConstants';
+import { WO_REV_STATUS } from './workOrderDocConstants';
 import { SR_STATUS, SAMPLE_INVOICE_STATUS } from './sampleRequestConstants';
 import {
   PACKING_ENTRY_STATUS,
@@ -223,6 +224,16 @@ export const PRODUCTION_PO_STATUS_CONFIG = {
   [PROD_PO_STATUS.REJECTED]:         { color: 'red',        icon: CloseCircleOutlined },
   [PROD_PO_STATUS.CANCELLED]:        { color: 'volcano',    icon: StopOutlined },
   [PROD_PO_STATUS.REFERRED_BACK]:    { color: 'orange',     icon: UndoOutlined },
+};
+
+// ==================== WORK ORDER PRINT / TRIMS CARD REVISION STATUS CONFIG ====================
+export const WO_DOC_STATUS_CONFIG = {
+  [WO_REV_STATUS.DRAFT]:        { color: 'default',    icon: FileTextOutlined },
+  [WO_REV_STATUS.UNDER_REVIEW]: { color: 'processing', icon: ClockCircleOutlined },
+  [WO_REV_STATUS.APPROVED]:     { color: 'green',      icon: CheckCircleOutlined },
+  [WO_REV_STATUS.ISSUED]:       { color: 'cyan',       icon: SendOutlined },
+  [WO_REV_STATUS.SUPERSEDED]:   { color: 'default',    icon: SwapOutlined },
+  [WO_REV_STATUS.CANCELLED]:    { color: 'volcano',    icon: StopOutlined },
 };
 
 

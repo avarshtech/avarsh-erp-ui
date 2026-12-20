@@ -404,11 +404,12 @@ const MainLayoutInner = () => {
       key: "/purchase-orders",
       icon: <ShoppingOutlined />,
       label: "Purchase Orders",
-      moduleId: ["purchase-orders", "cutting-po", "work-order", "finishing-po", "cut-panel-po", "garment-process-po"],
+      moduleId: ["purchase-orders", "cutting-po", "work-order", "work-order-docs", "finishing-po", "cut-panel-po", "garment-process-po"],
       children: [
         { key: "/purchase-orders/supplier-po/list", label: "Supplier PO", moduleId: "purchase-orders" },
         { key: "/purchase-orders/cutting-po/list", label: "Cutting PO", moduleId: "cutting-po" },
         { key: "/purchase-orders/work-order/list", label: "Work Orders", moduleId: "work-order" },
+        { key: "/purchase-orders/work-order-docs/list", label: "WO Prints & Trims Cards", moduleId: "work-order-docs" },
         { key: "/purchase-orders/finishing-po/list", label: "Finishing PO", moduleId: "finishing-po" },
         { key: "/purchase-orders/cut-panel-po/list", label: "Cut Panel PO", moduleId: "cut-panel-po" },
         { key: "/purchase-orders/garment-process-po/list", label: "Garment Process PO", moduleId: "garment-process-po" },
@@ -719,6 +720,8 @@ const MainLayoutInner = () => {
     if (path.startsWith('/bom/new') || path.startsWith('/bom/edit')) return ['/bom/list'];
     if (path.startsWith('/purchase-orders/supplier-po')) return ['/purchase-orders/supplier-po/list'];
     if (path.startsWith('/purchase-orders/cutting-po')) return ['/purchase-orders/cutting-po/list'];
+    // before work-order: the documents' paths start with it too
+    if (path.startsWith('/purchase-orders/work-order-docs')) return ['/purchase-orders/work-order-docs/list'];
     if (path.startsWith('/purchase-orders/work-order')) return ['/purchase-orders/work-order/list'];
     if (path.startsWith('/purchase-orders/finishing-po')) return ['/purchase-orders/finishing-po/list'];
     if (path.startsWith('/purchase-orders/cut-panel-po')) return ['/purchase-orders/cut-panel-po/list'];

@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
 import { App, Table, Card, Space } from 'antd';
+import { FileTextOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../../components/PageHeader';
 import PermissionGuard from '../../../components/PermissionGuard';
@@ -21,6 +22,7 @@ import { listWorkOrders, getWorkOrder } from '../../../services/po/production/wo
 import { printWorkOrder } from '../../../utils/workOrderPdfGenerator';
 import { useBranchColumn } from '../../../components/branch/BranchField';
 import { formatAmount, formatCount, formatDate } from '../../../utils/formatters';
+import { woDocsWorkspacePath } from '../../../utils/workOrderDocConstants';
 
 const STATUS_OPTIONS = Object.values(PROD_PO_STATUS).map((v) => ({ value: v, label: getStatusLabel(v) }));
 const poValue = (r) => (r.items || []).reduce((s, i) => s + (i.plannedQty || 0) * (i.ratePerPiece || 0), 0);
@@ -66,7 +68,7 @@ const WorkOrderList = () => {
     { title: 'PO Value', key: 'poValue', width: 120, align: 'right', render: (_, r) => formatAmount(poValue(r), { prefix: '₹ ', minDecimals: 2 }) },
     { title: 'Status', dataIndex: 'status', width: 150, align: 'center',
       render: (s) => <StatusTag status={s} config={PRODUCTION_PO_STATUS_CONFIG} getLabel={getStatusLabel} /> },
-    { title: 'Actions', key: 'actions', width: 140, fixed: 'right',
+    { title: 'Actions', key: 'actions', width: 175, fixed: 'right',
       // a cancelled PO has nothing left to do: open it from its number instead
       render: (_, r) => (r.status === PROD_PO_STATUS.CANCELLED ? null : (
         <Space size={0}>
@@ -75,6 +77,11 @@ const WorkOrderList = () => {
           <ActionButton action="print" disabled={isPrintBlocked(r.status)}
             tooltip={isPrintBlocked(r.status) ? PRINT_BLOCKED_TIP : undefined}
             onClick={() => printRow(r)} />
+          {/* the Work Order Print and Trims Card made from this work order (CR-WOP-001) */}
+          <PermissionGuard module="work-order-docs" operation="view">
+            <ActionButton action="custom" icon={<FileTextOutlined />} tooltip="WO Print & Trims Card"
+              onClick={() => navigate(woDocsWorkspacePath(r.id))} />
+          </PermissionGuard>
           {EDITABLE_STATUSES.includes(r.status) && (
             <PermissionGuard module="work-order" operation="update">
               <ActionButton action="edit" onClick={() => navigate(`/purchase-orders/work-order/edit/${r.id}`)} />

@@ -46,6 +46,12 @@ export const getWorkOrderJobWorkGaps = async (orderId) => {
   return data || [];
 };
 
+/** Whether the CAD marker's consumption includes wastage: { cadWastageBasis: INCLUDED|EXCLUDED, cadWastagePct }. */
+export const setWorkOrderCadWastage = async (id, payload) => {
+  const { data } = await axiosInstance.patch(`${BASE}/${id}/cad-wastage`, payload);
+  return data;
+};
+
 export const getWorkOrderCoverage = async (orderId, excludeId) => {
   const { data } = await axiosInstance.get(`${BASE}/coverage`, { params: { orderId, excludeId } });
   return data;
