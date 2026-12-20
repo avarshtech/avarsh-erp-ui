@@ -7,6 +7,15 @@ export const searchBoms = async (params = {}) => {
   return response.data;
 };
 
+/**
+ * The generic template a new BOM opens with: Fabric, then Trims components, in order.
+ * @returns {Promise<Array<{code: string, section: 'FABRIC'|'TRIMS', seq: number, name: string}>>}
+ */
+export const getTemplateComponents = async (config = {}) => {
+  const response = await axiosInstance.get(`${BASE_URL}/template-components`, config);
+  return response.data;
+};
+
 export const getBomById = async (id) => {
   const response = await axiosInstance.get(`${BASE_URL}/${id}`);
   return response.data;

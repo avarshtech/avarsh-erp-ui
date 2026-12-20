@@ -59,6 +59,10 @@ test.describe('Session 4 — BOM', () => {
         await fillBomLine(page, idx, line);
       }
 
+      // Create BOM needs every generic-template component marked (BOM CR 2026-12-20); this
+      // journey's lines are added with + Add Line, so the template's components are not needed.
+      await page.getByRole('button', { name: 'Mark the rest Not available' }).click();
+
       await page.locator('button').filter({ hasText: /^Create BOM$/ }).first().click();
 
       // Validation failures surface as transient message.warning toasts. Capture them

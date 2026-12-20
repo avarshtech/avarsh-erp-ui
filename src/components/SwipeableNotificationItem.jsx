@@ -33,6 +33,9 @@ const NOTIFICATION_TYPE_CONFIG = {
   COSTING_APPROVAL_REQUEST: { icon: <DollarOutlined />, color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.1)' },
   COSTING_UPDATE: { icon: <DollarOutlined />, color: '#22c55e', bg: 'rgba(34, 197, 94, 0.1)' },
   BOM_UPDATE: { icon: <ToolOutlined />, color: '#14b8a6', bg: 'rgba(20, 184, 166, 0.1)' },
+  // BOM alerts: pending template components on a BOM, an order still without a BOM
+  BOM_COMPONENTS_PENDING: { icon: <WarningOutlined />, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)' },
+  BOM_OVERDUE: { icon: <ClockCircleOutlined />, color: '#f97316', bg: 'rgba(249, 115, 22, 0.1)' },
   GRN_UPDATE: { icon: <InboxOutlined />, color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.1)' },
   // Export Documentation (category EXPORT_DOCS). Without these the rows fall back to
   // GENERAL_ALERT — a legible icon, but every export event would look alike.

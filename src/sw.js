@@ -171,6 +171,12 @@ const NOTIFICATION_ACTIONS = {
   BOM_UPDATE: [
     { action: 'view', title: '\uD83D\uDCC4 View BOM', icon: '/icons/action-view.png' },
   ],
+  BOM_COMPONENTS_PENDING: [
+    { action: 'view', title: '\uD83D\uDCC4 View BOM', icon: '/icons/action-view.png' },
+  ],
+  BOM_OVERDUE: [
+    { action: 'view', title: '\uD83D\uDCC4 Create BOM', icon: '/icons/action-view.png' },
+  ],
   GRN_UPDATE: [
     { action: 'view', title: '\uD83D\uDCC4 View GRN', icon: '/icons/action-view.png' },
   ],
@@ -189,6 +195,8 @@ const NOTIFICATION_CATEGORY = {
   COSTING_APPROVAL_REQUEST: 'Costing',
   COSTING_UPDATE: 'Costing',
   BOM_UPDATE: 'BOM',
+  BOM_COMPONENTS_PENDING: 'BOM',
+  BOM_OVERDUE: 'BOM',
   GRN_UPDATE: 'GRN',
   EXPORT_PL_FINALISED: 'Export Docs',
   EXPORT_PL_CANCELLED: 'Export Docs',

@@ -77,6 +77,9 @@ import { ActionButton, DeleteConfirm, SectionAddButton } from '../../components/
 import { FormSection } from '../../components/form';
 import RecentSuggestionsButton from '../../components/RecentSuggestionsButton';
 import PageHeader from '../../components/PageHeader';
+import BomTemplatePanel from './template/BomTemplatePanel';
+import useBomTemplate from './template/useBomTemplate';
+import { isBlankLine, sectionCategory, shortNames, unchosenComponents } from './template/bomTemplate';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -249,6 +252,9 @@ const BOMForm = () => {
 
   // ── Section B: BOM Lines ─────────────────────────────────────────
   const [lines, setLines] = useState([createEmptyLine()]);
+  // The generic template's choices (BOM CR): component code → Available (true) / Not available
+  // (false). A new BOM starts with none chosen; a BOM saved before the template has null and no panel.
+  const [templateSelections, setTemplateSelections] = useState(isEdit ? null : {});
 
   // ── Dropdown options (fetched from APIs) ─────────────────────────
   const [metaData, setMetaData] = useState([]);  // category → subCategory → itemType hierarchy
@@ -346,6 +352,7 @@ const BOMForm = () => {
         setOrderQty(bom.orderQty);
         savedOrderQtyRef.current = bom.orderQty;
         setRemarks(bom.remarks || '');
+        setTemplateSelections(bom.templateSelections ?? null);
 
         if (bom.lines?.length > 0) {
           // Step 1: Map lines from BOM response
@@ -398,6 +405,7 @@ const BOMForm = () => {
               _cadFileId: null,
               isPoGenerated: l.isPoGenerated || false,
               remarks: l.remarks || '',
+              templateComponent: l.templateComponent || null,
             };
           });
           // Step 2: Bulk fetch item details (variants, UOM, itemTypeId) before rendering
@@ -1135,6 +1143,44 @@ const BOMForm = () => {
     [],
   );
 
+  // ── Generic template (BOM CR) ───────────────────────────────────
+  const template = useBomTemplate(Boolean(templateSelections));
+  const templateShown = Boolean(templateSelections && orderId && template.components.length);
+  const componentByCode = useMemo(
+    () => new Map(template.components.map((c) => [c.code, c])),
+    [template.components],
+  );
+
+  const selectComponent = useCallback((code, value) => {
+    setTemplateSelections((prev) => ({ ...(prev || {}), [code]: value }));
+    setIsDirty(true);
+  }, []);
+
+  const selectRestOfTemplate = useCallback((value) => {
+    setTemplateSelections((prev) => {
+      const next = { ...(prev || {}) };
+      unchosenComponents(template.components, next).forEach((c) => { next[c.code] = value; });
+      return next;
+    });
+    setIsDirty(true);
+  }, [template.components]);
+
+  // An item for a component: the untouched first line takes it, otherwise a new line is added,
+  // already in the component's Fabric or Trims category
+  const addComponentItem = useCallback((component) => {
+    const category = sectionCategory(metaData, component.section);
+    const linked = {
+      templateComponent: component.code,
+      ...(category ? { categoryId: category.id, categoryName: category.name } : {}),
+    };
+    setLines((prev) => {
+      const blank = prev.findIndex(isBlankLine);
+      if (blank >= 0) return prev.map((l, i) => (i === blank ? { ...l, ...linked } : l));
+      return [...prev, { ...createEmptyLine(), ...linked }];
+    });
+    setIsDirty(true);
+  }, [metaData]);
+
   // ==================== TOTAL QTY CALCULATION ====================
 
   const computeTotalQty = useCallback(
@@ -1260,7 +1306,8 @@ const BOMForm = () => {
   const buildPayload = (status) => {
     // Every figure below is computed from the line being mapped. Reading lines[idx] here took the
     // figures of a different line once a PO-generated line had been filtered out ahead of it (U028).
-    const cleanLines = lines.filter((l) => !l.isPoGenerated).map((line) => {
+    // On a template BOM an untouched line is left out, so the first, empty line never blocks a save
+    const cleanLines = lines.filter((l) => !l.isPoGenerated && !(templateSelections && isBlankLine(l))).map((line) => {
       const { key, availableVariants, primaryUom, primaryUomId, secondaryUom, secondaryUomId, itemName: _in, categoryName: _cn, subCategoryName: _sn, itemTypeName: _itn, colorInvalid: _ci, overrideBaseQty: _obq, overrideBaseQtyColor: _obqc, _savedBaseQty, _cadUploading, _cadFileName, _cadFileId, _cadStagedFile, _cadToDelete, variants: _v, categoryId: _cid, subCategoryId: _scid, isPoGenerated: _ipg, _processNames, ...rest } = line;
       return ({
       ...rest,
@@ -1311,6 +1358,7 @@ const BOMForm = () => {
       status,
       remarks,
       lines: cleanLines,
+      templateSelections,
     };
   };
 
@@ -1334,7 +1382,15 @@ const BOMForm = () => {
       errors.push('Order number has not been verified — click outside the field or press Enter to look it up');
       return { valid: false, errors };
     }
-    if (lines.length === 0) {
+    // Create / Update BOM needs every template component marked; a draft does not
+    const unchosen = mode === 'submit' ? unchosenComponents(template.components, templateSelections) : [];
+    if (unchosen.length > 0) {
+      errors.push(`Mark every template component Available or Not available before ${isEdit ? 'Update' : 'Create'} BOM: ${unchosen.length} not chosen (${shortNames(unchosen)}).`);
+    }
+    // A template BOM may be saved as a draft before any item is added (BOM CR R3); its untouched
+    // lines are not saved, so they are not checked either
+    const skipBlank = (l) => Boolean(templateSelections) && isBlankLine(l);
+    if (lines.filter((l) => !skipBlank(l)).length === 0 && !(mode === 'draft' && templateSelections)) {
       errors.push('At least one BOM line is required.');
       return { valid: false, errors };
     }
@@ -1342,7 +1398,7 @@ const BOMForm = () => {
     lines.forEach((l, idx) => {
       // A PO-locked line is neither sent nor editable, so it cannot block a save (an
       // order change after the PO, e.g. a new size, would otherwise freeze the BOM).
-      if (l.isPoGenerated) return;
+      if (l.isPoGenerated || skipBlank(l)) return;
       const n = idx + 1;
       const cMode = l.consumptionMode || 'SIMPLE';
       const isMatrixMode = cMode === CONSUMPTION_MODE.SIZE_WISE || cMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
@@ -1485,7 +1541,7 @@ const BOMForm = () => {
     //    in the payload is paired, in payload order, with the new saved lines; then only the
     //    pairs whose local line holds a staged file upload. Pairing only the lines with a file
     //    against every new saved line mismatched whenever a new line (any trims line) had none.
-    const newLocalLines = lines.filter((l) => !l.id && !l.isPoGenerated);
+    const newLocalLines = lines.filter((l) => !l.id && !l.isPoGenerated && !(templateSelections && isBlankLine(l)));
     if (newLocalLines.some((l) => l._cadStagedFile)) {
       const newSavedLines = (savedBom?.lines || []).filter((sl) => sl.id && !priorLineIds.has(sl.id));
       if (newSavedLines.length !== newLocalLines.length) {
@@ -1640,19 +1696,30 @@ const BOMForm = () => {
         title: 'Category',
         dataIndex: 'categoryId',
         width: 160,
-        render: (value, record) => (
-          <Select
-            id={`bom-${record.key}-category`}
-            placeholder={!orderId ? 'Enter order first' : 'Category'}
-            style={{ width: '100%' }}
-            size="small"
-            value={value || undefined}
-            onChange={(v) => handleCategoryChange(record.key, v)}
-            options={metaData.map((c) => ({ value: c.id, label: c.name }))}
-            showSearch={{ optionFilterProp: 'label' }}
-            disabled={!orderId || record.isPoGenerated}
-          />
-        ),
+        render: (value, record) => {
+          // A line added for a template component names it under its category
+          const component = record.templateComponent ? componentByCode.get(record.templateComponent) : null;
+          return (
+            <>
+              <Select
+                id={`bom-${record.key}-category`}
+                placeholder={!orderId ? 'Enter order first' : 'Category'}
+                style={{ width: '100%' }}
+                size="small"
+                value={value || undefined}
+                onChange={(v) => handleCategoryChange(record.key, v)}
+                options={metaData.map((c) => ({ value: c.id, label: c.name }))}
+                showSearch={{ optionFilterProp: 'label' }}
+                disabled={!orderId || record.isPoGenerated}
+              />
+              {record.templateComponent && (
+                <Tag color="geekblue" style={{ marginTop: 4, marginInlineEnd: 0 }} data-testid="bom-line-component">
+                  {component?.name || record.templateComponent}
+                </Tag>
+              )}
+            </>
+          );
+        },
       },
       // 3. Sub Category
       {
@@ -2566,6 +2633,19 @@ const BOMForm = () => {
         }
       >
         <div style={!orderId ? { opacity: 0.4, pointerEvents: 'none' } : undefined}>
+        {templateShown && (
+          <BomTemplatePanel
+            components={template.components}
+            selections={templateSelections}
+            lines={lines}
+            pendingOnly={template.pendingOnly}
+            onPendingOnlyChange={template.setPendingOnly}
+            onSelect={selectComponent}
+            onSelectRest={selectRestOfTemplate}
+            onAddItem={addComponentItem}
+            canEdit={canSave}
+          />
+        )}
         <ConfigProvider
           theme={{
             components: {
@@ -2586,6 +2666,7 @@ const BOMForm = () => {
             size="small"
             bordered
             rowClassName={rowClassName}
+            locale={templateShown ? { emptyText: 'No items yet: use Add item on an Available component above, or + Add Line' } : undefined}
           />
         </ConfigProvider>
         </div>
