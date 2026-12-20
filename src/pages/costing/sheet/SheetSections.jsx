@@ -4,6 +4,7 @@ import { getCurrencySymbol } from '../../../utils/orderConstants';
 import { useSheet } from './CostingSheetContext';
 import SectionGrid from './grid/SectionGrid';
 import PerSizePanel from './price/PerSizePanel';
+import CopyTrimsPanel from './CopyTrimsPanel';
 
 const { Text } = Typography;
 
@@ -76,6 +77,7 @@ export default function SheetSections() {
       label: heading('Section C — Trims / Accessories Cost Breakup', '#8b5cf6', totals.accessories, c),
       children: (
         <>
+          <CopyTrimsPanel />
           <Text strong style={{ display: 'block', marginBottom: 8 }}>C.1 — Local Accessories</Text>
           <SectionGrid sectionKey="localTrim" color="#8b5cf6" />
           <Divider style={{ margin: '16px 0' }} />

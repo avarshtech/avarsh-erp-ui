@@ -69,8 +69,10 @@ export const getCostSheetById = async (id) => {
  * @param {string} costingId - Costing ID string
  * @returns {Promise<Object>} CostSheetResponse
  */
-export const getCostSheetByCostingId = async (costingId) => {
+export const getCostSheetByCostingId = async (costingId, config = {}) => {
+  // `config` carries request options such as { silent: true } for a lookup the caller words itself
   const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/by-costing-id`, {
+    ...config,
     params: { costingId },
   });
   return response.data;
