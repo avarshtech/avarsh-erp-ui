@@ -1,7 +1,7 @@
-import { Col, InputNumber, Row, Typography } from 'antd';
-import { getCurrencySymbol } from '../../../../utils/orderConstants';
-import { numericInputProps } from '../../../../utils/inputHelpers';
+import { App, Button, Col, InputNumber, Row, Typography } from 'antd';
+import { numericInputProps, signedNumericInputProps } from '../../../../utils/inputHelpers';
 import { useSheet } from '../CostingSheetContext';
+import { profitToMeetTarget } from '../model/costCalculator';
 
 const { Text } = Typography;
 
@@ -15,15 +15,27 @@ function Field({ label, children }) {
 }
 
 /**
- * Agent commission, profit and target price. A target price drives the profit % (shown in the
- * profit field); typing a profit % clears the target.
+ * Agent commission, profit and target price. The profit % is the one typed, and may be negative:
+ * a costing at a loss still saves. The target is in USD, a reference the final price (USD) is
+ * compared with; "Set profit to meet target" fills the profit % from it only when asked.
  */
 export default function CommercialInputs() {
-  const { sheet, dispatch, totals, header } = useSheet();
+  const { message } = App.useApp();
+  const { sheet, dispatch, totals } = useSheet();
   const { commercial } = sheet;
   const set = (patch) => dispatch({ type: 'SET_COMMERCIAL', patch });
-  // The profit % on screen was worked out from the target, not typed: say so where it is shown
-  const fromTarget = Number(commercial.targetPrice) > 0 && totals.making > 0;
+  const hasTarget = Number(commercial.targetPrice) > 0;
+
+  const meetTarget = () => {
+    const pct = profitToMeetTarget(totals, commercial.targetPrice);
+    if (pct == null) {
+      message.warning('Add the costs and the exchange rate first: the profit that meets the target cannot be worked out yet.');
+    } else if (pct < -100 || pct > 100) {
+      message.warning(`Meeting the target needs ${pct}% profit, outside the -100% to 100% a profit can be.`);
+    } else {
+      set({ profitPct: pct });
+    }
+  };
 
   return (
     <Row gutter={8} align="bottom" data-genie-anchor="commercials">
@@ -32,21 +44,19 @@ export default function CommercialInputs() {
           style={{ width: '100%' }} suffix="%" onChange={(v) => set({ agentCommissionPct: v })} {...numericInputProps} />
       </Field>
       <Field label="Profit %">
-        <InputNumber name="profitPct" value={totals.profitPct} min={0} max={100} step={0.5}
-          style={{ width: '100%' }} suffix="%" onChange={(v) => set({ profitPct: v, targetPrice: '' })} {...numericInputProps} />
+        <InputNumber name="profitPct" value={totals.profitPct} min={-100} max={100} step={0.5}
+          status={totals.profitPct < 0 ? 'warning' : undefined}
+          style={{ width: '100%' }} suffix="%" onChange={(v) => set({ profitPct: v })} {...signedNumericInputProps} />
       </Field>
-      <Field label={`Target (${getCurrencySymbol(header.currency)})`}>
+      <Field label="Target ($)">
         <InputNumber name="targetPrice" value={commercial.targetPrice} min={0} step={0.01} placeholder="Optional"
-          style={{ width: '100%' }} onChange={(v) => set({ targetPrice: v })} {...numericInputProps} />
+          style={{ width: '100%' }} prefix="$" onChange={(v) => set({ targetPrice: v })} {...numericInputProps} />
       </Field>
-      {fromTarget && (
-        <Col span={24} data-testid="profit-from-target-hint">
-          <Text type={totals.profitPct < 0 ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
-            {totals.profitPct < 0
-              ? `The target is below the making cost: it leaves ${totals.profitPct}% profit.`
-              : `Profit % is worked out from the target price (${totals.profitPct}%).`}
-            {' '}Typing a profit % removes the target.
-          </Text>
+      {hasTarget && (
+        <Col span={24} style={{ textAlign: 'right' }}>
+          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={meetTarget} data-testid="profit-to-target">
+            Set profit to meet target
+          </Button>
         </Col>
       )}
     </Row>

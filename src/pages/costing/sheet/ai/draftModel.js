@@ -138,7 +138,7 @@ export function toSheetRow(row, choice, costingCurrency) {
  * The header values the draft offers, each ticked by default only when the sheet's own field is
  * still empty — an AI reading never silently overwrites what the user already chose.
  */
-export function headerOffers(header, { values, commercial, costingCurrency }) {
+export function headerOffers(header, { values, commercial }) {
   if (!header) return [];
   const offers = [];
   if (header.matchedBuyerId) {
@@ -157,10 +157,11 @@ export function headerOffers(header, { values, commercial, costingCurrency }) {
   }
   if (header.profitPct != null) offers.push({ key: 'profitPct', label: 'Profit', text: `${header.profitPct}%`, on: !Number(commercial.profitPct) });
   if (header.targetPrice != null) {
-    const fits = !header.quoteCurrency || header.quoteCurrency === costingCurrency;
+    // The sheet's target is in USD, whatever the costing currency.
+    const fits = !header.quoteCurrency || header.quoteCurrency === 'USD';
     offers.push({
       key: 'targetPrice', label: 'Target price', text: `${header.targetPrice} ${header.quoteCurrency || ''}`.trim(),
-      on: fits && !commercial.targetPrice, disabled: !fits, hint: fits ? undefined : `The sheet's target is in ${costingCurrency}`,
+      on: fits && !commercial.targetPrice, disabled: !fits, hint: fits ? undefined : "The sheet's target is in USD",
     });
   }
   return offers;

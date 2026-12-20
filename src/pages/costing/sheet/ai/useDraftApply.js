@@ -45,7 +45,7 @@ export default function useDraftApply() {
 
     const commercial = {};
     if (picks.agentCommissionPct) commercial.agentCommissionPct = Number(header.agentCommissionPct);
-    if (picks.profitPct) Object.assign(commercial, { profitPct: Number(header.profitPct), targetPrice: '' });
+    if (picks.profitPct) commercial.profitPct = Number(header.profitPct);
     if (picks.targetPrice) commercial.targetPrice = Number(header.targetPrice);
     if (Object.keys(commercial).length) dispatch({ type: 'SET_COMMERCIAL', patch: commercial });
     else if (Object.keys(patch).length) dispatch({ type: 'MARK_DIRTY' });

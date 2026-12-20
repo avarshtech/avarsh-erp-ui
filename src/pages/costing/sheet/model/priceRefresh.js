@@ -1,7 +1,9 @@
 import { sameUom } from '../../../../utils/uomConversions';
 import { recalcRow } from './rowFactory';
 
-const RATE_FIELD = { fabric: 'fabricPrice', localTrim: 'cost', importedTrim: 'costUsd' };
+const RATE_FIELD = { fabric: 'fabricPrice', importFabric: 'fabricPrice', localTrim: 'cost', importedTrim: 'costUsd' };
+// Sections whose rates are in USD whatever the costing currency
+const USD_SECTIONS = ['importFabric', 'importedTrim'];
 
 /**
  * The fresh rate for a row, or null to keep the one it has. A purchase-order price is what was
@@ -26,7 +28,7 @@ export function applyLastPrices(sections, lastPrices, costingCurrency) {
   let updated = 0;
   const next = { ...sections };
   Object.entries(RATE_FIELD).forEach(([key, field]) => {
-    const rateCurrency = key === 'importedTrim' ? 'USD' : costingCurrency;
+    const rateCurrency = USD_SECTIONS.includes(key) ? 'USD' : costingCurrency;
     next[key] = (sections[key] || []).map((row) => {
       const rate = freshRate(byVariant.get(row.variantId), rateCurrency, row);
       if (rate == null || rate === Number(row[field])) return row;

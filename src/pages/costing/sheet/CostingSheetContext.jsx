@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useReducer, useState }
 import { Form } from 'antd';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import { initialSheet, isDirty, sheetReducer, undoHeader } from './model/sheetReducer';
-import { computeTotals } from './model/costCalculator';
+import { computeTotals, lossWarning } from './model/costCalculator';
 import useSheetMasters from './hooks/useSheetMasters';
 import useVariantOptions from './hooks/useVariantOptions';
 import useBuyerStyles from './hooks/useBuyerStyles';
@@ -86,7 +86,8 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
     clearLocalDraft();
   }, [uploadAttachments, uploadImage, clearLocalDraft]);
 
-  const save = useSheetSave({ form, persist, meta, dirty, sections: sheet.sections, afterSave, clearDirty, instanceKey });
+  const loss = useMemo(() => lossWarning(totals, sheet.commercial.targetPrice), [totals, sheet.commercial.targetPrice]);
+  const save = useSheetSave({ form, persist, meta, dirty, sections: sheet.sections, afterSave, clearDirty, instanceKey, loss });
   const canAutosave = useCallback(() => {
     const v = form.getFieldsValue(['buyerId', 'styleNo', 'sizes', 'actualRate']);
     return !!(v.buyerId && v.styleNo && v.sizes?.length && Number(v.actualRate) > 0);

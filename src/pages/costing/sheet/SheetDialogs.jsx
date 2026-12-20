@@ -7,7 +7,7 @@ import BomImportModal from '../BomImportModal';
 import CostingTemplateModal from '../CostingTemplateModal';
 import BuyerPriceTrendModal from '../BuyerPriceTrendModal';
 import { useSheet } from './CostingSheetContext';
-import { SECTION_CONFIG, SECTION_KEYS } from './model/sectionConfig';
+import { SECTION_CONFIG, sectionsToPayloadRows } from './model/sectionConfig';
 import { hydrateRows, nextKey, recalcRow } from './model/rowFactory';
 import CopyCostingDrawer from './start/CopyCostingDrawer';
 import useStartFrom from './start/useStartFrom';
@@ -24,8 +24,10 @@ export default function SheetDialogs() {
   const buyerId = Form.useWatch('buyerId', form);
   const type = dialog?.type;
   const rowKey = dialog?.payload?.rowKey;
-  const row = rowKey ? sheet.sections.fabric.find((r) => r.key === rowKey) : null;
-  const updateRow = (patch) => dispatch({ type: 'UPDATE_ROW', section: 'fabric', key: rowKey, patch });
+  // The fabric section the calculator was opened from: B.1 local or B.2 import
+  const section = dialog?.payload?.section || 'fabric';
+  const row = rowKey ? sheet.sections[section].find((r) => r.key === rowKey) : null;
+  const updateRow = (patch) => dispatch({ type: 'UPDATE_ROW', section, key: rowKey, patch });
 
   const onKnits = (totalGrams, parts) => {
     const grams = convertGramsTo(totalGrams, row?.uom) ?? 0;
@@ -53,10 +55,10 @@ export default function SheetDialogs() {
   const onAiConsumption = (result) => {
     const convert = toRowUnit(result.uom, 'AI');
     if (result.splitBySizes && row) {
-      const rows = (result.sizes || []).map((size) => recalcRow('fabric', {
-        ...row, key: nextKey('f'), sizes: size, consumption: convert(result.consumptionPerSize?.[size] || 0), uom: row.uom || result.uom,
+      const rows = (result.sizes || []).map((size) => recalcRow(section, {
+        ...row, key: nextKey(SECTION_CONFIG[section].prefix), sizes: size, consumption: convert(result.consumptionPerSize?.[size] || 0), uom: row.uom || result.uom,
       }));
-      dispatch({ type: 'REPLACE_ROW', section: 'fabric', key: rowKey, rows });
+      dispatch({ type: 'REPLACE_ROW', section, key: rowKey, rows });
     } else {
       updateRow({ consumption: convert(result.consumption), uom: row?.uom || result.uom });
     }
@@ -66,6 +68,7 @@ export default function SheetDialogs() {
   // "Verify in calculator": the AI's panels, in grams per garment, open in the knits calculator.
   const onOpenKnits = (aiParts, gsm, size) => openDialog('knits', {
     rowKey,
+    section,
     parts: (aiParts || []).map((p, i) => ({
       key: `kp_ai_${i}`, partName: p.partName || `Part ${i + 1}`, length: '', width: '', nop: p.numberOfPieces || 1, gsm: gsm || '',
       gramsPerPart: p.contributionPerSize?.[size] != null ? Math.round(p.contributionPerSize[size] * 100000) / 100 : '',
@@ -81,7 +84,7 @@ export default function SheetDialogs() {
 
   const values = form.getFieldsValue(['costingType', 'pricingUnit', 'currency', 'quoteCurrency']);
   const templateData = {
-    ...Object.fromEntries(SECTION_KEYS.map((k) => [SECTION_CONFIG[k].payloadKey, sheet.sections[k]])),
+    ...sectionsToPayloadRows(sheet.sections),
     header: { ...values, agentCommissionPct: sheet.commercial.agentCommissionPct, profitPct: sheet.commercial.profitPct },
   };
 

@@ -3,7 +3,7 @@
 // sheet shows while it is edited.
 //   npx vitest run src/pages/costing/sheet/model/costCalculator.test.js
 import { describe, test, expect } from 'vitest';
-import { computeTotals, rowSizes } from './costCalculator';
+import { computeTotals, lossWarning, profitToMeetTarget, rowSizes } from './costCalculator';
 
 const sheet = (commercial = {}) => ({
   sections: {
@@ -40,11 +40,40 @@ describe('the whole garment', () => {
     expect(t.making).toBe(162);
   });
 
-  test('a target price sets the profit %, rounded to two places, so the total lands near the target', () => {
-    const t = computeTotals(sheet({ targetPrice: 550 }), INR_QUOTED_IN_USD, 83.8);
-    // (550 - 412 - 5% of 412) / 412 = 28.495...% -> 28.5
-    expect(t.profitPct).toBe(28.5);
-    expect(t.total).toBeCloseTo(550.02, 10);
+  test('the target (USD) is a reference: the profit stays as typed, and the target only fills it on request', () => {
+    const t = computeTotals(sheet({ targetPrice: 6.5 }), INR_QUOTED_IN_USD, 83.8);
+    expect(t.profitPct).toBe(10);
+    expect(t.total).toBeCloseTo(473.8, 10);
+    // $6.50 at 84 is Rs 546: (546 - 412 - 5% of 412) / 412 = 27.524...% -> 27.52
+    const profit = profitToMeetTarget(t, 6.5);
+    expect(profit).toBe(27.52);
+    const met = computeTotals(sheet({ targetPrice: 6.5, profitPct: profit }), INR_QUOTED_IN_USD, 83.8);
+    expect(met.usd).toBeCloseTo(6.5, 3);
+  });
+
+  test('no target, no USD price or nothing costed: the profit for a target cannot be worked out', () => {
+    const t = computeTotals(sheet(), INR_QUOTED_IN_USD, 83.8);
+    expect(profitToMeetTarget(t, '')).toBeNull();
+    expect(profitToMeetTarget({ ...t, usd: 0 }, 5)).toBeNull();
+    expect(profitToMeetTarget({ ...t, making: 0 }, 5)).toBeNull();
+  });
+
+  test('B.2 import fabric (USD) joins the fabric total at the exchange rate: $3.00 at 91 is Rs 273', () => {
+    const s = sheet();
+    s.sections.fabric = [{ netCost: 100, sizes: '' }];
+    s.sections.importFabric = [{ netCost: 1.5, sizes: '' }, { netCost: 1.5, sizes: '' }];
+    const t = computeTotals(s, { ...INR_QUOTED_IN_USD, actualRate: 91 }, 83.8);
+    expect(t).toMatchObject({ localFabric: 100, importFabricUsd: 3, importFabric: 273, fabric: 373 });
+    expect(t.making).toBe(373 + t.accessories + 70 + 20);
+  });
+
+  test('a sheet with no import fabric keeps every total it had', () => {
+    const before = computeTotals(sheet(), INR_QUOTED_IN_USD, 83.8);
+    const s = sheet();
+    s.sections.importFabric = [];
+    const after = computeTotals(s, INR_QUOTED_IN_USD, 83.8);
+    expect(after).toMatchObject({ fabric: before.fabric, making: before.making, total: before.total, usd: before.usd });
+    expect(after.importFabricUsd).toBe(0);
   });
 
   test('quoting in the costing currency: no conversion, and the USD figure uses the stored USD rate', () => {
@@ -96,5 +125,23 @@ describe('per size', () => {
   test('rowSizes splits on commas and drops blanks', () => {
     expect(rowSizes({ sizes: ' S, M ,,L ' })).toEqual(['S', 'M', 'L']);
     expect(rowSizes({})).toEqual([]);
+  });
+});
+
+describe('a costing at a loss', () => {
+  test('a negative profit or a final price below the target is a loss; a profitable sheet is not', () => {
+    expect(lossWarning(computeTotals(sheet(), INR_QUOTED_IN_USD, 83.8), '')).toBeNull();
+    expect(lossWarning(computeTotals(sheet(), INR_QUOTED_IN_USD, 83.8), 5)).toBeNull();
+    const negative = computeTotals(sheet({ profitPct: -4 }), INR_QUOTED_IN_USD, 83.8);
+    expect(negative.profitPct).toBe(-4);
+    expect(negative.total).toBeCloseTo(412 * 1.01, 10);
+    expect(lossWarning(negative, '')).toBe('This costing is at a loss: profit is -4%.');
+    const below = computeTotals(sheet(), INR_QUOTED_IN_USD, 83.8);
+    expect(lossWarning(below, 6)).toBe('This costing is at a loss: the final price $5.64 is below the target $6.00.');
+  });
+
+  test('a size below its own target is named', () => {
+    const t = computeTotals(sheet({ perSizeOverrides: { L: { targetPrice: 7 } } }), INR_QUOTED_IN_USD, 83.8);
+    expect(lossWarning(t, '')).toBe('This costing is at a loss: size L final price $5.50 is below its target $7.00.');
   });
 });

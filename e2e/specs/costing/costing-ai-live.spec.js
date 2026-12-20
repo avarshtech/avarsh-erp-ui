@@ -3,7 +3,7 @@
  * they run only with E2E_LIVE_AI=1 against a backend that has the key (never in CI).
  *
  *   L1  A spoken costing (fake microphone playing a real recording) is read, reviewed and applied
- *   L2  A photographed handwritten costing is read; a target in another currency is not applied
+ *   L2  A photographed handwritten costing is read; its USD target is offered (the sheet's target is in USD)
  *   L3  A new material the AI proposes is completed in the pre-filled form (its item type keeps
  *       attributes, so Item Master can show its variants) and lands on the sheet
  *   L4  The Genie by text: explains, fills rows, points at a field, removes a row, proposes a material
@@ -67,7 +67,7 @@ test('L1 A spoken costing is read, reviewed and applied', async ({ page }) => {
   await expect(page.locator('input[name="profitPct"]')).toHaveValue(/^12/);
 });
 
-test('L2 A photographed handwritten costing is read; a target in another currency is held back', async ({ page }) => {
+test('L2 A photographed handwritten costing is read; its USD target is offered', async ({ page }) => {
   await navigateWithAuth(page, '/costing/new');
   await page.getByRole('button', { name: 'Photo or tech pack', exact: true }).click();
   await page.locator('.ant-modal-wrap:visible input[type="file"]').setInputFiles(PHOTO);
@@ -75,8 +75,8 @@ test('L2 A photographed handwritten costing is read; a target in another currenc
 
   await expect(drawer(page)).toBeVisible({ timeout: 120000 });
   await expect(drawer(page).locator('.ai-draft-row').filter({ hasText: /poplin/i })).toHaveCount(1);
-  // "Target 4.20 USD" cannot go into a rupee sheet's target.
-  await expect(drawer(page).getByText("The sheet's target is in INR")).toBeVisible();
+  // "Target 4.20 USD" fits: the sheet's target is in USD whatever the costing currency.
+  await expect(drawer(page).getByText("The sheet's target is in")).toHaveCount(0);
   const { lines } = await applyReview(page);
   console.log(`L2: ${lines} lines read`);
   expect(lines).toBeGreaterThanOrEqual(5);

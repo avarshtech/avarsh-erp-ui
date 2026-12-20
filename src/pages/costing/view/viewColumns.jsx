@@ -25,11 +25,12 @@ const rateWithUom = (value, record, currency) => {
 };
 
 /**
- * The columns of the cost sheet view's five row tables, for a sheet in `currency`. Built once
- * per currency (CostingView memoises them) rather than on every render.
+ * The columns of the cost sheet view's row tables, for a sheet in `currency`. Built once
+ * per currency (CostingView memoises them) rather than on every render. B.2 import fabric uses
+ * the fabric columns priced in USD.
  */
 export const costingViewColumns = (currency) => {
-  const fabricColumns = [
+  const fabricColumnsIn = (rowCurrency) => [
     { title: 'S.No', width: 50, align: 'center', render: (_, __, i) => i + 1 },
     { title: 'Sizes', dataIndex: 'sizes', width: 160, align: 'center', render: renderSizes },
     { title: 'Fabric Name', dataIndex: 'fabricType', width: 240, align: 'center' },
@@ -38,14 +39,16 @@ export const costingViewColumns = (currency) => {
     { title: 'Consumption', dataIndex: 'consumption', width: 130, align: 'center', render: (v, record) => v != null ? `${v.toFixed(4)} ${consumptionUomOf(record)}`.trim() : '-' },
     // The rate is quoted per PURCHASE unit while consumption is in the secondary unit, so
     // spell the unit out — an unlabelled ₹600 beside 59.33 GMS reads as an error otherwise.
-    { title: `Price (${getCurrencySymbol(currency)})`, dataIndex: 'fabricPrice', width: 130, align: 'center', render: (v, record) => rateWithUom(v, record, currency) },
+    { title: `Price (${getCurrencySymbol(rowCurrency)})`, dataIndex: 'fabricPrice', width: 130, align: 'center', render: (v, record) => rateWithUom(v, record, rowCurrency) },
     { title: 'Width (Std)', dataIndex: 'fabricWidthStd', width: 100, align: 'center' },
     { title: 'Width (Vendor)', dataIndex: 'fabricWidthVendor', width: 110, align: 'center' },
     { title: 'Supplier', dataIndex: 'vendorName', width: 150, align: 'center', ellipsis: true },
     { title: 'Allowance %', dataIndex: 'allowancePct', width: 100, align: 'center', render: (v) => `${v || 0}%` },
     { title: 'Wastage %', dataIndex: 'wastagePct', width: 100, align: 'center', render: (v) => `${v || 0}%` },
-    { title: 'Net Cost', dataIndex: 'netCost', width: 120, align: 'center', render: (v) => <Text strong style={{ color: 'var(--success-color)' }}>{formatCurrency(v, currency)}</Text> },
+    { title: 'Net Cost', dataIndex: 'netCost', width: 120, align: 'center', render: (v) => <Text strong style={{ color: 'var(--success-color)' }}>{formatCurrency(v, rowCurrency)}</Text> },
   ];
+  const fabricColumns = fabricColumnsIn(currency);
+  const importFabricColumns = fabricColumnsIn('USD');
 
   const localTrimColumns = [
     { title: 'S.No', width: 50, align: 'center', render: (_, __, i) => i + 1 },
@@ -86,5 +89,5 @@ export const costingViewColumns = (currency) => {
     { title: 'Comments', dataIndex: 'comments', align: 'center' },
   ];
 
-  return { fabricColumns, localTrimColumns, importedTrimColumns, mfgColumns, overheadColumns };
+  return { fabricColumns, importFabricColumns, localTrimColumns, importedTrimColumns, mfgColumns, overheadColumns };
 };

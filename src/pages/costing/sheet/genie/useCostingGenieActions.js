@@ -142,10 +142,10 @@ export default function useCostingGenieActions() {
     set_commercials: ({ agentCommissionPct, profitPct, targetPrice }) => {
       const patch = {};
       if (agentCommissionPct != null) patch.agentCommissionPct = Number(agentCommissionPct);
-      if (profitPct != null) Object.assign(patch, { profitPct: Number(profitPct), targetPrice: '' });
+      if (profitPct != null) patch.profitPct = Number(profitPct);
       if (targetPrice != null) patch.targetPrice = Number(targetPrice);
       dispatch({ type: 'SET_COMMERCIAL', patch });
-      return `Set ${Object.keys(patch).filter((k) => patch[k] !== '').map((k) => ({ agentCommissionPct: 'agent commission', profitPct: 'profit', targetPrice: 'target price' }[k])).join(', ')}`;
+      return `Set ${Object.keys(patch).map((k) => ({ agentCommissionPct: 'agent commission', profitPct: 'profit', targetPrice: 'target price' }[k])).join(', ')}`;
     },
     apply_template: async ({ templateId }) => {
       const template = await getTemplateById(templateId);

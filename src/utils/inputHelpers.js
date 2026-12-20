@@ -77,6 +77,13 @@ export const numericInputProps = {
   inputMode: 'decimal',
 };
 
+/** Pre-built props for decimal InputNumber fields that may go negative (a costing's Profit %) */
+export const signedNumericInputProps = {
+  onKeyDown: (e) => numericKeyDown(e, { allowNegative: true }),
+  parser: (v) => numericParser(v, { allowNegative: true }),
+  inputMode: 'decimal',
+};
+
 /** Pre-built props for integer-only InputNumber fields */
 export const integerInputProps = {
   onKeyDown: (e) => numericKeyDown(e, { allowDecimal: false }),

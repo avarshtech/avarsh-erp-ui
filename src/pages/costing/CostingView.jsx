@@ -103,6 +103,11 @@ const CostingView = () => {
   // the user and goes through the approval engine's level checks.
   const [searchParams, setSearchParams] = useSearchParams();
   const [highlightApproval, setHighlightApproval] = useState(false);
+  // Opened from My Approvals (?from=approvals): back, and the end of an approval action, return
+  // there with its filters (PageHeader and listPath add the query it last had).
+  const fromApprovals = searchParams.get('from') === 'approvals';
+  const returnPath = fromApprovals ? '/approvals' : '/costing/list';
+  const returnAfterDecision = () => (fromApprovals ? navigate(listPath('/approvals')) : loadData());
   useEffect(() => {
     const action = searchParams.get('action');
     if (action && data && !loading) {
@@ -132,7 +137,7 @@ const CostingView = () => {
     } catch (e) {
       if (seq !== loadSeq.current) return;
       toastUnlessHandled(message, e, 'Failed to load cost sheet');
-      navigate(listPath('/costing/list'));
+      navigate(listPath(returnPath));
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
@@ -156,7 +161,7 @@ const CostingView = () => {
     try {
       await approveCostSheet(id);
       message.success('Cost sheet approved');
-      loadData();
+      returnAfterDecision();
     } catch (err) {
       toastUnlessHandled(message, err, 'Failed to approve cost sheet');
     } finally {
@@ -209,7 +214,7 @@ const CostingView = () => {
       message.success('Cost sheet rejected');
       setRejectModalOpen(false);
       setRejectReason('');
-      loadData();
+      returnAfterDecision();
     } catch (err) {
       toastUnlessHandled(message, err, 'Failed to reject cost sheet');
     } finally {
@@ -229,7 +234,7 @@ const CostingView = () => {
   };
 
   // The row tables' columns, built once per currency (a hook, so above the loading return)
-  const { fabricColumns, localTrimColumns, importedTrimColumns, mfgColumns, overheadColumns } =
+  const { fabricColumns, importFabricColumns, localTrimColumns, importedTrimColumns, mfgColumns, overheadColumns } =
     useMemo(() => costingViewColumns(data?.currency), [data?.currency]);
 
   if (loading || !data) {
@@ -299,6 +304,14 @@ const CostingView = () => {
     return calcFinalPriceUsd(data.finalPrice, data.quoteCurrency, data.actualRate);
   })();
 
+  // B.1 local fabric (costing currency) and B.2 import fabric (USD); rows saved before the split are local.
+  const fabricRows = data.fabricRows || [];
+  const localFabricRows = fabricRows.filter((r) => !r.imported);
+  const importFabricRows = fabricRows.filter((r) => r.imported);
+  const localFabricCost = localFabricRows.reduce((s, r) => s + (Number(r.netCost) || 0), 0);
+  const belowTarget = Number(data.targetPrice) > 0 && Number(finalPriceUsd) > 0
+    && Math.round(finalPriceUsd * 100) < Math.round(Number(data.targetPrice) * 100);
+
   const sectionHeaderStyle = (color) => ({
     background: isDarkMode
       ? `linear-gradient(135deg, ${color}22 0%, ${color}11 100%)`
@@ -354,8 +367,9 @@ const CostingView = () => {
       style: sectionHeaderStyle('var(--info-color)'),
       children: (
         <>
+          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>B.1 — Local Fabric ({getCurrencySymbol(data.currency)})</Text>
           <Table
-            dataSource={data.fabricRows}
+            dataSource={localFabricRows}
             columns={fabricColumns}
             pagination={false}
             size="small"
@@ -364,14 +378,42 @@ const CostingView = () => {
             summary={() => (
               <Table.Summary fixed>
                 <Table.Summary.Row style={summaryRowStyle}>
-                  <Table.Summary.Cell index={0} colSpan={11}><Text strong>Total Fabric Cost</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={0} colSpan={11}><Text strong>Local Fabric Total</Text></Table.Summary.Cell>
                   <Table.Summary.Cell index={11}>
-                    <Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalFabricCost, data.currency)}</Text>
+                    <Text strong>{formatCurrency(localFabricCost, data.currency)}</Text>
                   </Table.Summary.Cell>
                 </Table.Summary.Row>
               </Table.Summary>
             )}
           />
+          <Divider style={{ margin: '16px 0' }} />
+          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>B.2 — Import Fabric (USD)</Text>
+          <Table
+            dataSource={importFabricRows}
+            columns={importFabricColumns}
+            pagination={false}
+            size="small"
+            rowKey="id"
+            scroll={{ x: 1440 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={11}><Text strong>Import Fabric Total (USD)</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={11}>
+                    <Text strong>{formatCurrency(data.totalImportedFabricCostUsd, 'USD')}</Text>
+                  </Table.Summary.Cell>
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          {importFabricRows.length > 0 && (
+            <Text type="secondary" style={{ display: 'block', marginTop: 8, fontSize: 12 }} data-testid="view-import-fabric-conversion">
+              {formatCurrency(data.totalImportedFabricCostUsd, 'USD')} × Exchange Rate ({getCurrencySymbol(data.currency)} per USD) = {formatCurrency(data.totalImportedFabricCost, data.currency)}
+            </Text>
+          )}
+          <Card size="small" style={{ marginTop: 16, background: isDarkMode ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.04)' }}>
+            <Text strong>Total Fabric Cost: {formatCurrency(data.totalFabricCost, data.currency)}</Text>
+          </Card>
           <SectionNote note={data.fabricNotes} />
         </>
       ),
@@ -505,14 +547,16 @@ const CostingView = () => {
               <Statistic title="Agent Commission" value={data.agentCommissionPct} suffix="%" styles={{ content: { fontSize: 16 } }} />
             </Col>
             <Col xs={12} md={4}>
-              <Statistic title="Profit" value={data.profitPct} suffix="%" styles={{ content: { fontSize: 16 } }} />
+              <Statistic title="Profit" value={data.profitPct} suffix="%"
+                styles={{ content: { fontSize: 16, ...(Number(data.profitPct) < 0 ? { color: 'var(--error-color, #ff4d4f)' } : {}) } }} />
             </Col>
             <Col xs={12} md={5}>
               <Statistic title="Overhead Charges" value={data.totalOverheadCharges} precision={2} prefix={getCurrencySymbol(data.currency)} styles={{ content: { fontSize: 16, color: '#64748b' } }} />
             </Col>
             {Number(data.targetPrice) > 0 && (
               <Col xs={12} md={5}>
-                <Statistic title="Target Price" value={data.targetPrice} precision={2} prefix={getCurrencySymbol(data.currency)} styles={{ content: { fontSize: 16 } }} />
+                <Statistic title="Target ($)" value={data.targetPrice} precision={2} prefix="$"
+                  styles={{ content: { fontSize: 16, ...(belowTarget ? { color: 'var(--error-color, #ff4d4f)' } : {}) } }} />
               </Col>
             )}
           </Row>
@@ -594,7 +638,7 @@ const CostingView = () => {
     <div className="animate-fade-in-up">
       <PageHeader
         title="View Cost Sheet"
-        backPath="/costing/list"
+        backPath={returnPath}
         subtitle={data.date ? dayjs(data.date).format('DD-MMM-YYYY') : undefined}
         status={
           <Space>
@@ -629,7 +673,7 @@ const CostingView = () => {
                 entityId={data.id}
                 docLabel="Cost Sheet"
                 docNumber={data.costingId}
-                onActionComplete={() => loadData()}
+                onActionComplete={returnAfterDecision}
                 fallback={canApprove ? (
                   <Space>
                     <ActionButton action="approve" text="Approve" onClick={handleApprove} loading={approving} />

@@ -22,19 +22,19 @@ export default function ConsumptionCell({ sectionKey, spec, record }) {
       {calculators && record.classification === 'Knits' && (
         <Tooltip title="Knits consumption calculator (parts)">
           <Button size="small" type="text" icon={<CalculatorOutlined />} aria-label="Knits consumption calculator"
-            onClick={() => openDialog('knits', { rowKey: record.key })} />
+            onClick={() => openDialog('knits', { rowKey: record.key, section: sectionKey })} />
         </Tooltip>
       )}
       {calculators && record.classification === 'Woven' && (
         <Tooltip title="Woven consumption calculator">
           <Button size="small" type="text" icon={<CalculatorOutlined />} aria-label="Woven consumption calculator"
-            onClick={() => openDialog('woven', { rowKey: record.key })} />
+            onClick={() => openDialog('woven', { rowKey: record.key, section: sectionKey })} />
         </Tooltip>
       )}
       {calculators && (
         <Tooltip title="Calculate from a measurement chart (AI)">
           <Button size="small" type="text" icon={<ThunderboltOutlined />} aria-label="AI consumption calculator"
-            style={{ color: 'var(--warning-color)' }} onClick={() => openDialog('aiConsumption', { rowKey: record.key })} />
+            style={{ color: 'var(--warning-color)' }} onClick={() => openDialog('aiConsumption', { rowKey: record.key, section: sectionKey })} />
         </Tooltip>
       )}
     </div>

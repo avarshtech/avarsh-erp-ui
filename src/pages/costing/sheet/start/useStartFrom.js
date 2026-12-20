@@ -3,7 +3,7 @@ import { App } from 'antd';
 import { getCostSheetById } from '../../../../services/costing/costingService';
 import { getLastPrices } from '../../../../services/costing/costingPriceService';
 import { useSheet } from '../CostingSheetContext';
-import { SECTION_CONFIG, SECTION_KEYS } from '../model/sectionConfig';
+import { SECTION_KEYS, rowsOfSection } from '../model/sectionConfig';
 import { hydrateRows } from '../model/rowFactory';
 import { fromResponse } from '../model/payloadMapper';
 import { applyLastPrices, variantIdsOf } from '../model/priceRefresh';
@@ -37,7 +37,7 @@ export default function useStartFrom() {
     // As they were, so Undo can set them back with the rows
     const headerBefore = setsHeader ? form.getFieldsValue(Object.keys(headerDefaults)) : undefined;
     if (setsHeader) form.setFieldsValue(headerDefaults);
-    const rows = Object.fromEntries(SECTION_KEYS.map((k) => [k, hydrateRows(k, templateData[SECTION_CONFIG[k].payloadKey])]));
+    const rows = Object.fromEntries(SECTION_KEYS.map((k) => [k, hydrateRows(k, rowsOfSection(k, templateData))]));
     const { sections, updated } = await refreshed(rows);
     dispatch({ type: 'APPLY_ROWS', rows: sections, mode: 'replace', header: headerBefore });
     if (templateData.header?.agentCommissionPct != null || templateData.header?.profitPct != null) {

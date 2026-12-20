@@ -1,6 +1,6 @@
 import { calcFabricNetCost, calcTrimPrice } from '../../../../utils/costingConstants';
 import { conversionApplies, sameUom } from '../../../../utils/uomConversions';
-import { SECTION_CONFIG } from './sectionConfig';
+import { SECTION_CONFIG, isFabricSection } from './sectionConfig';
 
 // Row keys come from a counter, never Date.now(): two rows added in the same millisecond
 // (a template apply, a duplicate) would otherwise collide and React would swap their state.
@@ -12,12 +12,16 @@ const UOM_BLANK = {
   secondaryUomId: null, uomConversionFactor: null,
 };
 
+const BLANK_FABRIC = {
+  ...UOM_BLANK, itemId: null, variantId: null, variantCode: '', fabricType: '', classification: 'Woven',
+  description: '', fabricPrice: '', fabricWidthStd: '', fabricWidthVendor: '', vendorId: null,
+  vendorName: '', allowancePct: 0, wastagePct: 0, netCost: 0, sizes: '',
+};
+
 const BLANK = {
-  fabric: {
-    ...UOM_BLANK, itemId: null, variantId: null, variantCode: '', fabricType: '', classification: 'Woven',
-    description: '', fabricPrice: '', fabricWidthStd: '', fabricWidthVendor: '', vendorId: null,
-    vendorName: '', allowancePct: 0, wastagePct: 0, netCost: 0, sizes: '',
-  },
+  fabric: { ...BLANK_FABRIC, imported: false },
+  // B.2: the same fabric row, its price and net cost in USD
+  importFabric: { ...BLANK_FABRIC, imported: true },
   localTrim: { ...UOM_BLANK, itemId: null, variantId: null, item: '', code: '', size: '', cost: '', price: 0, sizes: '' },
   importedTrim: { ...UOM_BLANK, itemId: null, variantId: null, item: '', code: '', size: '', costUsd: '', priceUsd: 0, sizes: '' },
   manufacturing: { processId: null, process: '', vendorId: null, vendorName: '', cost: '', comments: '', sizes: '' },
@@ -28,6 +32,7 @@ const BLANK = {
 export const recalcRow = (sectionKey, row) => {
   switch (sectionKey) {
     case 'fabric':
+    case 'importFabric':
       return { ...row, netCost: calcFabricNetCost(row.consumption, row.fabricPrice, row.allowancePct, row.wastagePct, row.uomConversionFactor) };
     case 'localTrim':
       return { ...row, price: calcTrimPrice(row.consumption, row.cost, row.uomConversionFactor) };
@@ -88,7 +93,7 @@ export const importedRowUomFields = (line, variant) => {
 export const variantPatch = (sectionKey, variant, row = {}) => {
   const name = variant?.variantName || variant?.variantCode || '';
   const common = { variantId: variant?.id ?? null, itemId: variant?.itemId ?? null, ...variantUomFields(variant) };
-  if (sectionKey !== 'fabric') return { ...common, item: name, code: variant?.variantCode || '' };
+  if (!isFabricSection(sectionKey)) return { ...common, item: name, code: variant?.variantCode || '' };
   const sub = (variant?.subCategoryName || '').toLowerCase();
   return {
     ...common,

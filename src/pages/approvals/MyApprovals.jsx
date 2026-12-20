@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Button, Card, Drawer, Empty, Input, Skeleton, Space, Table, Tag, Typography,
 } from 'antd';
@@ -9,6 +9,7 @@ import {
   ENTITY_TYPES, ENTITY_TYPE_COLORS, entityActionUrl,
 } from '../../utils/approvalFlowConstants';
 import { formatDate } from '../../utils/formatters';
+import { rememberListQuery } from '../../utils/listMemory';
 import ApprovalActionBar from '../../components/approval/ApprovalActionBar';
 import ApprovalHistoryTimeline from '../../components/approval/ApprovalHistoryTimeline';
 
@@ -28,24 +29,59 @@ const waitingFor = (submittedAt) => {
 };
 
 /**
+ * Where Open goes. A cost sheet is told it came from here (?from=approvals), so its back arrow and
+ * the end of an approval action return to this list rather than the costing list.
+ */
+const openUrl = (r) => {
+  const url = entityActionUrl(r.entityType, r.entityId);
+  return r.entityType === 'COST_SHEET' ? `${url}${url.includes('?') ? '&' : '?'}from=approvals` : url;
+};
+
+/**
  * "My Approvals" inbox — all pending approval requests across modules
  * that the current user can act on (server-filtered by user/role level match).
  */
 const MyApprovals = () => {
   const navigate = useNavigate();
+  // The type filter and the search live in the URL (?type=&q=), and the query is remembered, so
+  // a document opened from here comes back to the list as it was left.
+  const [params, setParams] = useSearchParams();
+  const typeFilter = params.get('type') || null;
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState([]);
-  const [typeFilter, setTypeFilter] = useState(null);
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState(() => params.get('q') || '');
+  const [search, setSearch] = useState(() => (params.get('q') || '').trim().toLowerCase());
   const [selected, setSelected] = useState(null);
   const [selectedHistory, setSelectedHistory] = useState([]);
 
-  // Debounce free-text search (300ms)
+  // Writes the URL and remembers it at once, from the address bar: the router shows a new URL in a
+  // transition, which can still be pending when the user opens a document, so the params React last
+  // rendered may be behind.
+  const writeParams = useCallback((change) => {
+    const next = new URLSearchParams(window.location.search);
+    change(next);
+    rememberListQuery('/approvals', next.toString());
+    setParams(next, { replace: true });
+  }, [setParams]);
+
+  // Debounce free-text search (300ms). The URL is written only when the search differs from it:
+  // setParams changes with every URL, so writing it each time re-ran this effect every 300ms.
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(searchInput.trim().toLowerCase()), 300);
+    const q = searchInput.trim();
+    const timer = setTimeout(() => {
+      setSearch(q.toLowerCase());
+      if (q === (new URLSearchParams(window.location.search).get('q') || '')) return;
+      writeParams((next) => { if (q) next.set('q', q); else next.delete('q'); });
+    }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, writeParams]);
+
+  const setTypeFilter = useCallback((type) => writeParams((next) => {
+    if (type) next.set('type', type); else next.delete('type');
+  }), [writeParams]);
+
+  const query = params.toString();
+  useEffect(() => { rememberListQuery('/approvals', query); }, [query]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +125,8 @@ const MyApprovals = () => {
       (!typeFilter || r.entityType === typeFilter) &&
       (!search
         || r.entityReference?.toLowerCase().includes(search)
+        || r.buyerName?.toLowerCase().includes(search)
+        || r.styleNo?.toLowerCase().includes(search)
         || r.approvalFlowName?.toLowerCase().includes(search)
         || r.submittedByName?.toLowerCase().includes(search))),
     [requests, typeFilter, search],
@@ -106,6 +144,19 @@ const MyApprovals = () => {
       dataIndex: 'entityReference',
       key: 'entityReference',
       render: (text) => <Text strong style={{ fontFamily: 'monospace' }}>{text || '—'}</Text>,
+    },
+    {
+      title: 'Buyer',
+      dataIndex: 'buyerName',
+      key: 'buyerName',
+      ellipsis: true,
+      render: (name) => name || '—',
+    },
+    {
+      title: 'Style No',
+      dataIndex: 'styleNo',
+      key: 'styleNo',
+      render: (styleNo) => (styleNo ? <Text style={{ fontFamily: 'monospace' }}>{styleNo}</Text> : '—'),
     },
     {
       title: 'Type',
@@ -162,7 +213,7 @@ const MyApprovals = () => {
           <Button
             size="small"
             icon={<EyeOutlined />}
-            onClick={() => navigate(entityActionUrl(r.entityType, r.entityId))}
+            onClick={() => navigate(openUrl(r))}
           >
             Open
           </Button>
@@ -178,7 +229,7 @@ const MyApprovals = () => {
         <Space>
           <Input.Search
             allowClear
-            placeholder="Search reference, flow, submitter"
+            placeholder="Search reference, buyer, style, submitter"
             style={{ width: 260 }}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
@@ -210,7 +261,7 @@ const MyApprovals = () => {
           loading={loading}
           columns={columns}
           dataSource={dataSource}
-          scroll={{ x: 900 }}
+          scroll={{ x: 1150 }}
           pagination={{ defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: [10, 20, 50] }}
           locale={{
             emptyText: (

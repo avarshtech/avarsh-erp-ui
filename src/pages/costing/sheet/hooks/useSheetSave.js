@@ -18,9 +18,10 @@ const tellSilentFailure = (message, e) => {
 /**
  * Save Draft keeps you on the sheet (a new one moves to /costing/edit/:id); Submit sends it for
  * approval and returns to the list. Messages come from the status the server returned — a sheet
- * with no approval flow is approved on submit, and says so.
+ * with no approval flow is approved on submit, and says so. A costing at a loss (`loss`, the
+ * reason from lossWarning) still saves and submits: the warning comes with the success message.
  */
-export default function useSheetSave({ form, persist, meta, dirty, sections, afterSave, clearDirty, instanceKey }) {
+export default function useSheetSave({ form, persist, meta, dirty, sections, afterSave, clearDirty, instanceKey, loss }) {
   const { message } = App.useApp();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(null);
@@ -53,6 +54,7 @@ export default function useSheetSave({ form, persist, meta, dirty, sections, aft
       const saved = await persist(COSTING_STATUS.DRAFT);
       await afterSave(saved.id);
       message.success(isNew ? 'Cost sheet created as draft' : 'Cost sheet saved as draft');
+      if (loss) message.warning(loss);
       if (isNew) {
         // Same instance, new URL: the sheet stays as it is, including anything typed meanwhile.
         clearDirty();
@@ -65,7 +67,7 @@ export default function useSheetSave({ form, persist, meta, dirty, sections, aft
       running.current = false;
       setBusy(null);
     }
-  }, [form, persist, meta.id, dirty, afterSave, clearDirty, message, navigate, instanceKey]);
+  }, [form, persist, meta.id, dirty, afterSave, clearDirty, message, navigate, instanceKey, loss]);
 
   const submit = useCallback(async () => {
     if (running.current) return;
@@ -93,6 +95,7 @@ export default function useSheetSave({ form, persist, meta, dirty, sections, aft
       const saved = await persist(COSTING_STATUS.FINAL);
       await afterSave(saved.id);
       message.success(isNew ? 'Cost sheet created and submitted' : 'Cost sheet submitted successfully');
+      if (loss) message.warning(loss);
       if (saved.status === COSTING_STATUS.APPROVED) message.info('No approval flow is set up for costing, so it was approved straight away.');
       clearDirty();
       navigate(listPath('/costing/list'));
@@ -103,7 +106,7 @@ export default function useSheetSave({ form, persist, meta, dirty, sections, aft
       running.current = false;
       setBusy(null);
     }
-  }, [form, persist, meta.id, meta.status, dirty, sections, afterSave, clearDirty, message, navigate]);
+  }, [form, persist, meta.id, meta.status, dirty, sections, afterSave, clearDirty, message, navigate, loss]);
 
   return { saveDraft, submit, busy };
 }
