@@ -41,12 +41,13 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
   const currency = Form.useWatch('currency', form);
   const quoteCurrency = Form.useWatch('quoteCurrency', form);
   const actualRate = Form.useWatch('actualRate', form);
+  const importRate = Form.useWatch('importRate', form);
   const costingType = Form.useWatch('costingType', form);
   const pricingUnit = Form.useWatch('pricingUnit', form);
   const sizes = Form.useWatch('sizes', form);
   const header = useMemo(
-    () => ({ currency, quoteCurrency, actualRate, costingType, pricingUnit, sizes: sizes || [] }),
-    [currency, quoteCurrency, actualRate, costingType, pricingUnit, sizes],
+    () => ({ currency, quoteCurrency, actualRate, importRate, costingType, pricingUnit, sizes: sizes || [] }),
+    [currency, quoteCurrency, actualRate, importRate, costingType, pricingUnit, sizes],
   );
 
   const rates = useExchangeRate(currency, quoteCurrency);

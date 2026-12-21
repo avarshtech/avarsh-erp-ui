@@ -67,6 +67,23 @@ describe('the whole garment', () => {
     expect(t.making).toBe(373 + t.accessories + 70 + 20);
   });
 
+  test('the Import Rate converts the import fabric and imported trims; the Actual Rate still makes the quote', () => {
+    const s = sheet();
+    s.sections.fabric = [{ netCost: 100, sizes: '' }];
+    s.sections.importFabric = [{ netCost: 3, sizes: '' }];
+    const t = computeTotals(s, { ...INR_QUOTED_IN_USD, actualRate: 84, importRate: 90 }, 83.8);
+    expect(t).toMatchObject({ usdToCostingRate: 90, usdToCostingRateFrom: 'IMPORT', costingToQuoteRate: 84 });
+    expect(t).toMatchObject({ importFabric: 270, fabric: 370, accessories: 30 + 0.5 * 90 });
+    expect(t.final).toBeCloseTo(t.total / 84, 10);
+  });
+
+  test('a sheet without an Import Rate converts its imports at the Actual Rate, as it did; a USD sheet ignores one', () => {
+    expect(computeTotals(sheet(), INR_QUOTED_IN_USD, 83.8)).toMatchObject({ usdToCostingRate: 84, usdToCostingRateFrom: 'ACTUAL' });
+    expect(computeTotals(sheet(), { ...INR_QUOTED_IN_USD, importRate: '' }, 83.8).usdToCostingRate).toBe(84);
+    const usd = computeTotals(sheet(), { currency: 'USD', quoteCurrency: 'USD', costingType: 'FOB', importRate: 90 }, 83.8);
+    expect(usd).toMatchObject({ usdToCostingRate: 1, usdToCostingRateFrom: 'SAME', accessories: 30.5 });
+  });
+
   test('a sheet with no import fabric keeps every total it had', () => {
     const before = computeTotals(sheet(), INR_QUOTED_IN_USD, 83.8);
     const s = sheet();

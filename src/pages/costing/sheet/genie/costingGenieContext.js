@@ -71,6 +71,7 @@ export function sheetSnapshot({ values, labels, meta, sheet, totals, rates, prob
       sizes: values.sizes || [],
       costingType: values.costingType, pricingUnit: values.pricingUnit,
       currency: values.currency, quoteCurrency: values.quoteCurrency, actualRate: num(values.actualRate),
+      importRate: num(values.importRate),
       // Today's market rate as the screen shows it: LIVE from the exchange API, or STORED when unreachable.
       todaysRate: num(rates?.todaysRate), todaysRateSource: rates?.rateSource || null,
     },

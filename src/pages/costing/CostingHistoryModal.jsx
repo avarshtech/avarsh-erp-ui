@@ -44,6 +44,7 @@ const GENERAL_FIELDS = [
   { key: 'currency', label: 'Costing Currency', type: 'text' },
   { key: 'quoteCurrency', label: 'Quote Currency', type: 'text' },
   { key: 'actualRate', label: 'Actual Rate', type: 'number' },
+  { key: 'importRate', label: 'Import Rate', type: 'number' },
   { key: 'todaysRate', label: "Today's Rate", type: 'number' },
   { key: 'sizes', label: 'Sizes', type: 'array' },
 ];
@@ -189,7 +190,7 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
     if (['consumption'].includes(fieldKey) && typeof val === 'number') {
       return val.toFixed(4);
     }
-    if (['actualRate', 'todaysRate'].includes(fieldKey) && typeof val === 'number') {
+    if (['actualRate', 'importRate', 'todaysRate'].includes(fieldKey) && typeof val === 'number') {
       return val.toFixed(2);
     }
     return String(val);

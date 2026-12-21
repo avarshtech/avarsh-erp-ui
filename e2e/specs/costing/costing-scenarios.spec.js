@@ -17,7 +17,7 @@
  *   S11 The rate popover offers the last costing price
  *   S12 Attachments and the garment image stay with a saved sheet
  *   S13 Two tabs on one draft: the stale tab's autosave pauses instead of overwriting
- *   S14 Import fabric (USD) joins the fabric total at the exchange rate; saved, reloaded and viewed as B.2
+ *   S14 Import fabric (USD) joins the fabric total at the Import Rate; saved, reloaded and viewed as B.2
  */
 
 import { test, expect } from '@playwright/test';
@@ -462,16 +462,19 @@ test('S13 Two tabs on one draft: the stale tab pauses its autosave instead of ov
   await other.close();
 });
 
-test('S14 Import fabric (USD) joins the fabric total at the exchange rate, and saves, reloads and views as B.2', async ({ page }) => {
+test('S14 Import fabric (USD) joins the fabric total at the Import Rate, and saves, reloads and views as B.2', async ({ page }) => {
   const style = await newStyle();
   await openSheet(page, style);
-  await page.locator('#actualRate').fill('91');
+  await page.locator('#actualRate').fill('84');
+  await page.keyboard.press('Tab');
+  // ISS-1001: the imports convert at the Import Rate beside the Actual Rate, not at the Actual Rate.
+  await page.locator('#importRate').fill('91');
   await page.keyboard.press('Tab');
   await addRow(page, 'fabric', { qty: 0.5, rate: 200 });
   await addRow(page, 'importFabric', { qty: 1, rate: 3 });
 
   // $3.00 at 91 = ₹273.00; fabric = ₹100 local + ₹273 import.
-  await expect(page.getByTestId('import-fabric-conversion')).toContainText('× Exchange Rate (₹ per USD) 91 = ₹ 273.00');
+  await expect(page.getByTestId('import-fabric-conversion')).toContainText('× Import Rate (₹ per USD) 91 = ₹ 273.00');
   await expect(page.getByTestId('fabric-total-breakup')).toContainText('Total fabric ₹ 373.00');
   expect((await panel(page)).fabric).toBeCloseTo(373, 2);
 
@@ -481,9 +484,12 @@ test('S14 Import fabric (USD) joins the fabric total at the exchange rate, and s
   expect(Number(saved.totalFabricCost)).toBeCloseTo(373, 2);
   expect(Number(saved.totalImportedFabricCostUsd)).toBeCloseTo(3, 2);
   expect(Number(saved.totalImportedFabricCost)).toBeCloseTo(273, 2);
+  expect(Number(saved.importRate)).toBe(91);
+  expect(Number(saved.actualRate)).toBe(84);
 
   // Reloaded, each row is back in its own section.
   await navigateWithAuth(page, `/costing/edit/${saved.id}`);
+  await expect(page.locator('#importRate')).toHaveValue('91.00', { timeout: 15000 });
   await expect(rows(page, 'importFabric')).toHaveCount(1, { timeout: 15000 });
   await expect(rows(page, 'fabric')).toHaveCount(1);
   expect((await panel(page)).fabric).toBeCloseTo(373, 2);
@@ -491,5 +497,5 @@ test('S14 Import fabric (USD) joins the fabric total at the exchange rate, and s
   // The view shows B.1 and B.2 apart, with the conversion.
   await navigateWithAuth(page, `/costing/${saved.id}`);
   await expect(page.getByText('B.2 — Import Fabric (USD)')).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId('view-import-fabric-conversion')).toContainText('$ 3.00 × Exchange Rate (₹ per USD) = ₹ 273.00');
+  await expect(page.getByTestId('view-import-fabric-conversion')).toContainText('$ 3.00 × Import Rate 91 (₹ per USD) = ₹ 273.00');
 });

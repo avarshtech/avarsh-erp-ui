@@ -8,7 +8,8 @@ import {
 /**
  * The sheet's totals — whole-garment and per size — in one place. It mirrors the server's
  * CostingCalculator (which stays authoritative on save): fabric is B.1 local plus B.2 import
- * fabric converted at the same rate as imported trims, and CMT excludes buyer-supplied fabric
+ * fabric converted at the same rate as imported trims — the Import Rate, or the Actual Rate on a
+ * sheet without one — and CMT excludes buyer-supplied fabric
  * from the making price, per size as well as overall. The profit % is the one typed: the target
  * (USD) is a reference the final price is compared with, and fills the profit only on request
  * (profitToMeetTarget).
@@ -26,8 +27,11 @@ const bySheetOrder = (sheetSizes = []) => (a, b) => {
 export function computeTotals({ sections, commercial }, header, usdToInrRate) {
   const { currency, quoteCurrency, costingType } = header;
   const actualRate = Number(header.actualRate) || 1;
-  // No conversion when the sheet is already in USD / already in the quote currency.
-  const usdToCostingRate = currency === 'USD' ? 1 : actualRate;
+  const importRate = Number(header.importRate) || 0;
+  // No conversion when the sheet is already in USD / already in the quote currency. Imports
+  // convert at the Import Rate; a sheet saved before it had one still uses the Actual Rate.
+  const usdToCostingRateFrom = currency === 'USD' ? 'SAME' : importRate > 0 ? 'IMPORT' : 'ACTUAL';
+  const usdToCostingRate = { SAME: 1, IMPORT: importRate, ACTUAL: actualRate }[usdToCostingRateFrom];
   const costingToQuoteRate = currency === quoteCurrency ? 1 : actualRate;
   const isCmt = costingType === 'CMT';
 
@@ -69,7 +73,7 @@ export function computeTotals({ sections, commercial }, header, usdToInrRate) {
     return { size, ...part, agentPct: agent, profitPct: profit, targetPrice: override.targetPrice ?? '', ...quote(part.making, agent, profit) };
   });
 
-  return { ...whole, agentPct, profitPct, ...price, usdToCostingRate, costingToQuoteRate, sizeKeys, perSize };
+  return { ...whole, agentPct, profitPct, ...price, usdToCostingRate, usdToCostingRateFrom, costingToQuoteRate, sizeKeys, perSize };
 }
 
 /**

@@ -7,6 +7,8 @@ import PerSizePanel from './price/PerSizePanel';
 import CopyTrimsPanel from './CopyTrimsPanel';
 
 const { Text } = Typography;
+// The rate the imports converted at (costCalculator's usdToCostingRateFrom).
+const RATE_LABEL = { IMPORT: 'Import Rate', ACTUAL: 'Exchange Rate', SAME: 'Exchange Rate' };
 
 function Notes({ note, label }) {
   const { sheet, dispatch } = useSheet();
@@ -59,7 +61,7 @@ export default function SheetSections() {
           {hasImportFabric && (
             <>
               {footnote(<>
-                Import fabric {formatCurrency(totals.importFabricUsd, 'USD')} × Exchange Rate ({sym} per USD) {totals.usdToCostingRate}
+                Import fabric {formatCurrency(totals.importFabricUsd, 'USD')} × {RATE_LABEL[totals.usdToCostingRateFrom]} ({sym} per USD) {totals.usdToCostingRate}
                 {' '}= {formatCurrency(totals.importFabric, c)}
               </>, 'import-fabric-conversion')}
               {footnote(<>
@@ -85,7 +87,7 @@ export default function SheetSections() {
           <SectionGrid sectionKey="importedTrim" color="#8b5cf6" />
           <Text type="secondary" style={{ display: 'block', marginTop: 12, fontSize: 12 }}>
             Total accessories {formatCurrency(totals.accessories, c)} = local {formatCurrency(totals.local, c)} + imported{' '}
-            {formatCurrency(totals.importedUsd, 'USD')} × {totals.usdToCostingRate}
+            {formatCurrency(totals.importedUsd, 'USD')} × {RATE_LABEL[totals.usdToCostingRateFrom]} {totals.usdToCostingRate}
           </Text>
           <Notes note="trims" label="Trims" />
         </>

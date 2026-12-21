@@ -331,29 +331,26 @@ const CostingView = () => {
       label: <Text strong style={{ fontSize: 15, color: '#6366f1' }}>General Details</Text>,
       style: sectionHeaderStyle('#6366f1'),
       children: (
-        <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
-          <Descriptions.Item label="Costing ID"><Text strong>{data.costingId}</Text></Descriptions.Item>
-          <Descriptions.Item label="Status">
-            <StatusTag status={data.status} config={COSTING_STATUS_CONFIG} getLabel={getStatusLabel} />
-          </Descriptions.Item>
-          <Descriptions.Item label="Buyer"><Text strong>{data.buyerName}</Text></Descriptions.Item>
-          <Descriptions.Item label="Style #">{data.styleNo}</Descriptions.Item>
-          <Descriptions.Item label="Garment Name">{data.garmentName}</Descriptions.Item>
-          <Descriptions.Item label="Season">{data.season || '-'}</Descriptions.Item>
-          <Descriptions.Item label="Costing Type"><Tag color="blue">{data.costingType || 'FOB'}</Tag></Descriptions.Item>
-          <Descriptions.Item label="Pricing Unit">{data.pricingUnit === 'DOZEN' ? 'Per Dozen' : 'Per Piece'}</Descriptions.Item>
-          <Descriptions.Item label="Costing Currency">{data.currency}</Descriptions.Item>
-          <Descriptions.Item label="Quote Currency">{data.quoteCurrency}</Descriptions.Item>
-          <Descriptions.Item label="Actual Rate">{data.actualRate}</Descriptions.Item>
-          <Descriptions.Item label="Today's Rate">{data.todaysRate}</Descriptions.Item>
-          <Descriptions.Item label="Sizes">{(data.sizes || []).join(', ') || '-'}</Descriptions.Item>
-          {data.scenarioName && (
-            <Descriptions.Item label="Scenario"><Tag color="purple">{data.scenarioName}</Tag></Descriptions.Item>
-          )}
-          {data.rejectionReason && (
-            <Descriptions.Item label="Rejection Reason" span={3}><Text type="danger">{data.rejectionReason}</Text></Descriptions.Item>
-          )}
-        </Descriptions>
+        <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }} items={[
+          { key: 'costingId', label: 'Costing ID', children: <Text strong>{data.costingId}</Text> },
+          { key: 'status', label: 'Status', children: <StatusTag status={data.status} config={COSTING_STATUS_CONFIG} getLabel={getStatusLabel} /> },
+          { key: 'buyer', label: 'Buyer', children: <Text strong>{data.buyerName}</Text> },
+          { key: 'styleNo', label: 'Style #', children: data.styleNo },
+          { key: 'garmentName', label: 'Garment Name', children: data.garmentName },
+          { key: 'season', label: 'Season', children: data.season || '-' },
+          { key: 'costingType', label: 'Costing Type', children: <Tag color="blue">{data.costingType || 'FOB'}</Tag> },
+          { key: 'pricingUnit', label: 'Pricing Unit', children: data.pricingUnit === 'DOZEN' ? 'Per Dozen' : 'Per Piece' },
+          { key: 'currency', label: 'Costing Currency', children: data.currency },
+          { key: 'quoteCurrency', label: 'Quote Currency', children: data.quoteCurrency },
+          { key: 'actualRate', label: 'Actual Rate', children: data.actualRate },
+          { key: 'importRate', label: 'Import Rate', children: data.importRate ?? '-' },
+          { key: 'todaysRate', label: "Today's Rate", children: data.todaysRate },
+          { key: 'sizes', label: 'Sizes', children: (data.sizes || []).join(', ') || '-' },
+          data.scenarioName && { key: 'scenario', label: 'Scenario', children: <Tag color="purple">{data.scenarioName}</Tag> },
+          data.rejectionReason && {
+            key: 'rejectionReason', label: 'Rejection Reason', span: 3, children: <Text type="danger">{data.rejectionReason}</Text>,
+          },
+        ].filter(Boolean)} />
       ),
     },
     {
@@ -408,7 +405,7 @@ const CostingView = () => {
           />
           {importFabricRows.length > 0 && (
             <Text type="secondary" style={{ display: 'block', marginTop: 8, fontSize: 12 }} data-testid="view-import-fabric-conversion">
-              {formatCurrency(data.totalImportedFabricCostUsd, 'USD')} × Exchange Rate ({getCurrencySymbol(data.currency)} per USD) = {formatCurrency(data.totalImportedFabricCost, data.currency)}
+              {formatCurrency(data.totalImportedFabricCostUsd, 'USD')} × {data.importRate ? `Import Rate ${Number(data.importRate)}` : 'Exchange Rate'} ({getCurrencySymbol(data.currency)} per USD) = {formatCurrency(data.totalImportedFabricCost, data.currency)}
             </Text>
           )}
           <Card size="small" style={{ marginTop: 16, background: isDarkMode ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.04)' }}>

@@ -114,6 +114,7 @@ const CostComparison = () => {
     { label: 'Currency', key: 'currency', type: 'text' },
     { label: 'Quote Currency', key: 'quoteCurrency', type: 'text' },
     { label: 'Actual Rate', key: 'actualRate', type: 'number' },
+    { label: 'Import Rate', key: 'importRate', type: 'number' },
     { label: 'Fabric Cost', key: 'totalFabricCost', type: 'currency' },
     { label: 'Fabric Details', key: 'fabricRows', type: 'fabrics' },
     { label: 'Trims / Accessories', key: 'totalAccessoriesCost', type: 'currency' },

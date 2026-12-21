@@ -37,6 +37,8 @@ export function toPayload({ values, sheet, totals, meta, todaysRate, labels, sta
     currency: values.currency,
     quoteCurrency: values.quoteCurrency,
     actualRate: values.actualRate,
+    // A USD sheet converts nothing, so it keeps no Import Rate.
+    importRate: values.currency === 'USD' ? null : values.importRate ?? null,
     todaysRate,
     sizes: values.sizes || [],
     costingType: values.costingType,
@@ -75,6 +77,7 @@ export function fromResponse(cs) {
       currency: cs.currency,
       quoteCurrency: cs.quoteCurrency,
       actualRate: cs.actualRate,
+      importRate: cs.importRate ?? null,
       sizes: cs.sizes,
       costingType: cs.costingType || 'FOB',
       pricingUnit: cs.pricingUnit || 'PIECE',

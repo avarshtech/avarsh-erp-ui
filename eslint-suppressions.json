@@ -173,9 +173,6 @@
   "src/pages/costing/CostingView.jsx": {
     "max-lines": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 15
     }
   },
   "src/pages/costing/sheet/genie/useCostingGenieActions.js": {
