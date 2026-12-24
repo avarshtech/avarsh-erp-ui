@@ -7,6 +7,18 @@
 
 const ts = () => Date.now();
 
+let pans = 0;
+
+/** A company's PAN, new on every call: the API allows one active supplier per GSTIN, and a GSTIN carries its PAN. */
+export function uniquePan() {
+  const n = Date.now() + pans++;
+  const letter = (place) => String.fromCharCode(65 + (Math.floor(n / (10000 * 26 ** place)) % 26));
+  return `${letter(3)}${letter(2)}${letter(1)}C${letter(0)}${String(n % 10000).padStart(4, '0')}E`;
+}
+
+/** The Maharashtra GSTIN of a PAN. */
+export const gstinOf = (pan) => `27${pan}1Z5`;
+
 export function buyerPayload(overrides = {}) {
   return {
     name: `E2E Buyer ${ts()}`,
@@ -19,6 +31,7 @@ export function buyerPayload(overrides = {}) {
 }
 
 export function supplierPayload(overrides = {}) {
+  const pan = uniquePan();
   return {
     name: `E2E Supplier ${ts()}`,
     address: '123 Test Street',
@@ -27,8 +40,8 @@ export function supplierPayload(overrides = {}) {
     stateCode: '27',
     country: 'India',
     pincode: '400001',
-    gstin: '27AABCE1234F1Z5',
-    pan: 'AABCE1234F',
+    gstin: gstinOf(pan),
+    pan,
     email: `supplier-${ts()}@e2e-test.com`,
     phone: '+919876543210',
     contactPerson: 'E2E Supplier Contact',
