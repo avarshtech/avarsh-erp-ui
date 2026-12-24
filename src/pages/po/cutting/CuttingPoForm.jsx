@@ -18,7 +18,7 @@ import MarkerUploadCard from '../components/MarkerUploadCard';
 import PpSampleGate from '../components/PpSampleGate';
 import ReferBackNotice from '../components/ReferBackNotice';
 import {
-  PO_TYPE, PO_ACTION, isPpApproved, computeVariancePercent, computePlannedQty, VARIANCE_THRESHOLD, allowanceNote,
+  PO_TYPE, PO_ACTION, isPpApproved, computeVariancePercent, planAllowance, VARIANCE_THRESHOLD, allowanceNote,
   orderPlannedTotal, isOverAuthorized,
 } from '../../../utils/productionConstants';
 import {
@@ -201,15 +201,13 @@ const CuttingPoForm = () => {
   };
 
   // Allowance % is editable on the PO (decision ②) — default comes from the
-  // order's BOM items; changing it recomputes every row's planned qty, and with it
+  // order's BOM items; changing it plans every row again, and with it
   // the consumption totals and the fabric requirement.
   const applyAllowance = (pct) => {
     const val = pct == null ? 0 : pct;
     setOrder((o) => ({ ...o, allowancePercent: val }));
-    onItemsChange(items.map((i) => ({
-      ...i, allowancePercent: val,
-      plannedQty: computePlannedQty(i.orderQty, val),
-    })));
+    const planned = planAllowance(items, val);
+    onItemsChange(items.map((i, n) => ({ ...i, allowancePercent: val, plannedQty: planned[n] })));
   };
 
   const applyBulkRate = () => {
