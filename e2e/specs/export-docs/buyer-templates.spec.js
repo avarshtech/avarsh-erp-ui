@@ -38,6 +38,20 @@ const pickOption = async (page, select, text) => {
     .filter({ hasText: text }).first().click();
 };
 
+/**
+ * Picks an option in a long list by searching for it and pressing Enter. A click is not reliable there: made while the
+ * dropdown is still being placed, it scrolls the virtual list until the option has left the page, or it is lost.
+ */
+const searchOption = async (page, select, text) => {
+  await select.click();
+  await page.keyboard.type(text);
+  const options = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option');
+  await expect(options.filter({ hasText: text })).toHaveCount(1);
+  await expect(options).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(options).toHaveCount(0);
+};
+
 /** Answers a "nothing fills it yet" item with text printed on every document. */
 const fillWithFixedText = async (page, label, text) => {
   await attentionItem(page, `“${label}” — nothing fills it yet`).getByRole('button', { name: 'Choose what fills it' }).click();
@@ -168,11 +182,7 @@ test.describe.serial('Buyer templates', () => {
     await pickOption(page, workbench.locator('.ant-select').filter({ hasText: 'A4' }), 'A3');
     await expect(livePage).toHaveCSS('width', '1123px');
     await workbench.getByRole('tab', { name: 'Rules & formatting' }).click();
-    // The font list is long (the dropdown renders only what is in view), so type to find one.
-    await workbench.locator('.ant-select').filter({ hasText: 'Arial' }).click();
-    await page.keyboard.type('Georgia');
-    await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')
-      .filter({ hasText: 'Georgia' }).first().click();
+    await searchOption(page, workbench.locator('.ant-select').filter({ hasText: 'Arial' }), 'Georgia');
     await expect(live.locator('body')).toHaveCSS('font-family', /Georgia/);
     // Each kind of text has its own size: the small labels are set to 9pt (12px on screen).
     await workbench.locator('input[name="textSize-label"]').fill('9');
@@ -229,11 +239,11 @@ test.describe.serial('Buyer templates', () => {
     await goTo(page, LIST);
     await page.getByRole('button', { name: 'New buyer template' }).click();
     const dialog = page.getByRole('dialog', { name: 'New buyer template' });
-    await pickOption(page, dialog.locator('.ant-select'), 'JOMO BV');
+    await searchOption(page, dialog.locator('.ant-select'), 'JOMO BV');
     await dialog.getByRole('button', { name: 'Next' }).click();
 
     await expect(dialog.getByText(/JOMO BV already has \d+ templates/)).toBeVisible();
-    await pickOption(page, dialog.locator('.ant-select'), PL_NAME);
+    await searchOption(page, dialog.locator('.ant-select'), PL_NAME);
     await dialog.getByRole('button', { name: 'Create new version' }).click();
     await expect(page).toHaveURL(/\/export-docs\/templates\/edit\/\d+/);
     await expect(page.getByText(/v3$/).first()).toBeVisible();
@@ -243,7 +253,7 @@ test.describe.serial('Buyer templates', () => {
     await goTo(page, LIST);
     await page.getByRole('button', { name: 'New buyer template' }).click();
     const dialog = page.getByRole('dialog', { name: 'New buyer template' });
-    await pickOption(page, dialog.locator('.ant-select'), 'Target Corporation');
+    await searchOption(page, dialog.locator('.ant-select'), 'Target Corporation');
     await dialog.getByRole('button', { name: 'Next' }).click();
 
     await expect(dialog.getByText('How do you want to create the template for Target Corporation?')).toBeVisible();
