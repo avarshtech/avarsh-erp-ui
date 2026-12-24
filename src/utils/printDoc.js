@@ -126,17 +126,27 @@ export const printInFrame = (html, { delayMs = 400 } = {}) => {
  * A print window opened before its document exists: a browser lets a click open a window, not the
  * promise that settles after it, so a document the server must record first opens its window inside
  * the click. It says `waiting` until `print(html)` writes the document and prints it, or `close()`
- * closes it (the server refused). Null when the browser blocked it: then nothing should be recorded.
+ * closes it (the server refused). Null when the browser blocked it: the caller prints another way
+ * (printInFrame) or, where the window is the point of the click, records nothing.
+ *
+ * Blocked is not only a null window.open(): a pop-up blocking extension may make it throw, or hand back a window
+ * that is already closed or cannot be written. None of those may break the click, which has a record to save.
  *
  * `print` answers false, and writes nothing, when the user closed the window meanwhile. A rewritten
  * window prints once it has loaded and the delay has passed, and only once.
  */
 export const openPendingPrintWindow = ({ waiting = 'Preparing the document…', delayMs = 400 } = {}) => {
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) return null;
-  printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(waiting)}</title></head>`
-    + `<body style="font:14px/1.5 sans-serif;margin:24px;color:#555">${esc(waiting)}</body></html>`);
-  printWindow.document.close();
+  let printWindow = null;
+  try {
+    printWindow = window.open('', '_blank');
+    if (!printWindow || printWindow.closed) return null;
+    printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(waiting)}</title></head>`
+      + `<body style="font:14px/1.5 sans-serif;margin:24px;color:#555">${esc(waiting)}</body></html>`);
+    printWindow.document.close();
+  } catch {
+    printWindow?.close?.();
+    return null;
+  }
   return {
     print: (html) => {
       if (printWindow.closed) return false;
