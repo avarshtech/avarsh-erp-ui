@@ -14,6 +14,9 @@ import { fabricGrnPayload, fabricQcPayload, refreshPO, submitGrn, submitQc, appr
 
 export const FLOW_MARK = 'E2E production flow';
 
+/** Over the 100 characters a receipt's fabric type holds. */
+const LONG_FABRIC = '100% Combed Cotton Compact Yarn Single Jersey 180 GSM, bio-washed, silicone finished, 72 inch open width, reactive dyed';
+
 const ok = (res, what) => {
   if (res.status >= 300) throw new Error(`${what} → ${res.status} ${JSON.stringify(res.data)}`);
   return res.data;
@@ -54,6 +57,8 @@ export async function buildUpstreamChain(api, { stamp, fabricQty = 200, buyerId 
     orderReferences: [{ orderId: order.id, orderNo: order.orderNo, styleName: order.styleNo }],
   });
   draft.remarks = `${FLOW_MARK} ${stamp}`;
+  // As long as real master names make it: the cutting room receives these rolls (retest, 19 December 2026)
+  draft.lineItems.forEach((line) => { line.description = `${line.itemName} — ${LONG_FABRIC}`; });
   let po = ok(await api.post('/purchase-orders', draft), 'create supplier PO');
   const poNow = ok(await api.get(`/purchase-orders/${po.id}`), 'read supplier PO');
   po = ok(await api.post(`/purchase-orders/${po.id}/submit`, { version: poNow.version }), 'submit supplier PO');
