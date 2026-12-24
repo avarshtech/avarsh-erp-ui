@@ -1,7 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { allowanceNote, computePlannedQty, isOverAuthorized, orderPlannedTotal } from './productionConstants';
+import { allowanceNote, computePlannedQty, isOverAuthorized, orderPlannedTotal, planAllowance } from './productionConstants';
+import vectors from './allowance-plan-vectors.json';
 
-describe('computePlannedQty (order qty plus allowance, rounded up as the server does)', () => {
+describe('planAllowance (rounded up once per colour, as the server does)', () => {
+  // The same file as the API's src/test/resources/production/allowance-plan-vectors.json
+  it.each(vectors)('$name', ({ allowancePercent, rows }) => {
+    expect(planAllowance(rows, allowancePercent)).toEqual(rows.map((r) => r.planned));
+  });
+
+  it('plans each row at its own allowance when none is given', () => {
+    const rows = [{ color: 'Navy', orderQty: 50, allowancePercent: 5 }, { color: 'Navy', orderQty: 50, allowancePercent: 3 }];
+    // 52.5 and 51.5: 104 pieces for the colour, and the first of two equal fractions takes the odd one
+    expect(planAllowance(rows)).toEqual([53, 51]);
+  });
+
+  it('never plans a size below its order, nor a colour above its own rounding', () => {
+    for (let pct = 0; pct <= 50; pct += 0.5) {
+      const rows = [17, 50, 100, 3, 0, 241].map((orderQty) => ({ color: 'Navy', orderQty }));
+      const planned = planAllowance(rows, pct);
+      planned.forEach((qty, i) => {
+        expect(qty).toBeGreaterThanOrEqual(rows[i].orderQty);
+        expect(qty).toBeLessThanOrEqual(computePlannedQty(rows[i].orderQty, pct));
+      });
+      expect(planned.reduce((t, q) => t + q, 0)).toBe(computePlannedQty(411, pct));
+    }
+  });
+});
+
+describe('computePlannedQty (one cell\'s order qty plus allowance, rounded up as the server does)', () => {
   it('adds no piece where binary floats would (10% of 100, 90 and 200)', () => {
     expect(computePlannedQty(100, 10)).toBe(110);
     expect(computePlannedQty(90, 10)).toBe(99);
