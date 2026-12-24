@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Card, Table, Button, Input, InputNumber, Select, Tag, Space, Modal, Form, Row, Col,
   Spin, App, Divider, Badge, Checkbox, Typography, Tooltip, Alert,
@@ -30,6 +30,8 @@ import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
 import UsageDetails from './UsageDetails';
 import { removeVariant } from './item/itemVariants';
+import ExistingItemDialog from './item/ExistingItemDialog';
+import { typedDetails } from './item/existingItemChoice';
 import { toastUnlessHandled } from '../../utils/apiError';
 const { Text } = Typography;
 
@@ -145,6 +147,11 @@ const ItemMaster = () => {
   const [selectedItemId, setSelectedItemId] = useState(null);
   // True while looking up whether an item already exists for the chosen classifier triple.
   const [existingLookupLoading, setExistingLookupLoading] = useState(false);
+  // { item, typed }: the item that already holds the new item's combination, until the user says what to do with it.
+  const [existingChoice, setExistingChoice] = useState(null);
+  const lookupSeq = useRef(0); // the latest lookup; an answer to an earlier one, or to a closed form, is dropped
+  // The existing item was opened only to add a variant to it: its own details stay locked.
+  const [addingVariant, setAddingVariant] = useState(false);
 
   const isEditMode = !!selectedItem;
 
@@ -152,7 +159,7 @@ const ItemMaster = () => {
   // and new variants change, and its used variants keep their name and attributes. An unused item can
   // change anything. The fields stay locked until the answer arrives, and if it never does.
   const [usage, setUsage] = useState(null);
-  const keyLocked = isEditMode && !(usage && !usage.inUse);
+  const keyLocked = isEditMode && (addingVariant || !(usage && !usage.inUse));
   const usedVariantIds = useMemo(() => new Set(usage?.usedVariantIds || []), [usage]);
   const isVariantLocked = (variant) => variant?.id != null && usedVariantIds.has(variant.id);
   const loadUsage = (itemId) => {
@@ -528,80 +535,14 @@ const ItemMaster = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSubcategory, storeItemTypes]);
 
-  // Load an existing item into the form. The server allows one item per
-  // Category + Sub-Category + Item Type, so picking an occupied triple switches
-  // the form into edit mode instead of failing the save with a duplicate error.
-  const doApplySelectedItem = (item) => {
-    if (!item) return;
-
-    setSelectedItem(item);
-    setSelectedItemId(item.id);
-    loadUsage(item.id);
-    form.setFieldsValue({
-      categoryId: item.categoryId?.toString(),
-      subCategoryId: item.subCategoryId?.toString(),
-      itemTypeId: item.itemTypeId?.toString(),
-      uomId: item.uomId?.toString(),
-      secondaryUomId: item.secondaryUomId?.toString() || undefined,
-      uomConversionFactor: item.uomConversionFactor != null ? Number(item.uomConversionFactor) : undefined,
-      hsnCode: item.hsnCode || '',
-      description: item.description || '',
-      defaultAllowance: item.defaultAllowance != null ? Number(item.defaultAllowance) : undefined,
-      isActive: item.isActive ?? true,
-    });
-
-    // Populate cascading dropdowns
-    const categoryId = parseInt(item.categoryId);
-    const subCategoryId = parseInt(item.subCategoryId);
-    const itemTypeId = parseInt(item.itemTypeId);
-
-    const category = metaData.find((c) => c.id === categoryId);
-    if (category) {
-      setFormSubcategories(category.subCategories || []);
-      const subcategory = category.subCategories?.find((sc) => sc.id === subCategoryId);
-      if (subcategory) {
-        setFormItemTypes(subcategory.itemTypes || []);
-        const itemType = subcategory.itemTypes?.find((it) => it.id === itemTypeId);
-        if (itemType) {
-          setFormAttributes(itemType.attributes || []);
-          setFormUomOptions(withItemUoms(itemType.uoms, item));
-
-          // Load variants
-          if (item.variants && Array.isArray(item.variants) && item.variants.length > 0) {
-            const loadedVariants = item.variants.map((variant) => {
-              const variantObj = {
-                id: variant.id,
-                itemId: variant.itemId,
-                variantName: variant.variantName || '',
-                variantCode: variant.variantCode || '',
-                isActive: variant.isActive ?? true,
-              };
-              if (variant.attributes && typeof variant.attributes === 'object') {
-                (itemType.attributes || []).forEach((attr) => {
-                  variantObj[attr.id] = resolveAttributeValue(variant.attributes, attr);
-                });
-              }
-              return variantObj;
-            });
-            setVariants(loadedVariants);
-            const firstActiveIdx = loadedVariants.findIndex((v) => v.isActive !== false);
-            setActiveVariantIndex(firstActiveIdx >= 0 ? firstActiveIdx : 0);
-          } else {
-            setVariants([{ isActive: true, variantName: '' }]);
-            setActiveVariantIndex(0);
-          }
-        }
-      }
-    }
-
-    setUnsavedChanges(false);
-  };
-
-  // Look up the single item allowed for a Category + Sub-Category + Item Type triple.
-  // Found -> load it for editing; not found -> stay in create mode.
+  // The server allows one item per Category + Sub-Category + Item Type. When the new item's three already have
+  // one, ask what the user meant (ExistingItemDialog); nothing is loaded into the form until they choose.
   const lookupExistingItem = useCallback(
     async ({ categoryId, subCategoryId, itemTypeId }) => {
       if (!categoryId || !subCategoryId || !itemTypeId) return;
+      lookupSeq.current += 1;
+      const seq = lookupSeq.current;
+      const isCurrent = () => seq === lookupSeq.current && String(form.getFieldValue('itemTypeId')) === String(itemTypeId);
       setExistingLookupLoading(true);
       try {
         const res = await searchItems({
@@ -610,22 +551,17 @@ const ItemMaster = () => {
           itemTypeId: parseInt(itemTypeId),
           size: 1,
         });
-        const existing = (res?.data?.content || res?.data || res?.content || [])[0];
-        if (existing) {
-          const full = await getItemById(existing.id);
-          doApplySelectedItem(full?.data || full || existing);
-          message.info('An item already exists for this combination — loaded it for editing.');
-        }
+        const found = (res?.data?.content || res?.data || res?.content || [])[0];
+        if (!found || !isCurrent()) return;
+        const full = await getItemById(found.id);
+        if (isCurrent()) setExistingChoice({ item: full?.data || full || found, typed: typedDetails(form.getFieldsValue()) });
       } catch (error) {
         console.error('Existing item lookup failed:', error);
       } finally {
-        setExistingLookupLoading(false);
+        if (seq === lookupSeq.current) setExistingLookupLoading(false);
       }
     },
-    // doApplySelectedItem is a stable render-scoped closure over form + metaData;
-    // metaData is the only value that changes what it does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [metaData, form, message]
+    [form]
   );
 
   // Form Category Change Handler
@@ -708,7 +644,7 @@ const ItemMaster = () => {
           setActiveVariantIndex(0);
         }
         // The classifier triple is now complete. Only one item may exist per
-        // Category + Sub-Category + Item Type, so load the existing one for editing
+        // Category + Sub-Category + Item Type, so ask what to do with the existing one
         // rather than letting the user fill the form and hit a duplicate error on save.
         // An item being corrected stays itself; the server refuses a taken triple on save.
         if (!isEditMode) {
@@ -746,8 +682,8 @@ const ItemMaster = () => {
     fetchMetaData().then(() => setFormReady(true));
   };
 
-  // Open Edit Modal
-  const handleEdit = (item) => {
+  // Open Edit Modal; with addVariant, on a blank variant of the item and with its own details locked
+  const handleEdit = (item, { addVariant: onBlankVariant = false } = {}) => {
     if (!canView && !canUpdate) {
       message.warning('You do not have permission to view item details');
       return;
@@ -755,17 +691,35 @@ const ItemMaster = () => {
     setSelectedItem(item);
     setSelectedItemId(item.id);
     loadUsage(item.id);
+    setAddingVariant(onBlankVariant);
     setFormReady(false);
     setModalOpen(true);
     setUnsavedChanges(false);
     fetchMetaData().then((metaDataList) => {
       initializeEditForm(item, metaDataList);
+      // An item without variants already opens on a blank one
+      if (onBlankVariant && item.variants?.length > 0) {
+        setVariants((prev) => [...prev, { isActive: true, variantName: '' }]);
+        setActiveVariantIndex(item.variants.length);
+      }
       setFormReady(true);
       // Load variant images in background after form is rendered
       if (item.variants && Array.isArray(item.variants) && item.variants.length > 0) {
         loadVariantImages(item.variants);
       }
     });
+  };
+
+  // The user's answers to ExistingItemDialog
+  const openExisting = (options) => {
+    const { item } = existingChoice;
+    setExistingChoice(null);
+    handleEdit(item, options);
+  };
+  const keepNewItem = () => {
+    setExistingChoice(null);
+    form.setFieldValue('itemTypeId', undefined);
+    handleFormItemTypeChange(undefined);
   };
 
   // Open View Drawer
@@ -883,6 +837,9 @@ const ItemMaster = () => {
   };
 
   const handleAfterClose = () => {
+    lookupSeq.current += 1;
+    setExistingLookupLoading(false);
+    setAddingVariant(false);
     // Clean up blob URLs to prevent memory leaks
     variants.forEach((v) => {
       if (v._imagePreviewUrl) URL.revokeObjectURL(v._imagePreviewUrl);
@@ -1622,7 +1579,7 @@ const ItemMaster = () => {
 
       {/* Item Form Modal */}
       <Modal
-        title={isEditMode ? `Edit Item - ${selectedItem?.itemCode || ''}` : 'Add Item'}
+        title={isEditMode ? `${addingVariant ? 'Add Variant' : 'Edit Item'} - ${selectedItem?.itemCode || ''}` : 'Add Item'}
         open={modalOpen}
         onCancel={handleModalClose}
         afterClose={handleAfterClose}
@@ -1630,7 +1587,7 @@ const ItemMaster = () => {
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              {isEditMode && canDelete && (
+              {isEditMode && canDelete && !addingVariant && (
                 <Tooltip title={usage?.inUse ? 'A used item cannot be deleted. Untick Active to inactivate it.' : undefined}>
                   <Button danger icon={<DeleteOutlined />} disabled={!usage || usage.inUse} onClick={() => handleDeleteRequest(selectedItem)}>
                     Delete
@@ -1736,7 +1693,16 @@ const ItemMaster = () => {
           </div>
         ) : (
           <Form form={form} layout="vertical" onFinish={handleSubmit} onValuesChange={() => setUnsavedChanges(true)}>
-            {isEditMode && usage?.inUse && (
+            {addingVariant && (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 16 }}
+                title={`Adding a variant to ${selectedItem?.itemCode || 'the existing item'}`}
+                description="The item's own details are locked here. To change them, close this and edit the item from the list."
+              />
+            )}
+            {isEditMode && !addingVariant && usage?.inUse && (
               <Alert
                 type="info"
                 showIcon
@@ -1928,7 +1894,7 @@ const ItemMaster = () => {
                 below sets isActive explicitly rather than relying on handleAdd's setFieldsValue. */}
             {isEditMode && (
               <Form.Item name="isActive" label="Active" valuePropName="checked">
-                <Checkbox>Is Active</Checkbox>
+                <Checkbox disabled={addingVariant}>Is Active</Checkbox>
               </Form.Item>
             )}
 
@@ -2039,6 +2005,7 @@ const ItemMaster = () => {
                             value={variants[activeVariantIndex]?.variantName || ''}
                             placeholder="e.g. Single Jersey 180 GSM Navy"
                             maxLength={255}
+                            autoFocus={addingVariant}
                             onChange={(e) => updateVariantField(activeVariantIndex, 'variantName', e.target.value)}
                           />
                         </Form.Item>
@@ -2399,6 +2366,17 @@ const ItemMaster = () => {
           </>
         )}
       </Drawer>
+
+      <ExistingItemDialog
+        existing={existingChoice}
+        attributes={formAttributes}
+        canView={canView}
+        canUpdate={canUpdate}
+        onOpen={() => openExisting()}
+        onAddVariant={() => openExisting({ addVariant: true })}
+        onOtherType={() => { keepNewItem(); form.focusField('itemTypeId'); }}
+        onCancel={keepNewItem}
+      />
     </div>
   );
 };
