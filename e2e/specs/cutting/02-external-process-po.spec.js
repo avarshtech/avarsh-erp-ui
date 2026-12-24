@@ -3,7 +3,8 @@
  *
  * beforeAll makes, through the API (e2e/helpers/job-work-api.js): a submitted Cut Panel Requirement on ORD/0002
  * (Camel Sleeve (Left), Panel Printing, S–XL) with an approved Cut Panel PO on all of it (Annai Panel Printers),
- * an approved IN-HOUSE cutting PO cutting Camel, and an approved OUTSOURCED one.
+ * an approved IN-HOUSE cutting PO cutting all the Camel, and an approved OUTSOURCED one cutting the order's Slate Blue:
+ * an order's Cutting POs may not plan more of a colour and size than it orders.
  *
  * What this tests:
  *   - An in-house Cut PO issues against the approved Cut Panel PO (D4): the PO's process, job worker, dates and
@@ -18,7 +19,11 @@ import { ensureSessionActive, navigateWithAuth, waitForPageReady } from '../../h
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { submittedCpr, cutPanelPo, approvedCuttingPo, getCutPanelPo, VENDOR } from '../../helpers/job-work-api.js';
 
-const SIZES = { S: 150, M: 300, L: 300, XL: 150 }; // ORD/0002 Camel
+// ORD/0002, pieces ordered
+const SIZES = { S: 150, M: 300, L: 300, XL: 150 }; // Camel
+const SLATE_SIZES = { S: 100, M: 200, L: 200, XL: 100 }; // Slate Blue
+
+const cutRows = (color, sizes) => Object.entries(sizes).map(([size, qty]) => ({ color, size, qty }));
 
 async function pick(page, name, text) {
   // The select's wrapper takes the click: antd's search input is not itself visible
@@ -46,9 +51,10 @@ test.beforeAll(async () => {
   try {
     fx.cpr = await submittedCpr(api, { orderNo: 'ORD/0002', colour: 'Camel', panel: 'Sleeve (Left)' });
     fx.cpp = await cutPanelPo(api, fx.cpr);
-    const rows = Object.entries(SIZES).map(([size, qty]) => ({ color: 'Camel', size, qty }));
-    fx.inHouse = await approvedCuttingPo(api, { orderNo: 'ORD/0002', rows });
-    fx.outsourced = await approvedCuttingPo(api, { orderNo: 'ORD/0002', rows, unitType: 'VENDOR' });
+    fx.inHouse = await approvedCuttingPo(api, { orderNo: 'ORD/0002', rows: cutRows('Camel', SIZES) });
+    fx.outsourced = await approvedCuttingPo(api, {
+      orderNo: 'ORD/0002', rows: cutRows('Slate Blue', SLATE_SIZES), unitType: 'VENDOR',
+    });
   } finally {
     await api.dispose();
   }
