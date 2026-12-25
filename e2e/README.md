@@ -211,7 +211,7 @@ Things that look like failures but come from the environment:
   once and the session idles out after 120 minutes, so every spec that uses the saved state
   lands on the login page after that (specs on the `authedPage` fixture are not affected). The
   full suite takes longer than that on a laptop: run it in batches of projects that each finish
-  in under ~90 minutes, since each command runs `setup` again.
+  in under ~90 minutes, since each command runs `setup` again. CI runs it in thirds.
 - An API that has run for hours (after several full projects) slows down until costing
   scenarios and the `journey` pickers fail. Prove a regression on a freshly booted API.
 - Re-running a project on the same database is not always idempotent:
@@ -227,7 +227,8 @@ Things that look like failures but come from the environment:
   worker). Then:
   - every push to `dev`: `--project=smoke`;
   - nightly (02:00 IST, checking out `dev`) and `workflow_dispatch` with `suite: full`: the full
-    suite on the preview build, and in a parallel job the smoke specs again on `vite --mode e2e`
-    (React and antd warnings exist only in development builds).
+    suite on the preview build, in three jobs with a third each (`--shard`) and a stack of their
+    own, so no job outlives its login; and in a fourth job the smoke specs again on
+    `vite --mode e2e` (React and antd warnings exist only in development builds).
   The report, `test-results/junit.xml`, traces and both servers' logs are uploaded as artifacts.
   It needs the repository secret `REPO_TOKEN` (read access to erp-purchase).
