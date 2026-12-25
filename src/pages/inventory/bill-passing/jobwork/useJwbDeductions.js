@@ -9,6 +9,9 @@ import {
  */
 export default function useJwbDeductions({ bill, run, openReason, isDirty, handleSave }) {
   const [editing, setEditing] = useState(null);
+  // Every opening is an editor of its own: its form would otherwise hand this row the values of the one edited before.
+  const [opening, setOpening] = useState(0);
+  const openEditor = useCallback((deduction) => { setOpening((n) => n + 1); setEditing({ deduction }); }, []);
 
   const act = useCallback(async (key, fn, successMsg) => {
     if (isDirty && !(await handleSave(key, { quiet: true }))) return null;
@@ -34,9 +37,10 @@ export default function useJwbDeductions({ bill, run, openReason, isDirty, handl
   return {
     tableProps: {
       onPropose, onConfirm, onDrop, onDelete,
-      onAdd: () => setEditing({ deduction: null }),
-      onEdit: (d) => setEditing({ deduction: d }),
+      onAdd: () => openEditor(null),
+      onEdit: openEditor,
     },
+    editorKey: opening,
     editorProps: { open: Boolean(editing), deduction: editing?.deduction ?? null, onCancel: () => setEditing(null), onSave },
   };
 }

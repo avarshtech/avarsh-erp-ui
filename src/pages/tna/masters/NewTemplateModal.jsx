@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   App, Form, Input, Modal, Select,
 } from 'antd';
@@ -9,7 +9,8 @@ import { useStore } from '../../../context/StoreContext';
 /** Starts a draft template for a buyer (or the default), copied from an existing template. */
 const NewTemplateModal = ({ open, templates, onClose, onCreated }) => {
   const { message } = App.useApp();
-  const [form] = Form.useForm();
+  // The Form makes its own instance each time the dialog opens. One kept here would hand the next opening the values of the first.
+  const form = useRef(null);
   const [saving, setSaving] = useState(false);
   const { buyers, setData, isCacheValid, setLoading } = useStore();
 
@@ -36,7 +37,7 @@ const NewTemplateModal = ({ open, templates, onClose, onCreated }) => {
   const submit = async () => {
     let values;
     try {
-      values = await form.validateFields();
+      values = await form.current.validateFields();
     } catch {
       return;
     }
@@ -54,7 +55,7 @@ const NewTemplateModal = ({ open, templates, onClose, onCreated }) => {
 
   return (
     <Modal open={open} title="New T&A template" okText="Create draft" onOk={submit} onCancel={onClose} confirmLoading={saving} destroyOnHidden>
-      <Form form={form} layout="vertical" preserve={false} initialValues={{ copyFromId: copyFrom, name: '', garmentType: '' }}>
+      <Form ref={form} layout="vertical" preserve={false} initialValues={{ copyFromId: copyFrom, name: '', garmentType: '' }}>
         <Form.Item name="buyerId" label="Buyer" tooltip="Leave empty to draft a new version of the default template">
           <Select allowClear showSearch optionFilterProp="label" placeholder="All buyers (default template)"
             options={buyers.map((b) => ({ value: b.id, label: b.name }))} />

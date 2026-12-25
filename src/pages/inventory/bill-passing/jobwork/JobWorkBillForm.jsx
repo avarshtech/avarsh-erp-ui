@@ -124,7 +124,7 @@ const JobWorkBillForm = () => {
       <JwbLinesGrid bill={bill} readOnly={readOnly} onLineChange={patchLine} />
       <JwbDeductionTable bill={bill} readOnly={!bill.debitsEditable || !can.update} busyProps={busyProps} dirty={isDirty} {...deductions.tableProps} />
       <JwbCalculationPanel bill={bill} readOnly={readOnly} onChange={patch} />
-      <JwbDeductionEditor bill={bill} {...deductions.editorProps} />
+      <JwbDeductionEditor key={deductions.editorKey} bill={bill} {...deductions.editorProps} />
       <BillReasonModal {...reasonModal} />
     </div>
   );
