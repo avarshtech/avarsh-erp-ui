@@ -19,11 +19,10 @@
 
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
-import { ensureLeaveType } from '../../helpers/hr-leave-seed.js';
+import { ensureEmployee, ensureLeaveType } from '../../helpers/hr-leave-seed.js';
 import {
   antSelect,
-  antDatePickerType,
-  dayAhead,
+  typeDay,
   antTableWaitForData,
   antMessageContains,
   antFormFill,
@@ -39,10 +38,11 @@ import {
 
 const STAMP = () => Date.now().toString().slice(-6);
 
-// The Apply Leave drawer offers the active leave types, and the e2e data seeds none
+// The Apply Leave drawer offers the active employees and leave types, and the e2e data seeds none
 test.beforeAll(async () => {
   const api = await createAuthenticatedClient();
   try {
+    await ensureEmployee(api);
     await ensureLeaveType(api);
   } finally {
     await api.dispose();
@@ -229,12 +229,7 @@ test.describe('HR Leave — Apply Leave Drawer', () => {
 
     // A day of its own (the server refuses overlapping leave; hr-leave-workflow uses 40+). One day is the
     // drawer's default Duration, which asks for a single Leave Date; From and To are for "Multiple Days"
-    const day = dayAhead(80);
-    const leaveDateFormItem = page
-      .locator('.ant-form-item')
-      .filter({ hasText: 'Leave Date' })
-      .first();
-    await antDatePickerType(page, leaveDateFormItem.locator('.ant-picker').first(), day);
+    await typeDay(page, 'Leave Date', 80);
 
     // Fill reason
     await antFormFill(page, 'Reason', `E2E test leave reason ${STAMP()}`);

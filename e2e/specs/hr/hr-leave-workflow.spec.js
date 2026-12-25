@@ -18,10 +18,9 @@
 
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
-import { ensureLeaveType } from '../../helpers/hr-leave-seed.js';
+import { ensureEmployee, ensureLeaveType } from '../../helpers/hr-leave-seed.js';
 import {
-  antDatePickerType,
-  dayAhead,
+  typeDay,
   antTableWaitForData,
   antMessageContains,
   antFormFill,
@@ -57,12 +56,7 @@ async function applyLeaveViaDrawer(page, reason) {
 
   // A day no other application in this run has taken. One day is the drawer's default Duration, which
   // asks for a single Leave Date; From and To are for "Multiple Days"
-  const day = dayAhead(nextDay++);
-  const leaveDateFormItem = page
-    .locator('.ant-form-item')
-    .filter({ hasText: 'Leave Date' })
-    .first();
-  await antDatePickerType(page, leaveDateFormItem.locator('.ant-picker').first(), day);
+  await typeDay(page, 'Leave Date', nextDay++);
 
   // Fill reason with unique stamp to identify this specific application
   const uniqueReason = reason || `E2E leave ${STAMP()}`;
@@ -89,10 +83,11 @@ async function applyLeaveViaDrawer(page, reason) {
   return body?.id ?? null;
 }
 
-// The Apply Leave drawer offers the active leave types, and the e2e data seeds none
+// The Apply Leave drawer offers the active employees and leave types, and the e2e data seeds none
 test.beforeAll(async () => {
   const api = await createAuthenticatedClient();
   try {
+    await ensureEmployee(api);
     await ensureLeaveType(api);
   } finally {
     await api.dispose();
