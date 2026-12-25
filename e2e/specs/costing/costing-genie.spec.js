@@ -48,7 +48,7 @@ test('The Genie is on the costing sheet only, and every question carries the she
   expect(body.message).toBe('How is wastage applied?');
   expect(body.context.header.currency).toBe('INR');
   expect(body.context.problems).toContain('Buyer is not picked');
-  expect(Object.keys(body.context.sections)).toEqual(['FABRIC', 'LOCAL_TRIM', 'IMPORTED_TRIM', 'MANUFACTURING', 'OVERHEAD']);
+  expect(Object.keys(body.context.sections)).toEqual(['FABRIC', 'IMPORT_FABRIC', 'LOCAL_TRIM', 'IMPORTED_TRIM', 'MANUFACTURING', 'OVERHEAD']);
 });
 
 test('Screen changes are applied, pointed at, and undone in one step', async ({ page }) => {
