@@ -11,12 +11,19 @@
 
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
+import { orderOf } from '../../helpers/job-work-api.js';
+import { day } from '../../helpers/production-flow-seed.js';
 import {
   findOrCreateTestPO, fabricGrnPayload, submitGrn, fabricQcPayload, submitQc,
 } from '../../helpers/grn-qc-data.js';
 
 let api;
 let director; // second Super Admin — QC forbids actioning your own submission
+
+const ok = (res, what) => {
+  if (res.status >= 300) throw new Error(`${what} → ${res.status} ${JSON.stringify(res.data)}`);
+  return res.data;
+};
 
 test.describe.serial('Inventory — issues and returns', () => {
   test.beforeAll(async () => {
@@ -26,35 +33,37 @@ test.describe.serial('Inventory — issues and returns', () => {
 
   test.afterAll(async () => { await api?.dispose(); });
 
-  test('I7a — a fabric issue against a non-approved Cutting PO is refused', async () => {
-    const res = await api.post('/material-issues/fabric', {
-      cuttingPoId: 999999, // nonexistent ≈ not approved
-      receivedBy: 'E2E Guard',
-      issueDate: new Date().toISOString().split('T')[0],
-      rolls: [{ fabricStockId: 1, issuedQty: 1 }],
+  test('I7 — fabric goes only to an approved Cutting PO, and never more than the roll holds', async () => {
+    const order = await orderOf(api, 'ORD/0002');
+    const { orderLines } = ok(await api.get(`/orders/${order.id}`), 'read order');
+    const colour = orderLines[0].colorRows[0];
+    let cpo = ok(await api.post('/cutting-po', {
+      orderId: order.id, orderNo: order.orderNo, styleNo: order.styleNo, buyer: order.buyer, processingUnitType: 'UNIT',
+      processingUnitId: 1, allowancePercent: 0, plannedCutDate: day(1), plannedDeliveryDate: day(5),
+      items: [{ color: colour.colorName, size: Object.keys(colour.quantities)[0], orderQty: 1, plannedQty: 1, allowancePercent: 0, ratePerPiece: 10 }],
+    }), 'create Cutting PO');
+
+    const itemCode = 'FAB-SJ-001';
+    const item = ok(await api.get('/items/autocomplete', { q: itemCode }), 'fabric item').find((i) => i.itemCode === itemCode);
+    const readRolls = async () => ok(await api.get('/material-issues/issuable-rolls', { itemCode, orderRef: order.orderNo }), 'issuable rolls');
+    const roll = (await readRolls())[0];
+    expect(roll, 'the seed has free rolls of this fabric').toBeTruthy();
+    const issue = (issuedQty) => api.post('/material-issues/fabric', {
+      cuttingPoId: cpo.id, itemId: item.id, itemCode, receivedBy: 'E2E Guard', issueDate: day(0), rolls: [{ fabricStockId: roll.id, issuedQty }],
     });
-    expect(res.status).toBeGreaterThanOrEqual(400);
-  });
 
-  test('I7b — issuing more than a roll holds is refused', async () => {
-    const pos = await api.get('/material-issues/cutting-pos');
-    const cpo = (pos.data || [])[0];
-    test.skip(!cpo, 'no approved Cutting PO in this session (production-po not yet run)');
+    const early = await issue(1);
+    expect(early.status).toBe(409);
+    expect(early.data.message).toContain('APPROVED Cutting PO');
 
-    const itemCode = cpo.itemCode || cpo.lines?.[0]?.itemCode || cpo.items?.[0]?.itemCode;
-    test.skip(!itemCode, 'cutting PO shape carries no itemCode to look rolls up by');
-    const rolls = await api.get(`/material-issues/issuable-rolls?itemCode=${encodeURIComponent(itemCode)}`);
-    const roll = (rolls.data || [])[0];
-    test.skip(!roll, 'no issuable rolls for the approved Cutting PO');
+    cpo = ok(await api.post(`/cutting-po/${cpo.id}/submit`, { version: cpo.version }), 'approve Cutting PO');
+    const tooMuch = await issue(Number(roll.weight) + 1);
+    expect(tooMuch.status).toBe(409);
+    expect(tooMuch.data.message).toContain('exceeds its available');
+    expect((await readRolls()).find((r) => r.id === roll.id).weight, 'the roll is as it was').toBe(roll.weight);
 
-    const res = await api.post('/material-issues/fabric', {
-      cuttingPoId: cpo.id,
-      cuttingPoLineId: roll.cuttingPoLineId ?? cpo.lines?.[0]?.id,
-      receivedBy: 'E2E Guard',
-      issueDate: new Date().toISOString().split('T')[0],
-      rolls: [{ fabricStockId: roll.fabricStockId ?? roll.id, issuedQty: Number(roll.availableQty) + 999 }],
-    });
-    expect(res.status, 'over-issue must be refused').toBeGreaterThanOrEqual(400);
+    // The order's piece is free again for the specs after this one
+    ok(await api.post(`/cutting-po/${cpo.id}/cancel`, { reason: 'e2e: issue guards checked', version: cpo.version }), 'cancel Cutting PO');
   });
 
   test('I9 — rejected QC rolls return to the supplier and raise a debit note', async () => {
