@@ -52,6 +52,14 @@ const searchOption = async (page, select, text) => {
   await expect(options).toHaveCount(0);
 };
 
+/** Adds a line the reader left out, through its "Add to template" menu. Clicked while the menu is still opening, the entry does nothing. */
+const addToTemplate = async (page, item, how) => {
+  await item.getByRole('button', { name: /Add to template/ }).click();
+  const entry = page.getByRole('menuitem', { name: how });
+  await expect(page.locator('.ant-dropdown').filter({ has: entry })).not.toHaveClass(/ant-slide-/);
+  await entry.click();
+};
+
 /** Answers a "nothing fills it yet" item with text printed on every document. */
 const fillWithFixedText = async (page, label, text) => {
   await attentionItem(page, `“${label}” — nothing fills it yet`).getByRole('button', { name: 'Choose what fills it' }).click();
@@ -112,8 +120,7 @@ test.describe.serial('Buyer templates', () => {
     await expect(hanger).toHaveCount(0);
     // A sentence the reader left out becomes a note.
     const meis = attentionItem(page, 'We intend to claim rewards under MEIS');
-    await meis.getByRole('button', { name: /Add to template/ }).click();
-    await page.getByRole('menuitem', { name: /As a note/ }).click();
+    await addToTemplate(page, meis, /As a note/);
     await expect(meis).toHaveCount(0);
     await expect(page.getByText('Nothing needs your attention')).toBeVisible();
     // The signature block carries no "For <company>" line — only the signatory.
@@ -133,8 +140,7 @@ test.describe.serial('Buyer templates', () => {
     await attentionItem(page, 'Licence no Client:').getByRole('button', { name: 'Show in file' }).click();
     await expect(page.locator('td[data-cell="59:0"]')).toBeInViewport();
     await page.keyboard.press('Escape');
-    await attentionItem(page, 'Licence no Client:').getByRole('button', { name: /Add to template/ }).click();
-    await page.getByRole('menuitem', { name: /As a field/ }).click();
+    await addToTemplate(page, attentionItem(page, 'Licence no Client:'), /As a field/);
     await fillWithFixedText(page, 'Licence no Client', 'LIC-1234');
     await expect(page.getByText('Nothing needs your attention')).toBeVisible();
     await expect(page.frameLocator('iframe[title="Print preview"]').getByText('LIC-1234')).toBeVisible();
