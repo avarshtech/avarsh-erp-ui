@@ -31,12 +31,12 @@ const uniq = () => `${Date.now() % 1000000}${Math.floor(Math.random() * 90 + 10)
 const section = (page, key) => page.locator(`[data-genie-anchor="section-${key}"]`);
 const rows = (page, key) => section(page, key).locator('tr.ant-table-row');
 const dropdown = (page) => page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
-const drawer = (page) => page.locator('.ant-drawer-open').last();
 /** The open dropdown's options, once it is on the screen: asked for earlier, the page is scrolled to reach one and the click can miss. */
 const openOptions = async (page) => {
   await expect(dropdown(page)).toBeInViewport();
   return dropdown(page).locator('.ant-select-item-option');
 };
+const drawer = (page) => page.locator('.ant-drawer-open').last();
 const notice = (page, text) => page.locator('.ant-message-notice').filter({ hasText: text });
 const PICKER = { fabric: 'Fabric Name', importFabric: 'Fabric Name', localTrim: 'Item', importedTrim: 'Item', manufacturing: 'Process', overhead: 'Description' };
 const ADD = { fabric: 'Add Fabric', importFabric: 'Add Import Fabric', localTrim: 'Add Local Item', importedTrim: 'Add Imported Item', manufacturing: 'Add Process', overhead: 'Add Overhead' };
