@@ -10,9 +10,7 @@
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { findPendingRequest, actOnRequest } from '../../helpers/approval.js';
-import {
-  acknowledgeBlocking, createInvoice, deleteShipmentDocuments, invoiceCommand, packingListCommand, raisePackingList,
-} from '../../helpers/export-documents-api.js';
+import { deleteShipmentDocuments, releaseDocuments } from '../../helpers/export-documents-api.js';
 import { approvedCuttingPo, closeJobWorkGaps, orderOf, workOrderBody } from '../../helpers/job-work-api.js';
 import { seedApprovedCosting, loadOrderRefs, buildOrderPayload } from '../../helpers/order-seed.js';
 import { createEntry, purgeMarked, range } from '../../helpers/packing-api.js';
@@ -55,18 +53,6 @@ async function rows(orderNo) {
   const order = await fullOrder(orderNo);
   const colour = order.orderLines[0].colorRows[0];
   return Object.keys(colour.quantities).slice(0, 2).map((size) => ({ color: colour.colorName, size, qty: 1 }));
-}
-
-/** The shipment's packing list and its invoice, made of this packing entry, each finalised and released. */
-async function releaseDocuments(shipmentId, entryId) {
-  const reason = 'E2E: accepted for the final inspection check';
-  const release = async (doc, command) => {
-    let out = await acknowledgeBlocking(api, doc, (id, name, body) => command(api, id, name, body), reason);
-    out = await command(api, out.id, 'finalise', { version: out.version });
-    return command(api, out.id, 'release', { version: out.version });
-  };
-  const list = await release(await raisePackingList(api, shipmentId, [entryId]), packingListCommand);
-  await release(await createInvoice(api, [list.id]), invoiceCommand);
 }
 
 test.beforeAll(async () => {
@@ -166,7 +152,7 @@ test.describe('Approval engine — reject and refer back', () => {
       const statusNow = async () => ok(await api.get(`/export-docs/shipments/${shipment.id}`), 'shipment').status;
 
       // Its last document released would close it; the rejected lot holds it open, and refuses a close asked for
-      await releaseDocuments(shipment.id, entry.id);
+      await releaseDocuments(api, shipment.id, [entry.id]);
       expect(await statusNow(), 'every document released, one lot rejected').toBe('OPEN');
       const refused = await close();
       expect(refused.status).toBe(422);

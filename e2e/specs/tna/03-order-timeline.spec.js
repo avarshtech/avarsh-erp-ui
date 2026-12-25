@@ -6,6 +6,8 @@
  * and the order — packed only in part by the flow — is not dispatched until it ships in full.
  */
 import { test, expect } from '../../fixtures.js';
+import { releaseDocuments } from '../../helpers/export-documents-api.js';
+import { createEntry } from '../../helpers/packing-api.js';
 import {
   ok, today, newestFlowOrder, planOf, act, expectedTemplate, ZARA,
 } from './helpers.js';
@@ -136,13 +138,20 @@ test.describe.serial('T&A — one order from confirmation to dispatch', () => {
     for (const e of (entries.content || []).filter((x) => x.status === 'OPEN')) {
       ok(await api.post(`/packing/entries/${e.id}/complete`, { version: e.version }), 'complete packing');
     }
+    // A shipment closes by its released documents, and a packing list takes a packing entry whole. The flow's one entry
+    // goes with the first shipment; the second gets an entry of its own, of a size the flow left unpacked
+    const flowEntry = ok(await api.get(`/packing/entries/${entries.content[0].id}`), 'the packing entry of the flow');
+    const [range] = flowEntry.groups;
+    const sizes = Object.keys(order.orderLines[0].colorRows.find((c) => c.colorName === range.colorName).quantities);
+    const unpacked = sizes.find((size) => !range.sizeQty[size]);
+    const nextEntry = await createEntry(api, { orderId: order.id, sizes, groups: [{ ...range, id: undefined,
+      cartonFrom: range.cartonTo + 1, cartonTo: range.cartonTo + 2, sizeQty: { [unpacked]: 5 } }] });
     const options = ok(await api.get('/export-docs/shipments/order-options', { buyerId: buyer.id }), 'order options');
     const option = options.find((o) => o.orderId === order.id);
     expect(option, 'the packed order is offered to a shipment').toBeTruthy();
-    // Each buyer PO's packed pieces, split: about half on the first shipment, the rest on the second
-    const split = (packed, part) => Object.fromEntries(Object.entries(packed).map(([colour, sizes]) => [colour,
-      Object.fromEntries(Object.entries(sizes).map(([size, n]) => [size, part === 1 ? Math.ceil(n / 2) : Math.floor(n / 2)])
-        .filter(([, n]) => n > 0))]));
+    // The pieces in an entry's cartons, as a shipment's line of that buyer PO
+    const packedIn = ({ groups: [g] }) => ({ buyerPoNo: g.buyerPoNo, destination: g.destination, colorQty: { [g.colorName]:
+      Object.fromEntries(Object.entries(g.sizeQty).map(([size, n]) => [size, n * (g.cartonTo - g.cartonFrom + 1)])) } });
     const shipmentBody = async (pos, n) => ({
       buyerId: buyer.id, notifyParty: { kind: 'LOCATION', locationId: buyer.shippingLocations[0].id },
       orderIds: [order.id], orderPos: [{ orderId: order.id, pos }],
@@ -151,14 +160,17 @@ test.describe.serial('T&A — one order from confirmation to dispatch', () => {
       finalDestination: 'Rotterdam, Netherlands', countryOfFinalDestination: 'Netherlands',
       etd: today(), eta: today(), forwarder: 'Kuehne + Nagel', containerNos: [`TNAU123456${n}`],
     });
-    const ship = async (part) => ok(await api.post('/export-docs/shipments', await shipmentBody(option.pos.map((p) => ({
-      buyerPoNo: p.buyerPoNo, destination: p.destination, colorQty: split(p.packed, part) })), part)), `shipment ${part}`);
+    const ship = async (entry, n) => ok(await api.post('/export-docs/shipments', await shipmentBody([packedIn(entry)], n)), `shipment ${n}`);
 
-    const first = await ship(1);
+    const statusOf = async ({ id }) => ok(await api.get(`/export-docs/shipments/${id}`), 'read shipment').status;
+
+    const first = await ship(flowEntry, 1);
     expect(first.orders[0].pos[0].shipQty).toBeGreaterThan(0);
-    expect(ok(await api.post(`/export-docs/shipments/${first.id}/close`), 'close 1').status).toBe('CLOSED');
-    const second = await ship(2);
-    expect(ok(await api.post(`/export-docs/shipments/${second.id}/close`), 'close 2').status).toBe('CLOSED');
+    await releaseDocuments(api, first.id, [flowEntry.id]);
+    expect(await statusOf(first), 'closed with its last document').toBe('CLOSED');
+    const second = await ship(nextEntry, 2);
+    await releaseDocuments(api, second.id, [nextEntry.id]);
+    expect(await statusOf(second), 'closed with its last document').toBe('CLOSED');
     const packedTotal = option.pos.reduce((t, p) => t + Object.values(p.packed).flatMap(Object.values).reduce((a, n) => a + n, 0), 0);
     expect(first.orders[0].pos.concat(second.orders[0].pos).reduce((t, p) => t + p.shipQty, 0), 'everything packed shipped once').toBe(packedTotal);
 
