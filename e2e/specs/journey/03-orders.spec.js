@@ -14,7 +14,7 @@
 
 import { test, expect } from '@playwright/test';
 import { navigateWithAuth, waitForPageReady, ensureSessionActive } from '../../helpers/navigation.js';
-import { selectByLabel, formField, visibleOption } from '../../helpers/ui-master.js';
+import { selectByLabel, formField, chooseOption, waitForTableStable } from '../../helpers/ui-master.js';
 import { ORDERS } from '../../data/garment-dataset.js';
 import dayjs from 'dayjs';
 
@@ -130,9 +130,14 @@ test.describe('Session 3 — Orders', () => {
 /** Type into the order list search box (covers order no, buyer and style). */
 async function searchOrders(page, term) {
   const search = page.getByPlaceholder(/Search order no, buyer, style/i).first();
-  await search.fill('');
+  // The unfiltered list stays on screen until the server answers, and its rows would pass
+  // for a match.
+  const answer = page.waitForResponse(
+    (r) => r.url().includes('/orders/search') && new URL(r.url()).searchParams.get('search') === term
+  );
   await search.fill(term);
-  await page.waitForTimeout(900);
+  await answer;
+  await waitForTableStable(page);
 }
 
 /** Does the list already hold an order for this style? */
@@ -161,7 +166,7 @@ async function pickPlaceholderSelect(page, placeholderPattern, optionText) {
     .first();
   await select.click({ timeout: 15000 });
   await page.waitForTimeout(300);
-  await visibleOption(page, optionText).click({ timeout: 15000 });
+  await chooseOption(page, select, optionText);
   await page.waitForTimeout(300);
 }
 

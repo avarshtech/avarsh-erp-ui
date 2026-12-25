@@ -13,7 +13,7 @@
 
 import { test, expect } from '@playwright/test';
 import { navigateWithAuth, waitForPageReady, ensureSessionActive } from '../../helpers/navigation.js';
-import { selectByLabel, formField, waitForTableSettled } from '../../helpers/ui-master.js';
+import { orderNoForStyle, selectByLabel, formField, waitForTableSettled } from '../../helpers/ui-master.js';
 import { PURCHASE_ORDERS } from '../../data/garment-dataset.js';
 import dayjs from 'dayjs';
 
@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('Session 5 — Purchase Orders', () => {
   for (const po of PURCHASE_ORDERS) {
-    test(`PO — ${po.supplier} / ${po.orderNo}`, async ({ page }) => {
+    test(`PO — ${po.supplier} / ${po.styleNo}`, async ({ page }) => {
       await navigateWithAuth(page, '/purchase-orders/supplier-po/list');
       await waitForPageReady(page);
       await waitForTableSettled(page);
@@ -35,10 +35,11 @@ test.describe('Session 5 — Purchase Orders', () => {
       // exactly one PO in this dataset, which makes the supplier a sufficient key.
       const existing = page.locator('.ant-table-row').filter({ hasText: po.supplier });
       if (await existing.count()) {
-        console.log(`PO ${po.supplier} / ${po.orderNo}: skipped (already exists)`);
+        console.log(`PO ${po.supplier} / ${po.styleNo}: skipped (already exists)`);
         return;
       }
 
+      const orderNo = await orderNoForStyle(page, po.styleNo);
       await navigateWithAuth(page, '/purchase-orders/supplier-po/new');
       await waitForPageReady(page);
 
@@ -56,7 +57,7 @@ test.describe('Session 5 — Purchase Orders', () => {
       await expect(drawer).toBeVisible({ timeout: 15000 });
 
       const orderInput = drawer.getByPlaceholder('SG/25-26/1001').first();
-      await orderInput.fill(po.orderNo);
+      await orderInput.fill(orderNo);
       await orderInput.press('Enter');
 
       // The drawer renders BOM lines as cards, not a table, and only shows the
@@ -106,7 +107,7 @@ test.describe('Session 5 — Purchase Orders', () => {
         page.locator('.ant-message-notice').filter({ hasText: /submitted|created|success/i })
       ).toBeVisible({ timeout: 30000 });
 
-      console.log(`PO ${po.supplier} / ${po.orderNo}: created with ${po.lines.length} lines`);
+      console.log(`PO ${po.supplier} / ${po.styleNo}: created with ${po.lines.length} lines`);
     });
   }
 

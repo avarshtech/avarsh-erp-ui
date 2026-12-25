@@ -24,7 +24,7 @@
  */
 
 import { expect } from '@playwright/test';
-import { goToMasterEntity, waitForPageReady } from './navigation.js';
+import { goToMasterEntity, navigateWithAuth, waitForPageReady } from './navigation.js';
 
 /** AntD table/dropdown re-render needs a tick to settle. */
 const SETTLE_MS = 400;
@@ -159,10 +159,19 @@ export async function waitForTableSettled(page, timeout = 15000) {
   return (await rows.count()) > 0;
 }
 
-/** Does a row with this text already exist? Searches first so it works past page 1. */
+/**
+ * The rows with a cell that says exactly `name`. A substring match takes the seed's
+ * "Weight (GSM)" for "GSM" and "Sleeve (Left)" for "Sleeve", so the record was never created.
+ */
+function recordRows(page, name) {
+  const cell = page.locator('td').filter({ hasText: new RegExp(`^\\s*${escapeRe(name)}\\s*$`) });
+  return page.locator('.ant-table-row').filter({ has: cell });
+}
+
+/** Does a record with this name already exist? Searches first so it works past page 1. */
 export async function masterRecordExists(page, name) {
   await searchMasterList(page, name);
-  return (await page.locator('.ant-table-row').filter({ hasText: name }).count()) > 0;
+  return (await recordRows(page, name).count()) > 0;
 }
 
 // ── Form field helpers ─────────────────────────────────────────────
@@ -204,7 +213,7 @@ export async function fillByLabel(page, label, value, scope = page) {
  * when the Select is searchable, otherwise scroll the virtual list until the option
  * materialises.
  */
-async function chooseOption(page, field, optionText) {
+export async function chooseOption(page, field, optionText) {
   const input = field.locator('input').first();
   const searchable = (await input.getAttribute('readonly')) === null;
 
@@ -233,7 +242,9 @@ export async function selectByLabel(page, label, optionText, scope = page) {
   await field.locator('.ant-select').first().click({ timeout: ACTION_TIMEOUT });
   await page.waitForTimeout(200);
   await chooseOption(page, field, optionText);
-  await page.waitForTimeout(200);
+  // The list stays on screen while it closes. The next Select can offer the same option (both
+  // UOM fields do), and the click would then go to this one.
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
 }
 
 /** Pick several options from a multi-select, then close the dropdown. */
@@ -359,8 +370,24 @@ export async function ensureMasterRecord(page, entity, name, fillForm) {
   await expectNoErrorToast(page);
 
   // Confirm it actually landed in the list — proves the server accepted it.
-  await expect(page.locator('.ant-table-row').filter({ hasText: name }).first())
-    .toBeVisible({ timeout: 15000 });
+  await expect(recordRows(page, name).first()).toBeVisible({ timeout: 15000 });
 
   return 'created';
+}
+
+/** The order number of the confirmed order for a style, read off the order list. */
+export async function orderNoForStyle(page, styleNo) {
+  await navigateWithAuth(page, '/orders/list');
+  await waitForPageReady(page);
+  const search = page.getByPlaceholder(/Search order no, buyer, style/i).first();
+  await search.fill(styleNo);
+  // The list has no style column, so the row itself cannot confirm the match. Wait for
+  // the server-side filter to settle to the single expected order instead — sampling
+  // too early returns the unfiltered list and silently picks the wrong order.
+  await expect(page.locator('.ant-table-row')).toHaveCount(1, { timeout: 15000 });
+
+  const row = page.locator('.ant-table-row').first();
+  const match = (await row.innerText()).match(/SG\/\d{2}-\d{2}\/\d+/);
+  if (!match) throw new Error(`No order number found for style ${styleNo}`);
+  return match[0];
 }
