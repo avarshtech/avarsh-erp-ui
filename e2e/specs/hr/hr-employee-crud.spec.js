@@ -35,8 +35,8 @@ const STAMP = () => Date.now().toString().slice(-6);
 
 // ── Master data IDs (seeded in beforeAll) ──
 let unitId, departmentId, designationId, shiftId;
-// The labels the cascading selects show for that chain (unit "CODE - Name", the others their name)
-let unitLabel, departmentName, designationName;
+// The names the cascading selects show for that chain
+let unitName, departmentName, designationName;
 let api;
 
 // ── 12 varied employee profiles ──
@@ -150,7 +150,7 @@ async function createEmployeeViaForm(page, profile, stamp) {
 
   // Unit -> Department -> Designation cascade: each select lists the children of the one before, so
   // pick the chain the setup found, by name
-  await pickSelectByName(page, '#unitId', unitLabel);
+  await pickSelectByName(page, '#unitId', unitName);
   await page.waitForTimeout(300);
   await pickSelectByName(page, '#departmentId', departmentName);
   await page.waitForTimeout(300);
@@ -223,19 +223,19 @@ test.beforeAll(async () => {
   }
   if (!unit) {
     unit = (await api.post('/units', {
-      unitCode: `E2E-FAC-${stamp}`, unitName: `E2E Test Unit ${stamp}`, city: 'Tirupur', state: 'TN', isActive: true,
+      unitName: `E2E Test Unit ${stamp}`, city: 'Tirupur', state: 'TN', isActive: true,
     })).data;
     dept = (await api.post('/hr/departments', {
-      code: `E2E-DEP-${stamp}`, name: `E2E Department ${stamp}`, unitId: unit.id, isActive: true,
+      name: `E2E Department ${stamp}`, unitId: unit.id, isActive: true,
     })).data;
     desig = (await api.post('/hr/designations', {
-      code: `E2E-DES-${stamp}`, name: `E2E Designation ${stamp}`, departmentId: dept.id, category: 'WORKER', isActive: true,
+      name: `E2E Designation ${stamp}`, departmentId: dept.id, category: 'WORKER', isActive: true,
     })).data;
   }
   unitId = unit.id;
   departmentId = dept.id;
   designationId = desig.id;
-  unitLabel = `${unit.unitCode} - ${unit.unitName}`;
+  unitName = unit.unitName;
   departmentName = dept.name;
   designationName = desig.name;
 

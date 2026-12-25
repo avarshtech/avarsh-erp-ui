@@ -3,7 +3,7 @@
  *
  * What this tests:
  *   - Department list page loads at /hr/masters when Departments is selected in left nav
- *   - Create a new department (required fields: Department Code, Department Name, Unit)
+ *   - Create a new department (required fields: Unit, Department Name)
  *   - Edit an existing department (modify name, verify update succeeds)
  *   - Toggle active/inactive status
  *   - Form validation — required field errors shown when saved empty
@@ -78,7 +78,6 @@ test.describe('HR Masters — Departments', () => {
 
   test('create new department with required fields', async ({ page }) => {
     const stamp = STAMP();
-    const deptCode = `DEPT-${stamp}`;
     const deptName = `E2E Department ${stamp}`;
 
     await goToDepartments(page);
@@ -90,7 +89,6 @@ test.describe('HR Masters — Departments', () => {
     await page.getByRole('heading', { name: 'New Department' }).waitFor({ state: 'visible', timeout: 8000 });
 
     // Fill required fields
-    await antFormFill(page, 'Department Code', deptCode);
     await antFormFill(page, 'Department Name', deptName);
 
     // Select unit — pick the first available option
@@ -113,7 +111,7 @@ test.describe('HR Masters — Departments', () => {
 
     // Form closes, list refreshes — new dept should appear
     await antTableWaitForData(page);
-    await expect(page.getByText(deptCode)).toBeVisible();
+    await expect(page.getByText(deptName)).toBeVisible();
   });
 
   test('create department validates all required fields', async ({ page }) => {
@@ -127,9 +125,8 @@ test.describe('HR Masters — Departments', () => {
     await page.getByRole('button', { name: /^(save\s+)?save$/i }).click();
 
     // Inline validation messages for all required fields
-    await expect(page.getByText(/Please enter a department code/i)).toBeVisible({ timeout: 5000 });
     await expect(page.getByText(/Please enter a department name/i)).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText(/Please select a unit/i)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/Please select the unit/i)).toBeVisible({ timeout: 5000 });
   });
 
   test('edit existing department — modify name and save', async ({ page }) => {
@@ -182,7 +179,6 @@ test.describe('HR Masters — Departments', () => {
     await page.getByRole('button', { name: /Add Department/i }).click();
     await page.getByRole('heading', { name: 'New Department' }).waitFor({ state: 'visible', timeout: 8000 });
 
-    await antFormFill(page, 'Department Code', `DS-${stamp}`);
     await antFormFill(page, 'Department Name', `E2E Status Dept ${stamp}`);
     await antFormSelect(page, 'Unit', null, { first: true });
 
@@ -198,7 +194,7 @@ test.describe('HR Masters — Departments', () => {
     await antTableWaitForData(page);
 
     // Open the newly created department
-    const newRow = page.locator('.ant-table-row').filter({ hasText: `DS-${stamp}` });
+    const newRow = page.locator('.ant-table-row').filter({ hasText: `E2E Status Dept ${stamp}` });
     await newRow.waitFor({ state: 'visible', timeout: 10000 });
     await newRow.click();
 
@@ -232,7 +228,7 @@ test.describe('HR Masters — Departments', () => {
 
     // After refresh, row should show "Inactive" tag
     await antTableWaitForData(page);
-    const updatedRow = page.locator('.ant-table-row').filter({ hasText: `DS-${stamp}` });
+    const updatedRow = page.locator('.ant-table-row').filter({ hasText: `E2E Status Dept ${stamp}` });
     await expect(updatedRow.locator('.ant-tag').filter({ hasText: 'Inactive' })).toBeVisible({ timeout: 8000 });
   });
 
@@ -245,7 +241,6 @@ test.describe('HR Masters — Departments', () => {
     await page.getByRole('button', { name: /Add Department/i }).click();
     await page.getByRole('heading', { name: 'New Department' }).waitFor({ state: 'visible', timeout: 8000 });
 
-    await antFormFill(page, 'Department Code', `DD-${stamp}`);
     await antFormFill(page, 'Department Name', `E2E Delete Dept ${stamp}`);
     await antFormSelect(page, 'Unit', null, { first: true });
 
@@ -261,7 +256,7 @@ test.describe('HR Masters — Departments', () => {
     await antTableWaitForData(page);
 
     // Open the newly created department row
-    const newRow = page.locator('.ant-table-row').filter({ hasText: `DD-${stamp}` });
+    const newRow = page.locator('.ant-table-row').filter({ hasText: `E2E Delete Dept ${stamp}` });
     await newRow.waitFor({ state: 'visible', timeout: 10000 });
     await newRow.click();
 
@@ -285,7 +280,7 @@ test.describe('HR Masters — Departments', () => {
 
     // The department should no longer appear in the list
     await antTableWaitForData(page);
-    await expect(page.locator('.ant-table-row').filter({ hasText: `DD-${stamp}` })).toHaveCount(0);
+    await expect(page.locator('.ant-table-row').filter({ hasText: `E2E Delete Dept ${stamp}` })).toHaveCount(0);
   });
 
   test('search filters department list', async ({ page }) => {
@@ -311,7 +306,7 @@ test.describe('HR Masters — Departments', () => {
     await page.getByRole('heading', { name: 'New Department' }).waitFor({ state: 'visible', timeout: 8000 });
 
     // Type something
-    await antFormFill(page, 'Department Code', 'TEMP-CODE');
+    await antFormFill(page, 'Department Name', 'Temporary');
 
     // Click Cancel
     await page.getByRole('button', { name: /Cancel/i }).click();
