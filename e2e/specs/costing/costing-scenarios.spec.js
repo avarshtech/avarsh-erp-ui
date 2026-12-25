@@ -116,6 +116,8 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   await drawer(page).locator('#quickBuyer_email').fill(`buyer${n}@example.com`);
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('.ant-form-item').filter({ has: page.locator('#buyerId') })).toContainText(`Scenario Buyer ${n}`);
+  // The closing drawer hands focus back to the buyer picker: typed too early, the style's name lands there
+  await expect(page.locator('.ant-drawer-open')).toHaveCount(0);
 
   // Style, created from the picker; the garment name follows it.
   await page.locator('#styleNo').click();
