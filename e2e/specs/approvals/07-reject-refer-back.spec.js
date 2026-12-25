@@ -68,11 +68,12 @@ test.describe.configure({ mode: 'serial' });
 test.describe('Approval engine — reject and refer back', () => {
   test('a Cutting PO is referred back, resubmitted, then rejected', async () => {
     await withFlow('CUTTING_PO', async () => {
-      const order = await orderOf(api, 'ORD/0003');
+      // An order with pieces left to plan: a full run has cut all of ORD/0003 by now (production-po/01)
+      const order = await orderOf(api, 'ORD/0002');
       const draft = ok(await api.post('/cutting-po', {
         orderId: order.id, orderNo: order.orderNo, styleNo: order.styleNo, buyer: order.buyer, processingUnitType: 'UNIT',
         processingUnitId: 1, allowancePercent: 0, plannedCutDate: today(), plannedDeliveryDate: today(),
-        items: (await rows('ORD/0003')).map((r) => ({ color: r.color, size: r.size, orderQty: r.qty, plannedQty: r.qty,
+        items: (await rows('ORD/0002')).map((r) => ({ color: r.color, size: r.size, orderQty: r.qty, plannedQty: r.qty,
           allowancePercent: 0, ratePerPiece: 10 })),
       }), 'create cutting PO');
       let po = ok(await api.post(`/cutting-po/${draft.id}/submit`, { version: draft.version }), 'submit');
