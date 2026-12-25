@@ -32,6 +32,11 @@ const section = (page, key) => page.locator(`[data-genie-anchor="section-${key}"
 const rows = (page, key) => section(page, key).locator('tr.ant-table-row');
 const dropdown = (page) => page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
 const drawer = (page) => page.locator('.ant-drawer-open').last();
+/** The open dropdown's options, once it is on the screen: asked for earlier, the page is scrolled to reach one and the click can miss. */
+const openOptions = async (page) => {
+  await expect(dropdown(page)).toBeInViewport();
+  return dropdown(page).locator('.ant-select-item-option');
+};
 const notice = (page, text) => page.locator('.ant-message-notice').filter({ hasText: text });
 const PICKER = { fabric: 'Fabric Name', importFabric: 'Fabric Name', localTrim: 'Item', importedTrim: 'Item', manufacturing: 'Process', overhead: 'Description' };
 const ADD = { fabric: 'Add Fabric', importFabric: 'Add Import Fabric', localTrim: 'Add Local Item', importedTrim: 'Add Imported Item', manufacturing: 'Add Process', overhead: 'Add Overhead' };
@@ -71,7 +76,7 @@ async function openSheet(page, style) {
   await page.keyboard.type(style.styleNo, { delay: 10 });
   await visibleOption(page, style.styleNo).click({ timeout: 10000 });
   await page.locator('#sizes').click();
-  for (let i = 0; i < 3; i += 1) await dropdown(page).locator('.ant-select-item-option').nth(i).click();
+  for (let i = 0; i < 3; i += 1) await (await openOptions(page)).nth(i).click();
   await page.keyboard.press('Escape');
 }
 
@@ -81,7 +86,7 @@ async function addRow(page, key, { name, qty, rate, cost } = {}) {
   const row = rows(page, key).last();
   await row.locator('.ant-select').filter({ has: page.locator(`input[aria-label="${PICKER[key]}"]`) }).first().click();
   if (name) await page.keyboard.type(name, { delay: 10 });
-  const options = dropdown(page).locator('.ant-select-item-option').filter({ hasNotText: 'Create' });
+  const options = (await openOptions(page)).filter({ hasNotText: 'Create' });
   await (name ? options.filter({ hasText: name }).first() : options.first()).click();
   if (qty != null) await row.locator('input[placeholder="Qty"]').fill(String(qty));
   if (rate != null) await row.locator('input[placeholder="Rate"]').fill(String(rate));
@@ -111,7 +116,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   // Buyer, created from the picker.
   await page.locator('#buyerId').click();
   await page.keyboard.type(`Scenario Buyer ${n}`, { delay: 5 });
-  await dropdown(page).locator('.ant-select-item-option').filter({ hasText: 'Create' }).click();
+  await (await openOptions(page)).filter({ hasText: 'Create' }).click();
   await drawer(page).locator('#quickBuyer_contactPerson').fill('Asha');
   await drawer(page).locator('#quickBuyer_email').fill(`buyer${n}@example.com`);
   await drawer(page).locator('button[type="submit"]').click();
@@ -120,7 +125,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   // Style, created from the picker; the garment name follows it.
   await page.locator('#styleNo').click();
   await page.keyboard.type(`SCN-${n}`, { delay: 5 });
-  await dropdown(page).locator('.ant-select-item-option').filter({ hasText: 'Create' }).click();
+  await (await openOptions(page)).filter({ hasText: 'Create' }).click();
   await drawer(page).locator('#quickStyle_garmentName').fill('Polo Shirt');
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('#garmentName')).toHaveValue('Polo Shirt');
@@ -153,7 +158,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   await page.getByRole('button', { name: ADD.manufacturing }).click();
   await rows(page, 'manufacturing').last().locator('.ant-select').filter({ has: page.locator('input[aria-label="Process"]') }).click();
   await page.keyboard.type(`Scn Stitch ${n}`, { delay: 5 });
-  await dropdown(page).locator('.ant-select-item-option').filter({ hasText: 'Create' }).click();
+  await (await openOptions(page)).filter({ hasText: 'Create' }).click();
   await drawer(page).locator('#quickProcess_defaultCost').fill('22');
   await drawer(page).locator('button[type="submit"]').click();
   await expect(rows(page, 'manufacturing').last()).toContainText(`Scn Stitch ${n}`);
@@ -258,11 +263,11 @@ test('S4 Rows limited to some sizes give a per-size breakdown, and the sizes are
 
   const small = await addRow(page, 'fabric', { qty: 0.2, rate: 300 });
   await small.locator('.ant-select').filter({ has: page.locator('input[aria-label="Sizes"]') }).click();
-  await dropdown(page).locator('.ant-select-item-option').nth(0).click();
+  await (await openOptions(page)).nth(0).click();
   await page.keyboard.press('Escape');
   const big = await addRow(page, 'fabric', { qty: 0.3, rate: 300 });
   await big.locator('.ant-select').filter({ has: page.locator('input[aria-label="Sizes"]') }).click();
-  await dropdown(page).locator('.ant-select-item-option').nth(1).click();
+  await (await openOptions(page)).nth(1).click();
   await page.keyboard.press('Escape');
 
   await expect(page.getByText(/Section F/)).toBeVisible();
