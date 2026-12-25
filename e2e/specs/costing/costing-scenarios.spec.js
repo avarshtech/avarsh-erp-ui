@@ -32,6 +32,8 @@ const section = (page, key) => page.locator(`[data-genie-anchor="section-${key}"
 const rows = (page, key) => section(page, key).locator('tr.ant-table-row');
 const dropdown = (page) => page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
 const drawer = (page) => page.locator('.ant-drawer-open').last();
+/** A drawer hands the focus back to the picker that opened it once it has slid out. Until then, what is typed elsewhere can land in that picker. */
+const focusBack = (picker) => expect(picker).toBeFocused();
 const notice = (page, text) => page.locator('.ant-message-notice').filter({ hasText: text });
 const PICKER = { fabric: 'Fabric Name', importFabric: 'Fabric Name', localTrim: 'Item', importedTrim: 'Item', manufacturing: 'Process', overhead: 'Description' };
 const ADD = { fabric: 'Add Fabric', importFabric: 'Add Import Fabric', localTrim: 'Add Local Item', importedTrim: 'Add Imported Item', manufacturing: 'Add Process', overhead: 'Add Overhead' };
@@ -116,8 +118,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   await drawer(page).locator('#quickBuyer_email').fill(`buyer${n}@example.com`);
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('.ant-form-item').filter({ has: page.locator('#buyerId') })).toContainText(`Scenario Buyer ${n}`);
-  // The closing drawer hands focus back to the buyer picker: typed too early, the style's name lands there
-  await expect(page.locator('.ant-drawer-open')).toHaveCount(0);
+  await focusBack(page.locator('#buyerId'));
 
   // Style, created from the picker; the garment name follows it.
   await page.locator('#styleNo').click();
@@ -126,8 +127,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   await drawer(page).locator('#quickStyle_garmentName').fill('Polo Shirt');
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('#garmentName')).toHaveValue('Polo Shirt');
-  // The closing drawer hands focus back to the style picker; let it settle before the next field.
-  await expect(page.locator('.ant-drawer-open')).toHaveCount(0);
+  await focusBack(page.locator('#styleNo'));
 
   // Sizes from a size preset created in place.
   // The closing style drawer hands focus back to the style picker a beat late, which can close the
