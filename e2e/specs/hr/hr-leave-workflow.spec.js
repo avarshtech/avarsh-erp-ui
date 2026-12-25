@@ -18,7 +18,7 @@
 
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
-import { ensureLeaveType } from '../../helpers/hr-leave-seed.js';
+import { ensureEmployee, ensureLeaveType } from '../../helpers/hr-leave-seed.js';
 import {
   antDatePickerType,
   dayAhead,
@@ -89,10 +89,11 @@ async function applyLeaveViaDrawer(page, reason) {
   return body?.id ?? null;
 }
 
-// The Apply Leave drawer offers the active leave types, and the e2e data seeds none
+// The Apply Leave drawer offers the active employees and leave types, and the e2e data seeds none
 test.beforeAll(async () => {
   const api = await createAuthenticatedClient();
   try {
+    await ensureEmployee(api);
     await ensureLeaveType(api);
   } finally {
     await api.dispose();
