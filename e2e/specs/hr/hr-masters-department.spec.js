@@ -22,6 +22,7 @@ import {
   antTableWaitForData,
   antMessageContains,
   antFormFill,
+  antTypeUntilSaveable,
   antFormSelect,
   antModalConfirm,
 } from '../../helpers/antd-helpers.js';
@@ -154,8 +155,7 @@ test.describe('HR Masters — Departments', () => {
 
     // Update the Department Name field
     const nameInput = page.locator('.ant-form-item').filter({ hasText: 'Department Name' }).first().locator('input').first();
-    await nameInput.clear();
-    await nameInput.fill(`E2E Updated Dept ${stamp}`);
+    await antTypeUntilSaveable(nameInput, `E2E Updated Dept ${stamp}`, saveBtn);
 
     // Save and wait for PUT response
     const [updateResp] = await Promise.all([

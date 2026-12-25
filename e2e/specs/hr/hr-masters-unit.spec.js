@@ -21,6 +21,7 @@ import {
   antTableWaitForData,
   antMessageContains,
   antFormFill,
+  antTypeUntilSaveable,
   antModalConfirm,
 } from '../../helpers/antd-helpers.js';
 import {
@@ -156,12 +157,9 @@ test.describe('HR Masters — Units', () => {
     const isReadOnly = await saveBtn.isHidden().catch(() => true);
     test.skip(isReadOnly, 'Unit form is read-only for this user');
 
-    // Modify the Unit Name. The form ignores changes for a moment after it opens, so retype until Save wakes.
+    // Modify the Unit Name
     const nameInput = page.locator('.ant-form-item').filter({ hasText: 'Unit Name' }).first().locator('input').first();
-    await expect(async () => {
-      await nameInput.fill(`E2E Updated Unit ${stamp}`);
-      await expect(saveBtn).toBeEnabled({ timeout: 1000 });
-    }).toPass({ timeout: 10000 });
+    await antTypeUntilSaveable(nameInput, `E2E Updated Unit ${stamp}`, saveBtn);
     await api.dispose();
 
     // Save and wait for PUT API response
