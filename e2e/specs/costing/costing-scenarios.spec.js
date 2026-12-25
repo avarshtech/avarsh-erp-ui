@@ -31,9 +31,10 @@ const uniq = () => `${Date.now() % 1000000}${Math.floor(Math.random() * 90 + 10)
 const section = (page, key) => page.locator(`[data-genie-anchor="section-${key}"]`);
 const rows = (page, key) => section(page, key).locator('tr.ant-table-row');
 const dropdown = (page) => page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
-/** The open dropdown's options, once it is on the screen: asked for earlier, the page is scrolled to reach one and the click can miss. */
+/** The open dropdown's options, once it has finished opening: asked for earlier, the page is scrolled to reach one and the click can miss. */
 const openOptions = async (page) => {
   await expect(dropdown(page)).toBeInViewport();
+  await expect(dropdown(page)).not.toHaveClass(/ant-slide-/);
   return dropdown(page).locator('.ant-select-item-option');
 };
 const drawer = (page) => page.locator('.ant-drawer-open').last();
