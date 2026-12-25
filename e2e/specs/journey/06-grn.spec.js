@@ -51,6 +51,9 @@ test.describe('Session 6 — Goods Receipt Notes', () => {
         return;
       }
 
+      // Only a PO that is approved and sent to the supplier can be received against.
+      await approvePOIfPending(page, grn.supplier);
+
       const route = grn.type === 'Fabric' ? 'fabric' : 'accessories';
       await navigateWithAuth(page, `/inventory/grn/${route}/new`);
       await waitForPageReady(page);
@@ -166,6 +169,32 @@ test.describe('Session 6 — Goods Receipt Notes', () => {
     await expect(page.getByText('ZIP-MET-001-ANTI-16CM').first()).toBeVisible({ timeout: 15000 });
   });
 });
+
+/**
+ * Approve the supplier's PO from its view, one approval level at a time, until it is sent
+ * to the supplier. With no PO approval flow set up the submit has already sent it.
+ */
+async function approvePOIfPending(page, supplier) {
+  await navigateWithAuth(page, '/purchase-orders/supplier-po/list');
+  await waitForPageReady(page);
+  await waitForTableSettled(page);
+  const row = page.locator('.ant-table-row').filter({ hasText: supplier }).first();
+  await expect(row).toBeVisible({ timeout: 15000 });
+
+  if (await row.getByText('Pending Approval').count()) {
+    const level = page.getByText(/Approval level \d+ of \d+/);
+    for (let current = 0, total = 1; current < total;) {
+      await row.locator('a, button').first().click();
+      [current, total] = (await level.innerText()).match(/\d+/g).map(Number);
+      await page.locator('.po-view-modal').getByRole('button', { name: 'Approve' }).click();
+      await page.locator('.ant-modal').filter({ hasText: 'Approve this document at your level' })
+        .getByRole('button', { name: 'Approve' }).click();
+      // Recording a level closes the view; the next one is approved from a fresh view.
+      await expect(level).toBeHidden({ timeout: 15000 });
+    }
+  }
+  await expect(row).toContainText(/Sent To Supplier|Partially Received/);
+}
 
 /**
  * Pick the PO by its supplier. Options are labelled "PO/26-27/1001 — Arvind Mills Ltd",

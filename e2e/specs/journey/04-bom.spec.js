@@ -95,9 +95,9 @@ test.describe('Session 4 — BOM', () => {
     await row.locator('a, button').first().click();
     await waitForPageReady(page);
 
-    // The view shows the purchase figure in the purchase UOM with the consumption
-    // figure beneath it — e.g. "= 10,150.00 MTR" under a KG total.
-    await expect(page.getByText(/=\s*[\d,.]+\s*(MTR|PCS)/i).first())
+    // The view shows the total in the purchase UOM with its working beneath it: the
+    // consumption figure and the factor, e.g. "6,090.00 M ÷ 3.2" under a KG total.
+    await expect(page.getByText(/[\d,.]+\s*(M|PCS)\s*÷\s*[\d.]+/i).first())
       .toBeVisible({ timeout: 15000 });
   });
 });
@@ -121,7 +121,8 @@ async function orderNoForStyle(page, styleNo) {
 
 /** Fill one BOM line: classifier triple, variant, parts, consumption and processes. */
 async function fillBomLine(page, rowIndex, line) {
-  const row = page.locator('.ant-table-row').nth(rowIndex);
+  // Only the lines table: the template's component tables above it have rows of their own.
+  const row = page.locator('.bom-lines-table .ant-table-row').nth(rowIndex);
 
   await pickInCell(page, row, 'Category', line.category);
   await pickInCell(page, row, 'Sub Category', line.subCategory);
@@ -166,6 +167,8 @@ async function pickInCell(page, row, placeholder, optionText) {
   const select = row.locator('.ant-select').filter({ hasText: new RegExp(placeholder) }).first();
   await select.click({ timeout: 15000 });
   await page.waitForTimeout(300);
+  // Typed, because the list is virtual: a far option is not in the DOM until it is searched.
+  await page.keyboard.type(optionText);
   await visibleOption(page, optionText).click({ timeout: 15000 });
   await page.waitForTimeout(400);
 }
@@ -176,13 +179,9 @@ async function pickMultiInCell(page, row, placeholder, values) {
   await select.click({ timeout: 15000 });
   await page.waitForTimeout(300);
   for (const value of values) {
-    // Options are matched on text, not an exact title: process and part labels are
-    // rendered with extra detail, so an exact [title="..."] match misses them.
-    await page
-      .locator('.ant-select-dropdown:visible .ant-select-item-option')
-      .filter({ hasText: value })
-      .first()
-      .click({ timeout: 15000 });
+    // Typed as above, and matched exactly: "Sleeve" is also part of "Sleeve (Left)".
+    await page.keyboard.type(value);
+    await visibleOption(page, value).click({ timeout: 15000 });
     await page.waitForTimeout(200);
   }
   await closeOpenDropdown(page);

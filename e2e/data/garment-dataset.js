@@ -12,6 +12,9 @@
  *     and by CostingMasterMatcher on the server, and passed verbatim to
  *     GET /variants/search?category=.
  *   - Category 'Fabric' also drives the "secondary UOM required" rule in ItemMaster.jsx.
+ *   - A sub-category or item type must not take a name the e2e seed has under another parent
+ *     ("Single Jersey" is under its "Knit"): the exists-check goes by name and would skip it.
+ *   - The units are the seed's own, because a unit symbol exists only once.
  *
  * Item identity note: the backend allows exactly ONE item per
  * Category + Sub-Category + Item Type. The item name is derived from that triple, so
@@ -20,20 +23,20 @@
 
 // ── Unit of Measure ────────────────────────────────────────────────
 export const UOMS = [
-  { name: 'Meter', symbol: 'MTR' },
-  { name: 'Yard', symbol: 'YDS' },
-  { name: 'Kilogram', symbol: 'KG' },
-  { name: 'Piece', symbol: 'PCS' },
-  { name: 'Gross', symbol: 'GRS' },
-  { name: 'Cone', symbol: 'CON' },
-  { name: 'Dozen', symbol: 'DZN' },
+  { name: 'Meters', symbol: 'm' },
+  { name: 'Yards', symbol: 'yd' },
+  { name: 'Kilograms', symbol: 'kg' },
+  { name: 'Pieces', symbol: 'pcs' },
+  { name: 'Gross', symbol: 'grs' },
+  { name: 'Cones', symbol: 'cone' },
+  { name: 'Dozens', symbol: 'dz' },
 ];
 
 /**
  * Symbol → name lookup.
  *
  * The screens are inconsistent about which one they show: the Item Types form lists
- * UOMs by `name` ("Kilogram"), while the Item form lists them by `symbol` ("KG").
+ * UOMs by `name` ("Kilograms"), while the Item form lists them by `symbol` ("kg").
  * Specs pick the right label with this map rather than hard-coding either.
  */
 export const UOM_NAME_BY_SYMBOL = Object.fromEntries(UOMS.map((u) => [u.symbol, u.name]));
@@ -64,10 +67,10 @@ export const SUB_CATEGORIES = [
   { name: 'Denim', category: 'Fabric' },
   { name: 'Sewing Threads', category: 'Local Trims' },
   { name: 'Buttons & Fasteners', category: 'Local Trims' },
-  { name: 'Labels & Tags', category: 'Local Trims' },
-  { name: 'Zippers', category: 'Imported Trims' },
+  { name: 'Labels & Hang Tags', category: 'Local Trims' },
+  { name: 'Zip Fasteners', category: 'Imported Trims' },
   { name: 'Elastics & Tapes', category: 'Imported Trims' },
-  { name: 'Interlining', category: 'Imported Trims' },
+  { name: 'Fusible Interlinings', category: 'Imported Trims' },
   { name: 'Cartons & Polybags', category: 'Packing Materials' },
 ];
 
@@ -78,30 +81,30 @@ export const SUB_CATEGORIES = [
  */
 export const ITEM_TYPES = [
   // Fabric / Knits
-  { name: 'Single Jersey', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['KG', 'MTR'] },
-  { name: 'Pique', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['KG', 'MTR'] },
-  { name: 'Rib 1x1', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['KG', 'MTR'] },
-  { name: 'Fleece', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['KG', 'MTR'] },
+  { name: 'Combed Single Jersey', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['kg', 'm'] },
+  { name: 'Cotton Pique', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['kg', 'm'] },
+  { name: 'Rib 1x1', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['kg', 'm'] },
+  { name: 'Fleece', subCategory: 'Knits', attributes: ['Color', 'GSM', 'Width'], uoms: ['kg', 'm'] },
   // Fabric / Woven
-  { name: 'Poplin', subCategory: 'Woven', attributes: ['Color', 'GSM', 'Width'], uoms: ['KG', 'MTR'] },
-  { name: 'Twill', subCategory: 'Woven', attributes: ['Color', 'GSM', 'Width'], uoms: ['KG', 'MTR'] },
+  { name: 'Cotton Poplin', subCategory: 'Woven', attributes: ['Color', 'GSM', 'Width'], uoms: ['kg', 'm'] },
+  { name: 'Cotton Twill', subCategory: 'Woven', attributes: ['Color', 'GSM', 'Width'], uoms: ['kg', 'm'] },
   // Fabric / Denim
-  { name: 'Denim 3x1 RHT', subCategory: 'Denim', attributes: ['Color', 'GSM', 'Width'], uoms: ['KG', 'MTR'] },
+  { name: 'Denim 3x1 RHT', subCategory: 'Denim', attributes: ['Color', 'GSM', 'Width'], uoms: ['kg', 'm'] },
   // Local Trims
-  { name: 'Spun Polyester Thread', subCategory: 'Sewing Threads', attributes: ['Color', 'Yarn Count'], uoms: ['CON', 'MTR'] },
-  { name: '4-Hole Polyester Button', subCategory: 'Buttons & Fasteners', attributes: ['Color', 'Ligne'], uoms: ['GRS', 'PCS'] },
-  { name: 'Metal Snap Button', subCategory: 'Buttons & Fasteners', attributes: ['Color', 'Ligne'], uoms: ['GRS', 'PCS'] },
-  { name: 'Woven Main Label', subCategory: 'Labels & Tags', attributes: ['Color', 'Size'], uoms: ['PCS'] },
-  { name: 'Care Label', subCategory: 'Labels & Tags', attributes: ['Color', 'Size'], uoms: ['PCS'] },
-  { name: 'Hang Tag', subCategory: 'Labels & Tags', attributes: ['Color', 'Size'], uoms: ['PCS'] },
+  { name: 'Spun Polyester Thread', subCategory: 'Sewing Threads', attributes: ['Color', 'Yarn Count'], uoms: ['cone', 'm'] },
+  { name: '4 Hole Polyester Button', subCategory: 'Buttons & Fasteners', attributes: ['Color', 'Ligne'], uoms: ['grs', 'pcs'] },
+  { name: 'Metal Snap Button', subCategory: 'Buttons & Fasteners', attributes: ['Color', 'Ligne'], uoms: ['grs', 'pcs'] },
+  { name: 'Woven Main Label', subCategory: 'Labels & Hang Tags', attributes: ['Color', 'Size'], uoms: ['pcs'] },
+  { name: 'Care Label', subCategory: 'Labels & Hang Tags', attributes: ['Color', 'Size'], uoms: ['pcs'] },
+  { name: 'Hang Tag', subCategory: 'Labels & Hang Tags', attributes: ['Color', 'Size'], uoms: ['pcs'] },
   // Imported Trims
-  { name: 'Nylon Coil Zipper', subCategory: 'Zippers', attributes: ['Color', 'Size'], uoms: ['PCS'] },
-  { name: 'Metal Zipper', subCategory: 'Zippers', attributes: ['Color', 'Size'], uoms: ['PCS'] },
-  { name: 'Knitted Elastic', subCategory: 'Elastics & Tapes', attributes: ['Color', 'Width'], uoms: ['MTR'] },
-  { name: 'Fusible Interlining', subCategory: 'Interlining', attributes: ['Color', 'GSM'], uoms: ['MTR'] },
+  { name: 'Nylon Coil Zip Fastener', subCategory: 'Zip Fasteners', attributes: ['Color', 'Size'], uoms: ['pcs'] },
+  { name: 'Metal Zip Fastener', subCategory: 'Zip Fasteners', attributes: ['Color', 'Size'], uoms: ['pcs'] },
+  { name: 'Knitted Elastic', subCategory: 'Elastics & Tapes', attributes: ['Color', 'Width'], uoms: ['m'] },
+  { name: 'Fusible Interlining', subCategory: 'Fusible Interlinings', attributes: ['Color', 'GSM'], uoms: ['m'] },
   // Packing
-  { name: 'Export Carton', subCategory: 'Cartons & Polybags', attributes: ['Size'], uoms: ['PCS'] },
-  { name: 'Polybag', subCategory: 'Cartons & Polybags', attributes: ['Size'], uoms: ['PCS'] },
+  { name: 'Export Carton', subCategory: 'Cartons & Polybags', attributes: ['Size'], uoms: ['pcs'] },
+  { name: 'Polybag', subCategory: 'Cartons & Polybags', attributes: ['Size'], uoms: ['pcs'] },
 ];
 
 /**
@@ -113,8 +116,8 @@ export const ITEM_TYPES = [
  */
 export const ITEMS = [
   {
-    category: 'Fabric', subCategory: 'Knits', itemType: 'Single Jersey',
-    uom: 'KG', secondaryUom: 'MTR', conversionFactor: 3.2,
+    category: 'Fabric', subCategory: 'Knits', itemType: 'Combed Single Jersey',
+    uom: 'kg', secondaryUom: 'm', conversionFactor: 3.2,
     hsnCode: '60062200', allowance: 3, description: '100% Combed Cotton Single Jersey',
     variants: [
       { name: 'Single Jersey 180 GSM Navy Blue', attrs: { Color: 'Navy Blue', GSM: 180, Width: 68 } },
@@ -123,8 +126,8 @@ export const ITEMS = [
     ],
   },
   {
-    category: 'Fabric', subCategory: 'Knits', itemType: 'Pique',
-    uom: 'KG', secondaryUom: 'MTR', conversionFactor: 2.8,
+    category: 'Fabric', subCategory: 'Knits', itemType: 'Cotton Pique',
+    uom: 'kg', secondaryUom: 'm', conversionFactor: 2.8,
     hsnCode: '60062200', allowance: 3, description: '100% Cotton Pique Knit',
     variants: [
       { name: 'Pique 220 GSM Royal Blue', attrs: { Color: 'Royal Blue', GSM: 220, Width: 66 } },
@@ -133,7 +136,7 @@ export const ITEMS = [
   },
   {
     category: 'Fabric', subCategory: 'Knits', itemType: 'Rib 1x1',
-    uom: 'KG', secondaryUom: 'MTR', conversionFactor: 2.4,
+    uom: 'kg', secondaryUom: 'm', conversionFactor: 2.4,
     hsnCode: '60062200', allowance: 3, description: '1x1 Rib for collar and cuff',
     variants: [
       { name: 'Rib 1x1 240 GSM Navy Blue', attrs: { Color: 'Navy Blue', GSM: 240, Width: 32 } },
@@ -142,15 +145,15 @@ export const ITEMS = [
   },
   {
     category: 'Fabric', subCategory: 'Knits', itemType: 'Fleece',
-    uom: 'KG', secondaryUom: 'MTR', conversionFactor: 1.9,
+    uom: 'kg', secondaryUom: 'm', conversionFactor: 1.9,
     hsnCode: '60011000', allowance: 4, description: 'Brushed Back Fleece',
     variants: [
       { name: 'Fleece 280 GSM Charcoal Grey', attrs: { Color: 'Charcoal Grey', GSM: 280, Width: 70 } },
     ],
   },
   {
-    category: 'Fabric', subCategory: 'Woven', itemType: 'Poplin',
-    uom: 'KG', secondaryUom: 'MTR', conversionFactor: 6.5,
+    category: 'Fabric', subCategory: 'Woven', itemType: 'Cotton Poplin',
+    uom: 'kg', secondaryUom: 'm', conversionFactor: 6.5,
     hsnCode: '52081200', allowance: 3, description: '100% Cotton Poplin 40s x 40s',
     variants: [
       { name: 'Poplin 120 GSM Sky Blue', attrs: { Color: 'Sky Blue', GSM: 120, Width: 58 } },
@@ -158,8 +161,8 @@ export const ITEMS = [
     ],
   },
   {
-    category: 'Fabric', subCategory: 'Woven', itemType: 'Twill',
-    uom: 'KG', secondaryUom: 'MTR', conversionFactor: 4.2,
+    category: 'Fabric', subCategory: 'Woven', itemType: 'Cotton Twill',
+    uom: 'kg', secondaryUom: 'm', conversionFactor: 4.2,
     hsnCode: '52094200', allowance: 3, description: 'Cotton Twill 2x1',
     variants: [
       { name: 'Twill 210 GSM Khaki Beige', attrs: { Color: 'Khaki Beige', GSM: 210, Width: 58 } },
@@ -167,7 +170,7 @@ export const ITEMS = [
   },
   {
     category: 'Fabric', subCategory: 'Denim', itemType: 'Denim 3x1 RHT',
-    uom: 'KG', secondaryUom: 'MTR', conversionFactor: 2.1,
+    uom: 'kg', secondaryUom: 'm', conversionFactor: 2.1,
     hsnCode: '52094200', allowance: 4, description: '98% Cotton 2% Elastane Denim',
     variants: [
       { name: 'Denim 12 Oz Indigo Blue', attrs: { Color: 'Indigo Blue', GSM: 400, Width: 58 } },
@@ -176,7 +179,7 @@ export const ITEMS = [
   },
   {
     category: 'Local Trims', subCategory: 'Sewing Threads', itemType: 'Spun Polyester Thread',
-    uom: 'CON', secondaryUom: 'MTR', conversionFactor: 5000,
+    uom: 'cone', secondaryUom: 'm', conversionFactor: 5000,
     hsnCode: '54011000', allowance: 5, description: '100% Spun Polyester Sewing Thread',
     variants: [
       { name: 'Sewing Thread 40s2 Navy Blue', attrs: { Color: 'Navy Blue', 'Yarn Count': '40s/2' } },
@@ -185,8 +188,8 @@ export const ITEMS = [
     ],
   },
   {
-    category: 'Local Trims', subCategory: 'Buttons & Fasteners', itemType: '4-Hole Polyester Button',
-    uom: 'GRS', secondaryUom: 'PCS', conversionFactor: 144,
+    category: 'Local Trims', subCategory: 'Buttons & Fasteners', itemType: '4 Hole Polyester Button',
+    uom: 'grs', secondaryUom: 'pcs', conversionFactor: 144,
     hsnCode: '96062100', allowance: 5, description: '4-Hole Polyester Shirt Button',
     variants: [
       { name: '4-Hole Button 18L White', attrs: { Color: 'White', Ligne: 18 } },
@@ -196,15 +199,15 @@ export const ITEMS = [
   },
   {
     category: 'Local Trims', subCategory: 'Buttons & Fasteners', itemType: 'Metal Snap Button',
-    uom: 'GRS', secondaryUom: 'PCS', conversionFactor: 144,
+    uom: 'grs', secondaryUom: 'pcs', conversionFactor: 144,
     hsnCode: '96062900', allowance: 5, description: 'Antique Brass Metal Snap Button',
     variants: [
       { name: 'Metal Snap Button 20L Antique Brass', attrs: { Color: 'Antique Brass', Ligne: 20 } },
     ],
   },
   {
-    category: 'Local Trims', subCategory: 'Labels & Tags', itemType: 'Woven Main Label',
-    uom: 'PCS', secondaryUom: null, conversionFactor: null,
+    category: 'Local Trims', subCategory: 'Labels & Hang Tags', itemType: 'Woven Main Label',
+    uom: 'pcs', secondaryUom: null, conversionFactor: null,
     hsnCode: '58071010', allowance: 2, description: 'Damask Woven Main Label',
     variants: [
       { name: 'Woven Main Label Medium White', attrs: { Color: 'White', Size: 'M' } },
@@ -212,24 +215,24 @@ export const ITEMS = [
     ],
   },
   {
-    category: 'Local Trims', subCategory: 'Labels & Tags', itemType: 'Care Label',
-    uom: 'PCS', secondaryUom: null, conversionFactor: null,
+    category: 'Local Trims', subCategory: 'Labels & Hang Tags', itemType: 'Care Label',
+    uom: 'pcs', secondaryUom: null, conversionFactor: null,
     hsnCode: '58071010', allowance: 2, description: 'Satin Printed Care Label',
     variants: [
       { name: 'Care Label Standard White', attrs: { Color: 'White', Size: 'M' } },
     ],
   },
   {
-    category: 'Local Trims', subCategory: 'Labels & Tags', itemType: 'Hang Tag',
-    uom: 'PCS', secondaryUom: null, conversionFactor: null,
+    category: 'Local Trims', subCategory: 'Labels & Hang Tags', itemType: 'Hang Tag',
+    uom: 'pcs', secondaryUom: null, conversionFactor: null,
     hsnCode: '48211010', allowance: 2, description: '300 GSM Art Card Hang Tag',
     variants: [
       { name: 'Hang Tag Recycled Kraft Brown', attrs: { Color: 'Kraft Brown', Size: 'M' } },
     ],
   },
   {
-    category: 'Imported Trims', subCategory: 'Zippers', itemType: 'Nylon Coil Zipper',
-    uom: 'PCS', secondaryUom: null, conversionFactor: null,
+    category: 'Imported Trims', subCategory: 'Zip Fasteners', itemType: 'Nylon Coil Zip Fastener',
+    uom: 'pcs', secondaryUom: null, conversionFactor: null,
     hsnCode: '96071110', allowance: 3, description: 'YKK #3 Nylon Coil Closed End Zipper',
     variants: [
       { name: 'Nylon Coil Zipper No3 Black 18cm', attrs: { Color: 'Black', Size: '18 cm' } },
@@ -237,8 +240,8 @@ export const ITEMS = [
     ],
   },
   {
-    category: 'Imported Trims', subCategory: 'Zippers', itemType: 'Metal Zipper',
-    uom: 'PCS', secondaryUom: null, conversionFactor: null,
+    category: 'Imported Trims', subCategory: 'Zip Fasteners', itemType: 'Metal Zip Fastener',
+    uom: 'pcs', secondaryUom: null, conversionFactor: null,
     hsnCode: '96071190', allowance: 3, description: 'YKK #5 Brass Metal Open End Zipper',
     variants: [
       { name: 'Metal Zipper No5 Antique Brass 16cm', attrs: { Color: 'Antique Brass', Size: '16 cm' } },
@@ -246,7 +249,7 @@ export const ITEMS = [
   },
   {
     category: 'Imported Trims', subCategory: 'Elastics & Tapes', itemType: 'Knitted Elastic',
-    uom: 'MTR', secondaryUom: null, conversionFactor: null,
+    uom: 'm', secondaryUom: null, conversionFactor: null,
     hsnCode: '58061000', allowance: 4, description: 'Knitted Waistband Elastic',
     variants: [
       { name: 'Knitted Elastic 30mm White', attrs: { Color: 'White', Width: 30 } },
@@ -254,8 +257,8 @@ export const ITEMS = [
     ],
   },
   {
-    category: 'Imported Trims', subCategory: 'Interlining', itemType: 'Fusible Interlining',
-    uom: 'MTR', secondaryUom: null, conversionFactor: null,
+    category: 'Imported Trims', subCategory: 'Fusible Interlinings', itemType: 'Fusible Interlining',
+    uom: 'm', secondaryUom: null, conversionFactor: null,
     hsnCode: '59039090', allowance: 4, description: 'Woven Fusible Interlining',
     variants: [
       { name: 'Fusible Interlining 50 GSM White', attrs: { Color: 'White', GSM: 50 } },
@@ -263,7 +266,7 @@ export const ITEMS = [
   },
   {
     category: 'Packing Materials', subCategory: 'Cartons & Polybags', itemType: 'Export Carton',
-    uom: 'PCS', secondaryUom: null, conversionFactor: null,
+    uom: 'pcs', secondaryUom: null, conversionFactor: null,
     hsnCode: '48191010', allowance: 2, description: '5-Ply Corrugated Export Carton',
     variants: [
       { name: 'Export Carton 5-Ply Standard', attrs: { Size: 'L' } },
@@ -271,7 +274,7 @@ export const ITEMS = [
   },
   {
     category: 'Packing Materials', subCategory: 'Cartons & Polybags', itemType: 'Polybag',
-    uom: 'PCS', secondaryUom: null, conversionFactor: null,
+    uom: 'pcs', secondaryUom: null, conversionFactor: null,
     hsnCode: '39232100', allowance: 2, description: 'LDPE Self-Adhesive Polybag',
     variants: [
       { name: 'Polybag LDPE Medium Clear', attrs: { Size: 'M' } },
@@ -426,15 +429,19 @@ export const PROCESSES = [
   { name: 'Finishing', type: 'Manufacturing', defaultCost: 0.22 },
   { name: 'Ironing', type: 'Manufacturing', defaultCost: 0.09 },
   { name: 'Packing', type: 'Manufacturing', defaultCost: 0.07 },
+  // A BOM line offers only the processes of its own category. These carry allowances instead
+  // of a cost, left at 0 so the purchase quantities stay the plain conversion.
+  { name: 'Fabric Relaxation', type: 'Fabric' },
+  { name: 'Trims Inspection', type: 'Trims' },
 ];
 
 export const PARTS = [
-  { name: 'Front Panel' },
-  { name: 'Back Panel' },
-  { name: 'Sleeve' },
-  { name: 'Collar' },
-  { name: 'Cuff' },
-  { name: 'Pocket' },
+  { name: 'Front Panel', panelsPerGarment: 1 },
+  { name: 'Back Panel', panelsPerGarment: 1 },
+  { name: 'Sleeve', panelsPerGarment: 2 },
+  { name: 'Collar', panelsPerGarment: 1 },
+  { name: 'Cuff', panelsPerGarment: 2 },
+  { name: 'Pocket', panelsPerGarment: 1 },
 ];
 
 // ── Quality control ────────────────────────────────────────────────
@@ -588,32 +595,32 @@ export const BOMS = [
     styleNo: 'HM-TS-2601',
     lines: [
       {
-        category: 'Fabric', subCategory: 'Knits', itemType: 'Single Jersey',
+        category: 'Fabric', subCategory: 'Knits', itemType: 'Combed Single Jersey',
         variant: 'Single Jersey 180 GSM Navy Blue',
         parts: ['Front Panel', 'Back Panel', 'Sleeve'],
         consumption: 1.45,
-        processes: ['Cutting', 'Sewing'],
+        processes: ['Fabric Relaxation'],
       },
       {
         category: 'Fabric', subCategory: 'Knits', itemType: 'Rib 1x1',
         variant: 'Rib 1x1 240 GSM Navy Blue',
         parts: ['Collar'],
         consumption: 0.08,
-        processes: ['Cutting', 'Sewing'],
+        processes: ['Fabric Relaxation'],
       },
       {
         category: 'Local Trims', subCategory: 'Sewing Threads', itemType: 'Spun Polyester Thread',
         variant: 'Sewing Thread 40s2 Navy Blue',
         parts: ['Front Panel'],
         consumption: 150,
-        processes: ['Sewing'],
+        processes: ['Trims Inspection'],
       },
       {
-        category: 'Local Trims', subCategory: 'Labels & Tags', itemType: 'Woven Main Label',
+        category: 'Local Trims', subCategory: 'Labels & Hang Tags', itemType: 'Woven Main Label',
         variant: 'Woven Main Label Medium White',
         parts: ['Back Panel'],
         consumption: 1,
-        processes: ['Sewing'],
+        processes: ['Trims Inspection'],
       },
     ],
   },
@@ -625,21 +632,21 @@ export const BOMS = [
         variant: 'Denim 12 Oz Indigo Blue',
         parts: ['Front Panel', 'Back Panel', 'Pocket'],
         consumption: 1.35,
-        processes: ['Cutting', 'Sewing'],
+        processes: ['Fabric Relaxation'],
       },
       {
         category: 'Local Trims', subCategory: 'Buttons & Fasteners', itemType: 'Metal Snap Button',
         variant: 'Metal Snap Button 20L Antique Brass',
         parts: ['Front Panel'],
         consumption: 1,
-        processes: ['Sewing'],
+        processes: ['Trims Inspection'],
       },
       {
-        category: 'Imported Trims', subCategory: 'Zippers', itemType: 'Metal Zipper',
+        category: 'Imported Trims', subCategory: 'Zip Fasteners', itemType: 'Metal Zip Fastener',
         variant: 'Metal Zipper No5 Antique Brass 16cm',
         parts: ['Front Panel'],
         consumption: 1,
-        processes: ['Sewing'],
+        processes: ['Trims Inspection'],
       },
     ],
   },
