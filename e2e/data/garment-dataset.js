@@ -658,6 +658,7 @@ export const BOMS = [
  * split across suppliers by material: fabric from the mill, threads and labels from the
  * trims supplier, zippers from the zip maker.
  *
+ * `styleNo` names the order by its style: its number depends on what the suite ordered before.
  * `lines` names the variants to pick from that BOM, with the agreed unit price. The
  * quantity comes from the BOM's purchaseQtyPrimary — i.e. in the PURCHASE UOM (KG,
  * Cones, Gross), which is the whole point of the UOM conversion chain.
@@ -665,7 +666,7 @@ export const BOMS = [
 export const PURCHASE_ORDERS = [
   {
     supplier: 'Arvind Mills Ltd',
-    orderNo: 'SG/26-27/1001',
+    styleNo: 'HM-TS-2601',
     deliveryInDays: 30,
     terms: 'Fabric Delivery Terms',
     lines: [
@@ -675,7 +676,7 @@ export const PURCHASE_ORDERS = [
   },
   {
     supplier: 'Coats India Pvt Ltd',
-    orderNo: 'SG/26-27/1001',
+    styleNo: 'HM-TS-2601',
     deliveryInDays: 25,
     terms: 'Standard Purchase Terms',
     lines: [
@@ -685,7 +686,7 @@ export const PURCHASE_ORDERS = [
   },
   {
     supplier: 'YKK India Pvt Ltd',
-    orderNo: 'SG/26-27/1002',
+    styleNo: 'PRK-DN-2603',
     deliveryInDays: 35,
     terms: 'Standard Purchase Terms',
     lines: [

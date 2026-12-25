@@ -15,7 +15,7 @@
 
 import { test, expect } from '@playwright/test';
 import { navigateWithAuth, waitForPageReady, ensureSessionActive } from '../../helpers/navigation.js';
-import { visibleOption, waitForTableSettled } from '../../helpers/ui-master.js';
+import { orderNoForStyle, visibleOption, waitForTableSettled } from '../../helpers/ui-master.js';
 import { BOMS } from '../../data/garment-dataset.js';
 
 test.describe.configure({ mode: 'serial' });
@@ -101,23 +101,6 @@ test.describe('Session 4 — BOM', () => {
       .toBeVisible({ timeout: 15000 });
   });
 });
-
-/** The order number of the confirmed order for a style, read off the order list. */
-async function orderNoForStyle(page, styleNo) {
-  await navigateWithAuth(page, '/orders/list');
-  await waitForPageReady(page);
-  const search = page.getByPlaceholder(/Search order no, buyer, style/i).first();
-  await search.fill(styleNo);
-  // The list has no style column, so the row itself cannot confirm the match. Wait for
-  // the server-side filter to settle to the single expected order instead — sampling
-  // too early returns the unfiltered list and silently picks the wrong order.
-  await expect(page.locator('.ant-table-row')).toHaveCount(1, { timeout: 15000 });
-
-  const row = page.locator('.ant-table-row').first();
-  const match = (await row.innerText()).match(/SG\/\d{2}-\d{2}\/\d+/);
-  if (!match) throw new Error(`No order number found for style ${styleNo}`);
-  return match[0];
-}
 
 /** Fill one BOM line: classifier triple, variant, parts, consumption and processes. */
 async function fillBomLine(page, rowIndex, line) {

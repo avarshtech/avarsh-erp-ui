@@ -24,7 +24,7 @@
  */
 
 import { expect } from '@playwright/test';
-import { goToMasterEntity, waitForPageReady } from './navigation.js';
+import { goToMasterEntity, navigateWithAuth, waitForPageReady } from './navigation.js';
 
 /** AntD table/dropdown re-render needs a tick to settle. */
 const SETTLE_MS = 400;
@@ -373,4 +373,21 @@ export async function ensureMasterRecord(page, entity, name, fillForm) {
   await expect(recordRows(page, name).first()).toBeVisible({ timeout: 15000 });
 
   return 'created';
+}
+
+/** The order number of the confirmed order for a style, read off the order list. */
+export async function orderNoForStyle(page, styleNo) {
+  await navigateWithAuth(page, '/orders/list');
+  await waitForPageReady(page);
+  const search = page.getByPlaceholder(/Search order no, buyer, style/i).first();
+  await search.fill(styleNo);
+  // The list has no style column, so the row itself cannot confirm the match. Wait for
+  // the server-side filter to settle to the single expected order instead — sampling
+  // too early returns the unfiltered list and silently picks the wrong order.
+  await expect(page.locator('.ant-table-row')).toHaveCount(1, { timeout: 15000 });
+
+  const row = page.locator('.ant-table-row').first();
+  const match = (await row.innerText()).match(/SG\/\d{2}-\d{2}\/\d+/);
+  if (!match) throw new Error(`No order number found for style ${styleNo}`);
+  return match[0];
 }
