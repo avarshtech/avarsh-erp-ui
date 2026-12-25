@@ -10,6 +10,7 @@
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { navigateWithAuth, waitForPageReady, ensureSessionActive } from '../../helpers/navigation.js';
+import { E2E_USERNAME } from '../../config/env.js';
 
 let api;
 let adjustable;   // first adjustable fabric item row (roll-level)
@@ -86,6 +87,8 @@ test.describe('Stock adjustment', () => {
     const adjId = res.data.id;
 
     const { data: detail } = await api.get(`/stock-adjustments/${adjId}`);
+    // Who counted is the signed-in user, whatever name the request carries.
+    expect(detail.adjustedBy).toBe(E2E_USERNAME);
     const line = (detail.items || detail.lines || [])[0];
     expect(line).toBeTruthy();
     expect(Number(line.physicalQty)).toBe(physical);
@@ -99,7 +102,8 @@ test.describe('Stock adjustment', () => {
   test('the list page shows the adjustment with variance KPIs', async ({ page }) => {
     await navigateWithAuth(page, '/inventory/adjustment');
     await waitForPageReady(page);
-    await expect(page.locator('.ant-table-row').first()).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/E2E Auditor/).first()).toBeVisible({ timeout: 10000 });
+    const row = page.locator('.ant-table-row').first();
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await expect(row).toContainText(E2E_USERNAME, { timeout: 10000 });
   });
 });
