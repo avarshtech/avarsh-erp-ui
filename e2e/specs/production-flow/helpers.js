@@ -1,6 +1,7 @@
 // Screen helpers for the production-flow specs. The production screens lay their fields out with a small
 // caption div above each control instead of a Form.Item label, so fields are found by that caption.
 import { expect } from '../../fixtures.js';
+import { openedDropdown } from '../../helpers/antd-helpers.js';
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -19,6 +20,7 @@ export async function choose(page, select, text) {
   if (await search.isEditable().catch(() => false)) await search.fill(text);
   const option = page.locator('.ant-select-dropdown:visible .ant-select-item-option', { hasText: text }).first();
   await option.waitFor({ state: 'visible', timeout: 15000 });
+  await openedDropdown(page);
   await option.click();
   await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0, { timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
 }

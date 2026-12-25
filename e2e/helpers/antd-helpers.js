@@ -16,12 +16,7 @@ import { expect } from '@playwright/test';
  */
 export async function antSelect(page, selectLocator, optionText, { first = false } = {}) {
   await selectLocator.click();
-  const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
-  await dropdown.waitFor({ state: 'visible', timeout: 5000 });
-  // It is there before it is placed, and placed before it has finished opening. Clicked in between, Playwright scrolls for the
-  // option: the list moves away under the click, and a long one drops what it scrolls past from the page
-  await expect(dropdown).toBeInViewport({ timeout: 5000 });
-  await expect(dropdown).not.toHaveClass(/ant-slide-/, { timeout: 5000 });
+  const dropdown = await openedDropdown(page);
 
   if (first || !optionText) {
     await dropdown.locator('.ant-select-item-option').first().click();
@@ -29,6 +24,19 @@ export async function antSelect(page, selectLocator, optionText, { first = false
     await dropdown.locator('.ant-select-item-option').filter({ hasText: optionText }).click();
   }
   await dropdown.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+}
+
+/**
+ * The open dropdown, once an option in it can be clicked. It is there before it is placed, and placed before it has finished
+ * opening. Clicked in between, Playwright scrolls for the option: the list moves away under the click, and a long one drops
+ * what it scrolls past from the page. A short one can take the click and pick nothing.
+ */
+export async function openedDropdown(page, timeout = 5000) {
+  const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
+  await dropdown.waitFor({ state: 'visible', timeout });
+  await expect(dropdown).toBeInViewport({ timeout: 5000 });
+  await expect(dropdown).not.toHaveClass(/ant-slide-/, { timeout: 5000 });
+  return dropdown;
 }
 
 /**
