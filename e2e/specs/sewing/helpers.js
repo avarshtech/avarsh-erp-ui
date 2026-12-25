@@ -6,6 +6,7 @@
  * that, plus the two AntD interactions the module leans on hardest.
  */
 import { expect } from '@playwright/test';
+import { openedDropdown } from '../../helpers/antd-helpers.js';
 import { navigateWithAuth, waitForPageReady } from '../../helpers/navigation.js';
 
 export const SEWING = '/production/sewing';
@@ -44,7 +45,7 @@ export async function settle(page, ms = 1200) {
  */
 export async function pickOption(page, selectLocator, optionText) {
   await selectLocator.click();
-  const option = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+  const option = (await openedDropdown(page, 10000))
     .locator('.ant-select-item-option')
     .filter({ hasText: optionText })
     .first();

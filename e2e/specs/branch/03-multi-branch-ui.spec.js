@@ -22,6 +22,7 @@ async function openSwitcher(page) {
   await switcherRoot(page).click();
   const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
   await dropdown.waitFor({ state: 'visible', timeout: 8000 });
+  await expect(dropdown).not.toHaveClass(/ant-slide-/);  // a click while it still opens picks nothing
   return dropdown;
 }
 
