@@ -91,7 +91,8 @@ export const LiveActivityFeedProvider = ({ children }) => {
       // ProtectedRoute's silent cookie-based refresh restores the token, so wait
       // for session init first or this request goes out with no Authorization
       // header and gets a bare 403 (not 401, so the axios retry never kicks in).
-      await initializeSession();
+      // No session (it expired): nothing to ask for, the user is on the way to the login page.
+      if (!(await initializeSession())) return null;
       const data = await getFeedSettings();
       setSettings(data);
       return data;
