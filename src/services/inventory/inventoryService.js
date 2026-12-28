@@ -8,6 +8,8 @@
  * (`defectTypeService`, `trimsQCCriteriaService`).
  */
 import axiosInstance from '../core/axiosInstance';
+import { withEndpointFallback } from '../core/endpointFallback';
+import { toAllowanceRows } from './grnAllowanceRows';
 import {
   MOCK_FABRIC_STOCK, MOCK_ACCESSORIES_STOCK, MOCK_ADJUSTMENTS, MOCK_DASHBOARD_STATS,
   MOCK_PURCHASE_ORDERS_FOR_GRN,
@@ -186,9 +188,9 @@ export const getAccessoriesGRN = (id) => fetchGrnById(id);
 // Returns GRNs on the given date whose line items received qty exceeds the PO
 // balance by MORE than the master-data defaultAllowance%. Each returned GRN
 // carries a non-empty offendingLines[] — compliant lines are stripped out.
-// Why UI-side derivation: the existing list/detail endpoints already carry
-// defaultAllowance + balance + receivingQty. A dedicated backend endpoint can
-// replace this later if volumes grow; today the set is small (single-day).
+// GET /grns/allowance-exceptions now does this on the server (U238); the UI-side
+// derivation below stays for an API that does not have it yet, from the list and
+// detail endpoints' defaultAllowance + balance + receivingQty.
 
 const buildFabricOffendingLines = (grn) =>
   (grn.lineItems || []).map((li) => {
@@ -264,8 +266,8 @@ const detectGRNCategory = (g) => {
 
 const ALLOWANCE_PAGE_SIZE = 100;
 
-export const getAllowanceExceedGRNs = async ({ dateStart, dateEnd } = {}) => {
-  if (!dateStart || !dateEnd) return [];
+/** The screen's own derivation from the GRN list, for an API without GET /grns/allowance-exceptions (and the mocks). */
+const deriveAllowanceExceedGRNs = async ({ dateStart, dateEnd }) => {
   // Every GRN in the range, page by page: one page held only the newest 100, so a busy month missed
   // the older receipts (U238). The list response carries each GRN's lines.
   const content = [];
@@ -296,6 +298,25 @@ export const getAllowanceExceedGRNs = async ({ dateStart, dateEnd } = {}) => {
       return { ...g, type: category, offendingLines };
     })
     .filter((g) => g.offendingLines.length > 0);
+};
+
+/**
+ * The GRNs dated in the range with lines past their allowance, newest first. The server works them out in one call
+ * (U238), leaving drafts out; an API without that endpoint gets the derivation above, as before.
+ */
+export const getAllowanceExceedGRNs = async ({ dateStart, dateEnd } = {}) => {
+  if (!dateStart || !dateEnd) return [];
+  if (USE_MOCK_INVENTORY_DATA) return deriveAllowanceExceedGRNs({ dateStart, dateEnd });
+  return withEndpointFallback(
+    async (config) => {
+      const response = await axiosInstance.get(`${GRN_ENDPOINT}/allowance-exceptions`, {
+        params: { dateStart, dateEnd }, ...config,
+      });
+      return toAllowanceRows(response.data ?? response);
+    },
+    () => deriveAllowanceExceedGRNs({ dateStart, dateEnd }),
+    'allowance-exceptions',
+  );
 };
 
 export const getPurchaseOrdersForGRN = async () => {
