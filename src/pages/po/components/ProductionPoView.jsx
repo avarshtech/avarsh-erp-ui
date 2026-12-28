@@ -52,6 +52,10 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
   // A Cutting PO's CAD marker as stored in file storage (U150); older POs hold only its name
   const [markerFile, setMarkerFile] = useState(null);
   const { isMultiBranch, branchName } = useBranch();
+  // A Cutting PO's own CAD figure per fabric line (U127) comes only with the PO read by id, not with a list row: once
+  // that read brings some, the stock is read again with them. A PO with none is read once, as before.
+  const ownCads = poType === PO_TYPE.CUTTING && full?.id === record?.id ? full?.fabricCads : undefined;
+  const cadsKey = ownCads?.length ? JSON.stringify(ownCads) : null;
   const meta = PO_TYPE_META[poType];
 
   useEffect(() => {
@@ -64,13 +68,15 @@ const ProductionPoView = ({ open, onClose, poType, record, onChanged }) => {
       cadPerPc: record.cadConsumptionPerPc, plannedQty: record.totalPlannedQty, branchId: record.branchId,
       excludeType: ENGINE_ENTITY_TYPE[poType], excludePoId: record.id,
       rows: poType === PO_TYPE.CUTTING && Array.isArray(record.items) ? record.items : undefined,
+      // and its own CAD figure per fabric line, so the rib and the collar are required at the PO's figures (U127)
+      fabricCads: cadsKey ? JSON.parse(cadsKey) : undefined,
     }).then((rows) => active && setStock({ of: record, rows }))
       .catch(() => active && setStock({ of: record, rows: NO_ROWS }));
     getPpApprovalStatus(record.orderId)
       .then((s) => active && setPp({ of: record, status: s }))
       .catch(() => active && setPp({ of: record, status: null }));
     return () => { active = false; };
-  }, [open, record, poType]);
+  }, [open, record, poType, cadsKey]);
 
   useEffect(() => {
     setMarkerFile(null);
