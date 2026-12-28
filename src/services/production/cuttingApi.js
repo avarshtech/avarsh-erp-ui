@@ -242,17 +242,28 @@ export const listBundles = async (cutPoId, unissued = false) => {
 };
 
 /**
- * One page of every bundle for the Bundling tab's useServerList (U271), in the full list's order (Cut PO, bundle
- * no.). Paged on the server; an API without /bundles/search gets the full list, paged here, as the tab did.
+ * Pages of every bundle for one Bundling tab's useServerList (U271), in the full list's order (Cut PO, bundle no.).
+ * `page` asks the server for one page. Against an API without /bundles/search it reads the full list once and pages
+ * it here, as the tab did: it stops asking for the search, and a page change reuses the list. `forget()` makes the
+ * next page read the list again, for a reload after bundles were generated, issued or deleted.
  */
-export const pageBundles = ({ page, size }) => withEndpointFallback(
-  async (config) => {
-    const { data } = await axiosInstance.get(`${BASE}/bundles/search`, { params: { page: page - 1, size }, ...config });
-    return { content: data.content || [], totalElements: data.totalElements ?? 0 };
-  },
-  async () => pageOfRows(await listBundles(), page, size),
-  'search',
-);
+export const bundlePager = () => {
+  let searchMissing = false;
+  let fullList = null;
+  const fromFullList = async (page, size) => {
+    if (!fullList) fullList = await listBundles();
+    return pageOfRows(fullList, page, size);
+  };
+  const page = ({ page: p, size }) => (searchMissing ? fromFullList(p, size) : withEndpointFallback(
+    async (config) => {
+      const { data } = await axiosInstance.get(`${BASE}/bundles/search`, { params: { page: p - 1, size }, ...config });
+      return { content: data.content || [], totalElements: data.totalElements ?? 0 };
+    },
+    () => { searchMissing = true; return fromFullList(p, size); },
+    'search',
+  ));
+  return { page, forget: () => { fullList = null; } };
+};
 
 /** What a run would produce at this bundle size, before committing to it. */
 export const previewBundling = async (cutPoId, bundleSize) => {

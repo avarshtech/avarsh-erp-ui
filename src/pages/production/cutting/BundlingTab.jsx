@@ -5,7 +5,7 @@ import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import useServerList from '../../../hooks/useServerList';
-import { pageBundles, pageBundleIssues, getCutPos } from '../../../services/production/cuttingService';
+import { bundlePager, pageBundleIssues, getCutPos } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 import BundlingDrawer from './BundlingDrawer';
 import BundleIssueDrawer from './BundleIssueDrawer';
@@ -22,7 +22,9 @@ const BUNDLE_LIST_OPTIONS = { pageSize: 12 };
 const BundlingTab = () => {
   const { message } = App.useApp();
   const [view, setView] = useState('Bundles');
-  const bundles = useServerList(pageBundles, NO_FILTERS, 'Failed to load bundles', BUNDLE_LIST_OPTIONS);
+  // One pager per tab: on an API without the bundle search it holds the full list between page changes
+  const [pager] = useState(bundlePager);
+  const bundles = useServerList(pager.page, NO_FILTERS, 'Failed to load bundles', BUNDLE_LIST_OPTIONS);
   const reloadBundles = bundles.load;
   const issues = useServerList(pageBundleIssues, NO_FILTERS, 'Failed to load bundle issues');
   const reloadIssues = issues.load;
@@ -43,7 +45,7 @@ const BundlingTab = () => {
 
   useEffect(() => { loadCutPos(); }, [loadCutPos]);
 
-  const load = useCallback(() => { loadCutPos(); reloadBundles(); }, [loadCutPos, reloadBundles]);
+  const load = useCallback(() => { loadCutPos(); pager.forget(); reloadBundles(); }, [loadCutPos, pager, reloadBundles]);
 
   const poOf = useCallback((id) => cutPos.find((p) => p.id === id), [cutPos]);
 
