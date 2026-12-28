@@ -13,6 +13,7 @@ import { listPath } from '../../../utils/listMemory';
 import SizeColorMatrix from '../SizeColorMatrix';
 import ProcessingUnitSelector from '../components/ProcessingUnitSelector';
 import ConsumptionComparisonPanel from '../components/ConsumptionComparisonPanel';
+import { fabricCadsOf, withStoredCads } from '../components/fabricCads';
 import MaterialStockPanel from '../components/MaterialStockPanel';
 import MarkerUploadCard from '../components/MarkerUploadCard';
 import PpSampleGate from '../components/PpSampleGate';
@@ -36,6 +37,8 @@ import { formatCount } from '../../../utils/formatters';
 const { Text } = Typography;
 const LIST = '/purchase-orders/cutting-po/list';
 const sum = (arr, f) => arr.reduce((s, i) => s + (i[f] || 0), 0);
+// The CAD figures a stock read sends: the main fabric's (the first row's) and each line's own (U127)
+const cadOpts = (cons) => ({ cadPerPc: cons[0]?.cadPerPc, fabricCads: fabricCadsOf(cons) });
 
 
 const CuttingPoForm = () => {
@@ -99,8 +102,9 @@ const CuttingPoForm = () => {
   // plannedQty: the PO's total when editing; a fresh order's own planned rows otherwise. rows: the size-colour
   // rows those are (the PO's, or the order's for a fresh pick). A colour's fabric line is figured on the pieces of
   // its colour, any other on the total, in both the consumption totals and the stock requirement (B3).
-  // branchId: the edited PO's own, or the one a fresh pick starts with. Resolves to null when a later pick took over.
-  const hydrateFromOrder = useCallback(async (orderId, cadPerPc, plannedQty, branchId, poRows) => {
+  // branchId: the edited PO's own, or the one a fresh pick starts with. storedCads: the edited PO's own CAD figure per
+  // fabric line (U127), shown again on its rows. Resolves to null when a later pick took over.
+  const hydrateFromOrder = useCallback(async (orderId, cadPerPc, plannedQty, branchId, poRows, storedCads) => {
     const mine = ++orderRequest.current;
     const [o, pp, alloc] = await Promise.all([
       getOrderForPo(orderId), getPpApprovalStatus(orderId),
@@ -109,11 +113,11 @@ const CuttingPoForm = () => {
     if (mine !== orderRequest.current) return null;
     const rows = poRows || o.items || [];
     const total = plannedQty ?? sum(rows, 'plannedQty');
-    const cons = await getConsumptionComparison(o, cadPerPc, total, rows);
+    const cons = withStoredCads(await getConsumptionComparison(o, cadPerPc, total, rows, storedCads), storedCads);
     if (mine !== orderRequest.current) return null;
     setOrder(o); setConsumption(cons); setPpStatus(pp);
     setAllocations(alloc?.rows || []);
-    await loadStock(o, { cadPerPc: cons[0]?.cadPerPc, plannedQty: total, branchId, rows });
+    await loadStock(o, { ...cadOpts(cons), plannedQty: total, branchId, rows });
     return o;
   }, [loadStock]);
 
@@ -123,7 +127,8 @@ const CuttingPoForm = () => {
     getCuttingPo(id).then(async (po) => {
       if (!po) { message.error('Cutting PO not found'); return navigate(listPath(LIST)); }
       setSaved(po);
-      const o = await hydrateFromOrder(po.orderId, po.cadConsumptionPerPc, po.totalPlannedQty, po.branchId, po.items || []);
+      const o = await hydrateFromOrder(po.orderId, po.cadConsumptionPerPc, po.totalPlannedQty, po.branchId, po.items || [],
+        po.fabricCads);
       if (!o) return;
       setItems(po.items || []);
       getCuttingPoCoverage(po.orderId, id).then(setCoverage).catch(() => { /* the interceptor has said why */ });
@@ -165,7 +170,7 @@ const CuttingPoForm = () => {
   const handleAllocationSelect = (allocationId) => {
     const row = allocations.find((a) => a.id === allocationId);
     form.setFieldsValue({ branchId: row?.branchId, processingUnitId: undefined, processingUnitName: '' });
-    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: row?.branchId, rows: items });
+    if (order) loadStock(order, { ...cadOpts(consumption), plannedQty: sum(items, 'plannedQty'), branchId: row?.branchId, rows: items });
   };
 
   const thisPoQty = sum(items, 'plannedQty');
@@ -189,7 +194,7 @@ const CuttingPoForm = () => {
 
   const refreshStock = (rows) => {
     setConsumption(rows);
-    if (order) loadStock(order, { cadPerPc: rows[0]?.cadPerPc, plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId'), rows: items });
+    if (order) loadStock(order, { ...cadOpts(rows), plannedQty: sum(items, 'plannedQty'), branchId: form.getFieldValue('branchId'), rows: items });
   };
 
   // Editing Planned Qty re-derives the BOM-based requirement (per-garment from BOM × the pieces each line is cut
@@ -197,7 +202,7 @@ const CuttingPoForm = () => {
   const onItemsChange = (newItems) => {
     setItems(newItems);
     const total = sum(newItems, 'plannedQty');
-    if (order) loadStock(order, { cadPerPc: consumption[0]?.cadPerPc, plannedQty: total, branchId: form.getFieldValue('branchId'), rows: newItems });
+    if (order) loadStock(order, { ...cadOpts(consumption), plannedQty: total, branchId: form.getFieldValue('branchId'), rows: newItems });
   };
 
   // Allowance % is editable on the PO (decision ②) — default comes from the
@@ -225,6 +230,8 @@ const CuttingPoForm = () => {
     plannedCutDate: values.plannedCutDate?.format('YYYY-MM-DD'), plannedDeliveryDate: values.plannedDeliveryDate?.format('YYYY-MM-DD'),
     totalOrderQty: sum(items, 'orderQty'), allowancePercent: order.allowancePercent, totalPlannedQty: sum(items, 'plannedQty'),
     bomConsumptionPerPc: consumption[0]?.bomPerPc, cadConsumptionPerPc: consumption[0]?.cadPerPc,
+    // Each fabric line's own CAD figure (U127); always a list, so a figure cleared on screen is cleared on the PO
+    fabricCads: fabricCadsOf(consumption),
     markerFileUrl: values.markerFileUrl, markerEfficiency: values.markerEfficiency,
     items, remarks: values.remarks,
   });
@@ -360,7 +367,7 @@ const CuttingPoForm = () => {
             onDownload={marker.stored && !marker.staged && !marker.removed ? downloadMarker : undefined}
           />
         </Card>
-        <ConsumptionComparisonPanel rows={consumption} mode="editable" onChange={refreshStock} cadMainFabricOnly />
+        <ConsumptionComparisonPanel rows={consumption} mode="editable" onChange={refreshStock} />
       </>
     ) },
     { key: 'stock', label: 'Fabric Stock', disabled: !order, children: (
