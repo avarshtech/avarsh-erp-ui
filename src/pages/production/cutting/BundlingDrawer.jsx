@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { App, Drawer, Button, Space, InputNumber, Table, Alert, Descriptions } from 'antd';
+import { App, Drawer, Button, Space, InputNumber, Table, Alert, Descriptions, Tooltip } from 'antd';
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import {
   getCuttingReport, generateBundles, previewBundling, listTmbChecks,
 } from '../../../services/production/cuttingService';
-import { laysAwaitingTmb } from './tmbUtils';
+import { bundlingTmbGate, previewAnswersTmb } from './bundlingGate';
 import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** The bundle preview's columns: static, so they are not rebuilt on every keystroke in the drawer. */
@@ -19,7 +19,8 @@ const PREVIEW_COLUMNS = [
 /**
  * FR-06 — split cut quantities into bundles. #Bundles = CEIL(cut / bundle size);
  * numbering continues across sizes. Blocked until every lay on the Cut PO's cutting
- * report has passed its TMB check (the Cut PO's own checks are read, however old).
+ * report has passed its TMB check: the bundling preview says so, and why (U259); with
+ * an API whose preview does not, the Cut PO's own checks are read, however old.
  */
 const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
   const { message } = App.useApp();
@@ -27,7 +28,10 @@ const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
   const [cutPoId, setCutPoId] = useState(null);
   const [bundleSize, setBundleSize] = useState(50);
   const [report, setReport] = useState(null);
+  // The preview as answered for one Cut PO ({ cutPoId, data }); data is null when it failed
   const [preview, setPreview] = useState(null);
+  // Bumped after a refused Generate, so the preview is read again and shows the reason
+  const [reread, setReread] = useState(0);
   const [tmb, setTmb] = useState({ cutPoId: null, checks: [] });
   const [saving, setSaving] = useState(false);
   const { numericOptions } = useCuttingMasters();
@@ -39,27 +43,41 @@ const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
   useEffect(() => {
     if (!open || !cutPoId) { setReport(null); setPreview(null); return; }
     getCuttingReport(cutPoId).then(setReport).catch(() => {});
-    // Size well above one Cut PO's lays, re-checks included.
-    listTmbChecks({ cuttingPoId: cutPoId, size: 500 })
-      .then((checks) => setTmb({ cutPoId, checks }))
-      .catch(() => setTmb({ cutPoId, checks: null }));
   }, [open, cutPoId]);
 
-  // What is left to bundle is the server's arithmetic — cut less already bundled.
+  // What is left to bundle is the server's arithmetic — cut less already bundled — and so is
+  // whether every lay has passed its TMB check (U259).
   useEffect(() => {
-    if (!open || !cutPoId || !bundleSize) { setPreview(null); return; }
-    previewBundling(cutPoId, bundleSize).then(setPreview).catch(() => setPreview(null));
-  }, [open, cutPoId, bundleSize]);
+    if (!open || !cutPoId) { setPreview(null); return undefined; }
+    if (!bundleSize) { setPreview({ cutPoId, data: null }); return undefined; }
+    let active = true;
+    previewBundling(cutPoId, bundleSize)
+      .then((data) => active && setPreview({ cutPoId, data }))
+      .catch(() => active && setPreview({ cutPoId, data: null }));
+    return () => { active = false; };
+  }, [open, cutPoId, bundleSize, reread]);
 
-  // Blocked until both the report and this Cut PO's checks are in, or when the checks could not be read.
-  const awaiting = useMemo(() => {
-    if (!cutPoId) return [];
-    if (!report || report.cutPo?.id !== cutPoId || tmb.cutPoId !== cutPoId || !tmb.checks) return null;
-    return laysAwaitingTmb(report.lays, tmb.checks);
-  }, [cutPoId, report, tmb]);
-  const tmbBlocked = Boolean(cutPoId) && (awaiting == null || awaiting.length > 0);
+  // This Cut PO's preview: undefined while it is out
+  const previewNow = preview?.cutPoId === cutPoId ? preview.data : undefined;
+  // A preview that does not answer the TMB gate (an API from before U259, or a failed read): the
+  // drawer judges the lays itself from the Cut PO's own checks, as before
+  const needChecks = Boolean(open && cutPoId) && previewNow !== undefined && !previewAnswersTmb(previewNow);
+  useEffect(() => {
+    if (!needChecks) return undefined;
+    let active = true;
+    // Size well above one Cut PO's lays, re-checks included.
+    listTmbChecks({ cuttingPoId: cutPoId, size: 500 })
+      .then((checks) => active && setTmb({ cutPoId, checks }))
+      .catch(() => active && setTmb({ cutPoId, checks: null }));
+    return () => { active = false; };
+  }, [needChecks, cutPoId]);
 
-  const previewRows = useMemo(() => preview?.rows || [], [preview]);
+  // Blocked while the answers are out, when the server would refuse, or (judged here) a lay has not passed
+  const gate = useMemo(() => bundlingTmbGate({
+    cutPoId, preview: previewNow, report, checks: tmb.cutPoId === cutPoId ? tmb.checks : undefined,
+  }), [cutPoId, previewNow, report, tmb]);
+
+  const previewRows = useMemo(() => preview?.data?.rows || [], [preview]);
 
   const handleGenerate = async () => {
     if (!previewRows.length) return message.warning('Nothing left to bundle for this Cut PO');
@@ -69,7 +87,10 @@ const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
       message.success(`${run.bundlingNo}: ${run.totalBundles} bundles generated (${run.totalPcs} pcs)`);
       onSaved();
     } catch (e) {
+      // The interceptor has shown the server's reason (a 422 names the lays without a passed TMB check);
+      // the preview, read again, keeps it on the drawer and holds the button
       toastUnlessHandled(message, e, 'Failed to generate bundles');
+      setReread((n) => n + 1);
     } finally { setSaving(false); }
   };
 
@@ -83,7 +104,9 @@ const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
       footer={(
         <Space style={{ float: 'right' }}>
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="primary" loading={saving} disabled={tmbBlocked} onClick={handleGenerate}>Auto-Generate Bundles</Button>
+          <Tooltip title={gate.reason}>
+            <Button type="primary" loading={saving} disabled={gate.blocked} onClick={handleGenerate}>Auto-Generate Bundles</Button>
+          </Tooltip>
         </Space>
       )}
     >
@@ -99,15 +122,16 @@ const BundlingDrawer = ({ open, cutPos, onClose, onSaved }) => {
             items={[
               { key: 'q', label: 'Order Qty', children: report.cutPo.orderQty },
               { key: 'c', label: 'Total Cut', children: report.totalCut },
-              { key: 'b', label: 'Already Bundled', children: (report.totalCut || 0) - (preview?.totalPcs ?? 0) },
-              { key: 'p', label: 'Pending to Bundle', children: preview?.totalPcs ?? 0 },
+              { key: 'b', label: 'Already Bundled', children: (report.totalCut || 0) - (preview?.data?.totalPcs ?? 0) },
+              { key: 'p', label: 'Pending to Bundle', children: preview?.data?.totalPcs ?? 0 },
             ]} />
         )}
-        {awaiting?.length > 0 && (
+        {gate.reason && <Alert type="warning" showIcon title={gate.reason} />}
+        {!gate.fromPreview && gate.awaiting?.length > 0 && (
           <Alert type="error" showIcon title="Bundling blocked — TMB check missing, pending or failed"
-            description={`Every lay must pass its Top-Middle-Bottom check before its pieces can be bundled (BR-FR-06-07). Waiting on: ${awaiting.map((l) => l.layRef).join(', ')}.`} />
+            description={`Every lay must pass its Top-Middle-Bottom check before its pieces can be bundled (BR-FR-06-07). Waiting on: ${gate.awaiting.join(', ')}.`} />
         )}
-        {cutPoId && tmb.cutPoId === cutPoId && !tmb.checks && (
+        {gate.unreadable && (
           <Alert type="error" showIcon title="Bundling blocked — the TMB checks could not be read" />
         )}
         <div>
