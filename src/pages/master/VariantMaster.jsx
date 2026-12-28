@@ -6,20 +6,34 @@ import { useStore } from '../../context/StoreContext';
 import { createAttribute, updateAttribute, deleteAttribute } from '../../services/master/masterDataService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import {
+  MAX_ATTRIBUTE_OPTIONS, MAX_ATTRIBUTE_OPTION_LENGTH,
+  apiKeepsOptions, attributePayload, normaliseOptions, optionsProblem, takesOptions,
+} from './item/attributeOptions';
 
 const MODULE_ID = 'master-data';
 
-// Data type options for attribute configuration. Dropdown and Multi-Select cannot be chosen: the API keeps
-// no option list and Item Master asks for free text, so the options typed here were dropped on save (U295).
-// They stay listed, so an attribute that already has one still shows its type.
+// Data type options for attribute configuration. Dropdown and Multi-Select keep their option list, and Item
+// Master offers it, on an API that stores one (U295). On an API that does not, the options typed here were
+// dropped on save, so they cannot be chosen there; they stay listed, so an attribute that already has one
+// still shows its type.
 const DATA_TYPES = [
   { value: 'string', label: 'Text' },
   { value: 'number', label: 'Number' },
   { value: 'boolean', label: 'Yes/No' },
   { value: 'date', label: 'Date' },
-  { value: 'select', label: 'Dropdown', disabled: true },
-  { value: 'multiselect', label: 'Multi-Select', disabled: true },
+  { value: 'select', label: 'Dropdown' },
+  { value: 'multiselect', label: 'Multi-Select' },
 ];
+const DATA_TYPES_WITHOUT_OPTIONS = DATA_TYPES.map((d) => (takesOptions(d.value) ? { ...d, disabled: true } : d));
+
+/** The options' rule: the API's limits, checked on the options as it will keep them. */
+const OPTIONS_RULES = [{
+  validator: (_, value) => {
+    const problem = optionsProblem(value);
+    return problem ? Promise.reject(new Error(problem)) : Promise.resolve();
+  },
+}];
 
 /** The list's search: attribute name. */
 const matchesSearch = (item, query) => (item.attributeName || item.name || '').toLowerCase().includes(query);
@@ -34,6 +48,9 @@ const VariantMaster = ({ onDirtyChange }) => {
   const markDirty = useCallback((dirty) => { setUnsavedChanges(dirty); onDirtyChange?.(dirty); }, [onDirtyChange]);
   const [form] = Form.useForm();
   const skipDirty = useRef(false);
+  // Dropdown and Multi-Select only where the API keeps their options: its attribute list carries the field (U295)
+  const keepsOptions = useMemo(() => apiKeepsOptions(attributes), [attributes]);
+  const dataType = Form.useWatch('dataType', form);
 
   // Check permissions
   const canAdd = hasPermission(MODULE_ID, 'add');
@@ -83,6 +100,7 @@ const VariantMaster = ({ onDirtyChange }) => {
     form.setFieldsValue({
       ...record,
       attributeName: record.attributeName || record.name,
+      options: normaliseOptions(record.options),
     });
     markDirty(false);
     setTimeout(() => { skipDirty.current = false; }, 300);
@@ -114,12 +132,14 @@ const VariantMaster = ({ onDirtyChange }) => {
     try {
       if (selectedId) {
         const selectedRecord = attributes.find(a => a.id === selectedId);
-        const response = await updateAttribute(selectedId, { ...values, version: selectedRecord?.version });
+        const response = await updateAttribute(selectedId, {
+          ...attributePayload(values, keepsOptions), version: selectedRecord?.version,
+        });
         const updatedItem = response?.data || { id: selectedId, ...values };
         updateItem('attributes', selectedId, updatedItem);
         message.success('Attribute updated successfully');
       } else {
-        const response = await createAttribute(values);
+        const response = await createAttribute(attributePayload(values, keepsOptions));
         const newItem = response?.data || { id: Date.now(), ...values };
         addItem('attributes', newItem);
         setSelectedId(newItem.id);
@@ -246,9 +266,20 @@ const VariantMaster = ({ onDirtyChange }) => {
                 <Select
                   placeholder="Select data type"
                   size="large"
-                  options={DATA_TYPES}
+                  options={keepsOptions ? DATA_TYPES : DATA_TYPES_WITHOUT_OPTIONS}
                 />
               </Form.Item>
+              {keepsOptions && takesOptions(dataType) && (
+                <Form.Item
+                  name="options"
+                  label="Options"
+                  rules={OPTIONS_RULES}
+                  normalize={normaliseOptions}
+                  extra={`Type an option and press Enter. At most ${MAX_ATTRIBUTE_OPTIONS} options, each up to ${MAX_ATTRIBUTE_OPTION_LENGTH} characters.`}
+                >
+                  <Select mode="tags" size="large" open={false} placeholder="e.g. Cotton, Polyester" />
+                </Form.Item>
+              )}
             </Form>
           </div>
       )}
