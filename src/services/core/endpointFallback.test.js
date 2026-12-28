@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, test, expect, vi } from 'vitest';
 import { emitMessage } from '../../components/GlobalMessageEmitter';
-import { isMissingEndpoint, withEndpointFallback } from './endpointFallback';
+import { isMissingEndpoint, pageOfRows, withEndpointFallback } from './endpointFallback';
 
 vi.mock('../../components/GlobalMessageEmitter', () => ({ emitMessage: vi.fn() }));
 
@@ -65,5 +65,23 @@ describe('withEndpointFallback', () => {
     const expired = failure(401, { message: 'Session expired' });
     await expect(withEndpointFallback(async () => { throw expired; }, vi.fn(), 'search')).rejects.toBe(expired);
     expect(emitMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('pageOfRows', () => {
+  const rows = ['a', 'b', 'c', 'd', 'e'];
+
+  test('a 1-based page of the rows, in their order, with the full count', () => {
+    expect(pageOfRows(rows, 1, 2)).toEqual({ content: ['a', 'b'], totalElements: 5 });
+    expect(pageOfRows(rows, 3, 2)).toEqual({ content: ['e'], totalElements: 5 });
+  });
+
+  test('a page past the end is empty (useServerList then steps back); no rows is no page', () => {
+    expect(pageOfRows(rows, 4, 2)).toEqual({ content: [], totalElements: 5 });
+    expect(pageOfRows(null, 1, 12)).toEqual({ content: [], totalElements: 0 });
+  });
+
+  test('a page below 1 is the first', () => {
+    expect(pageOfRows(rows, 0, 2).content).toEqual(['a', 'b']);
   });
 });

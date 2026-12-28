@@ -4,6 +4,7 @@
  * from the mock is a one-line change in cuttingService.js.
  */
 import axiosInstance from '../core/axiosInstance';
+import { pageOfRows, withEndpointFallback } from '../core/endpointFallback';
 
 const BASE = '/cutting';
 
@@ -239,6 +240,19 @@ export const listBundles = async (cutPoId, unissued = false) => {
   const { data } = await axiosInstance.get(`${BASE}/bundles`, { params: { cuttingPoId: cutPoId, unissued } });
   return data;
 };
+
+/**
+ * One page of every bundle for the Bundling tab's useServerList (U271), in the full list's order (Cut PO, bundle
+ * no.). Paged on the server; an API without /bundles/search gets the full list, paged here, as the tab did.
+ */
+export const pageBundles = ({ page, size }) => withEndpointFallback(
+  async (config) => {
+    const { data } = await axiosInstance.get(`${BASE}/bundles/search`, { params: { page: page - 1, size }, ...config });
+    return { content: data.content || [], totalElements: data.totalElements ?? 0 };
+  },
+  async () => pageOfRows(await listBundles(), page, size),
+  'search',
+);
 
 /** What a run would produce at this bundle size, before committing to it. */
 export const previewBundling = async (cutPoId, bundleSize) => {

@@ -31,3 +31,10 @@ export const withEndpointFallback = async (probe, fallback, segment) => {
     throw error;
   }
 };
+
+/** One page of rows held in full, in the `{ content, totalElements }` shape useServerList takes (page 1-based). */
+export const pageOfRows = (rows, page, size) => {
+  const list = Array.isArray(rows) ? rows : [];
+  const from = (Math.max(1, Number(page) || 1) - 1) * size;
+  return { content: list.slice(from, from + size), totalElements: list.length };
+};
