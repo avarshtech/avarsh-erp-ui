@@ -45,10 +45,11 @@ export const getFilterOptions = async (reportDefId, filterCode) => {
   return response.data;
 };
 
-// Export
+// Export: the file, and the response headers that say whether it stopped at the row cap
+// (X-Export-*, read by exportCutOf in pages/reports/reportExport.js)
 export const exportReport = async (params) => {
   const response = await axiosInstance.post('/reports/export', params, { responseType: 'blob' });
-  return response.data;
+  return { blob: response.data, headers: response.headers };
 };
 
 // Saved Reports
