@@ -5,7 +5,7 @@ import {
   chooseWoDocImage, getWoDocImageOptions, overrideWoDocConsumption,
 } from '../../../services/po/production/workOrderDocService';
 import { toastUnlessHandled } from '../../../utils/apiError';
-import { formatAmount } from '../../../utils/formatters';
+import { formatAmount, formatCount } from '../../../utils/formatters';
 
 /** The override dialog; mounted per line so its form starts from that line's figures. */
 const OverrideModal = ({ line, override, revisionId, onClose, onChanged }) => {
@@ -63,6 +63,9 @@ export const ConsumptionOverrides = ({ revision, editable, onChanged }) => {
     { title: 'Source', dataIndex: 'consumptionSource', width: 170,
       render: (s, r) => (r.overrideReason ? <Tag color="purple" title={r.overrideReason}>{s}</Tag> : s) },
     { title: 'CAD', dataIndex: 'cadConsumption', width: 90, align: 'right' },
+    // The pieces the line is figured on: its colour's on a colour's fabric line, else every piece (A001)
+    { title: 'Cutting Qty', dataIndex: 'cuttingQty', width: 110, align: 'right',
+      render: (v) => (v == null ? '-' : formatCount(v)) },
     { title: 'Total', dataIndex: 'totalRequirement', width: 130, align: 'right',
       render: (v, r) => `${formatAmount(v, { minDecimals: 2, maxDecimals: 2, empty: '-' })} ${r.uom || ''}` },
     ...(editable ? [{ title: '', key: 'act', width: 110,
