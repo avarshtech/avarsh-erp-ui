@@ -311,13 +311,45 @@ const StyleMaster = ({ onDirtyChange }) => {
       cancelText: 'Cancel',
       onOk: async () => {
         try {
-          await deleteStyle(selectedId);
+          await deleteStyle(selectedId, { silent: true });
           removeItem('styles', selectedId);
           message.success('Style deleted successfully');
           handleCancel();
         } catch (error) {
-          // Error toast already shown by axiosInstance interceptor
+          if (error?.response?.status === 409) {
+            offerMarkInactive(error.errorMessage);
+            return;
+          }
+          message.error(error?.errorMessage || 'Failed to delete style');
           console.error('Failed to delete style:', error);
+        }
+      },
+    });
+  };
+
+  // A style in use cannot be deleted. It can be switched off instead, and the Style master still lists
+  // it, so it can be found and switched back on (UI audit U288).
+  const offerMarkInactive = (reason) => {
+    const record = styles.find(s => s.id === selectedId);
+    const why = reason || 'This style is used by other records, so it cannot be deleted.';
+    if (!record || record.isActive === false || !canUpdate) {
+      message.error(why);
+      return;
+    }
+    modal.confirm({
+      title: 'Style in use',
+      icon: <ExclamationCircleOutlined />,
+      content: why,
+      okText: 'Mark inactive',
+      cancelText: 'Keep it',
+      onOk: async () => {
+        try {
+          const saved = await saveStyle({ ...record, isActive: false });
+          updateItem('styles', record.id, saved);
+          message.success('Style marked inactive');
+          handleCancel();
+        } catch {
+          // Error toast already shown by axiosInstance interceptor
         }
       },
     });
