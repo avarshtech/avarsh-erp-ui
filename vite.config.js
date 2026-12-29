@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { getHeapStatistics } from 'node:v8'
 import { fileURLToPath } from 'node:url'
 
@@ -51,6 +52,21 @@ const sentryPlugins = uploadSourceMaps
     })]
   : []
 
+// react-dom/server is two renderers behind one import: the string one (renderToStaticMarkup) and the
+// streaming one, about 100 KB each. It is CommonJS, so the unused half is not shaken out. The app
+// calls only renderToStaticMarkup, for the QR codes on printed labels (src/utils/qrSvg.js), so a build
+// takes the file react-dom/server itself takes that function from. If a React release moves the file,
+// the build fails here by name; nothing is dropped silently.
+const stringRendererOnly = {
+  name: 'react-dom-server-string-renderer-only',
+  apply: 'build',
+  enforce: 'pre',
+  resolveId: (id) => (id === 'react-dom/server'
+    ? createRequire(import.meta.url).resolve('react-dom/package.json')
+      .replace(/package\.json$/, 'cjs/react-dom-server-legacy.browser.production.js')
+    : null),
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: {
@@ -58,6 +74,7 @@ export default defineConfig({
     __BUILD_ID__: JSON.stringify(buildId),
   },
   plugins: [
+    stringRendererOnly,
     react(),
     VitePWA({
       strategies: 'injectManifest',
