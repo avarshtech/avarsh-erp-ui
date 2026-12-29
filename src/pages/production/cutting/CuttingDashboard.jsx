@@ -10,6 +10,7 @@ import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { getDashboard, getReconciliation, getCutPos } from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
+import { fabricUtilizationTile, hasFloorUtilization } from './fabricUtilizationTile';
 
 /** The relaxation queue's columns: static, so they are not rebuilt on every render. */
 const RELAXATION_COLUMNS = [
@@ -40,11 +41,15 @@ const CuttingDashboard = ({ onNavigateTab }) => {
   }, [message]);
 
   /*
-   * The API has no plant-wide utilization figure, only one per Cut PO (its reconciliation). The tile shows the
-   * Cut PO the cutting room is working on (the one the other tabs open on) and says which, rather than reading
-   * as the whole floor's figure.
+   * The dashboard sends the floor's utilization over its approved Cut POs (U272). An API without it has only one
+   * figure per Cut PO (its reconciliation): the tile then shows the Cut PO the cutting room is working on (the one
+   * the other tabs open on) and says which, rather than reading as the whole floor's figure.
    */
-  const utilPo = useMemo(() => cutPos.find((p) => p.id === defaultCutPoId(cutPos)) || null, [cutPos, defaultCutPoId]);
+  const floorWide = hasFloorUtilization(data);
+  const utilPo = useMemo(
+    () => (floorWide ? null : cutPos.find((p) => p.id === defaultCutPoId(cutPos)) || null),
+    [floorWide, cutPos, defaultCutPoId],
+  );
   const utilPoId = utilPo?.id ?? null;
   const [utilization, setUtilization] = useState({ poId: null, pct: null });
   useEffect(() => {
@@ -60,11 +65,13 @@ const CuttingDashboard = ({ onNavigateTab }) => {
 
   if (!data) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
 
+  const utilTile = fabricUtilizationTile(data, { cutPoNo: utilPo?.cutPoNo, pct: utilizationPct });
+
   return (
     <div>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} md={6}><StatCard title="Today's Output (pcs)" value={data.todayOutput} color="var(--primary-color)" icon={<ScissorOutlined />} /></Col>
-        <Col xs={12} md={6}><StatCard title={utilPo ? `Fabric Utilization · ${utilPo.cutPoNo}` : 'Fabric Utilization'} value={utilizationPct != null ? `${utilizationPct}%` : '—'} color="var(--success-color)" icon={<PercentageOutlined />} /></Col>
+        <Col xs={12} md={6}><StatCard title={utilTile.title} value={utilTile.value} color="var(--success-color)" icon={<PercentageOutlined />} /></Col>
         <Col xs={12} md={6}><StatCard title="Re-Cut Rate" value={`${data.reCutPct}%`} color={data.reCutPct > reCutAlertPct ? 'var(--error-color)' : 'var(--warning-color)'} icon={<RedoOutlined />} /></Col>
         <Col xs={12} md={6}><StatCard title="TMB First-Pass Rate" value={`${data.tmbPassPct}%`} color="var(--success-color)" icon={<SafetyCertificateOutlined />} /></Col>
       </Row>

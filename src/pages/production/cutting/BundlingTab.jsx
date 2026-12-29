@@ -5,7 +5,7 @@ import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import useServerList from '../../../hooks/useServerList';
-import { listBundles, pageBundleIssues, getCutPos } from '../../../services/production/cuttingService';
+import { bundlePager, pageBundleIssues, getCutPos } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 import BundlingDrawer from './BundlingDrawer';
 import BundleIssueDrawer from './BundleIssueDrawer';
@@ -15,12 +15,17 @@ import { toastUnlessHandled } from '../../../utils/apiError';
 import { printSaved } from './printSaved';
 
 const NO_FILTERS = {};
+/** The bundle list's 12 rows a page, as before it paged on the server. */
+const BUNDLE_LIST_OPTIONS = { pageSize: 12 };
 
-/** FR-06 + FR-07 — bundle generation, QR tickets and issue to sewing lines. Issues page on the server. */
+/** FR-06 + FR-07 — bundle generation, QR tickets and issue to sewing lines. Bundles and issues page on the server. */
 const BundlingTab = () => {
   const { message } = App.useApp();
   const [view, setView] = useState('Bundles');
-  const [bundles, setBundles] = useState([]);
+  // One pager per tab: on an API without the bundle search it holds the full list between page changes
+  const [pager] = useState(bundlePager);
+  const bundles = useServerList(pager.page, NO_FILTERS, 'Failed to load bundles', BUNDLE_LIST_OPTIONS);
+  const reloadBundles = bundles.load;
   const issues = useServerList(pageBundleIssues, NO_FILTERS, 'Failed to load bundle issues');
   const reloadIssues = issues.load;
   const [cutPos, setCutPos] = useState([]);
@@ -30,15 +35,17 @@ const BundlingTab = () => {
   const [ticket, setTicket] = useState(null);
   const canAdd = can(CUTTING, 'add');
 
-  const load = useCallback(async () => {
+  // The Cut POs name each bundle's PO; the bundles page on their own (U271)
+  const loadCutPos = useCallback(async () => {
     setLoading(true);
     try {
-      const [b, p] = await Promise.all([listBundles(), getCutPos()]);
-      setBundles(b); setCutPos(p);
+      setCutPos(await getCutPos());
     } catch (e) { toastUnlessHandled(message, e, 'Failed to load bundles'); } finally { setLoading(false); }
   }, [message]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadCutPos(); }, [loadCutPos]);
+
+  const load = useCallback(() => { loadCutPos(); pager.forget(); reloadBundles(); }, [loadCutPos, pager, reloadBundles]);
 
   const poOf = useCallback((id) => cutPos.find((p) => p.id === id), [cutPos]);
 
@@ -92,8 +99,9 @@ const BundlingTab = () => {
         )}
       </Space>
       {view === 'Bundles' ? (
-        <Table rowKey="id" size="small" columns={bundleColumns} dataSource={bundles} loading={loading}
-          scroll={{ x: 850 }} pagination={getTablePagination({ pageSize: 12 }, 'bundles')}
+        <Table rowKey="id" size="small" columns={bundleColumns} dataSource={bundles.rows}
+          loading={loading || bundles.loading} onChange={bundles.onTableChange}
+          scroll={{ x: 850 }} pagination={getTablePagination({ ...bundles.pagination, total: bundles.total }, 'bundles')}
           locale={{ emptyText: <EmptyState title="No bundles" description="Generate bundles once TMB check has passed" /> }} />
       ) : (
         <Table rowKey="id" size="small" columns={issueColumns} dataSource={issues.rows} loading={issues.loading}

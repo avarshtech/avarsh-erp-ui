@@ -30,6 +30,8 @@ import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
 import UsageDetails from './UsageDetails';
 import { removeVariant } from './item/itemVariants';
+import { optionsByAttributeId, takesOptions } from './item/attributeOptions';
+import AttributeOptionSelect from './item/AttributeOptionSelect';
 import { toastUnlessHandled } from '../../utils/apiError';
 const { Text } = Typography;
 
@@ -100,7 +102,9 @@ const ItemMaster = () => {
   } = list;
 
   // Filters (use global store for master lists)
-  const { categories: storeCategories, subCategories: storeSubCategories, itemTypes: storeItemTypes, invalidateCache } = useStore();
+  const { categories: storeCategories, subCategories: storeSubCategories, itemTypes: storeItemTypes, invalidateCache, attributes: storeAttributes } = useStore();
+  // The Dropdown and Multi-Select attributes' options, from the attribute list (the item types carry none) (U295)
+  const attributeOptions = useMemo(() => optionsByAttributeId(storeAttributes), [storeAttributes]);
   const [subcategories, setSubcategories] = useState([]);
   const [itemTypes, setItemTypes] = useState([]);
   const selectedCategory = listFilters.categoryId;
@@ -1364,6 +1368,15 @@ const ItemMaster = () => {
 
     if (isColorAttribute) {
       return <PantoneColorInput value={value} onChange={handleChange} placeholder={`Enter ${attr.attributeName} code`} />;
+    }
+
+    // A Dropdown or Multi-Select is picked from its options (U295); one with none keeps the free text below
+    const options = attributeOptions.get(attr.id);
+    if (takesOptions(type) && options?.length) {
+      return (
+        <AttributeOptionSelect id={`variant-attribute-${attr.id}`} multiple={type === 'multiselect'} options={options}
+          value={value} onChange={handleChange} placeholder={`Select ${attr.attributeName}`} />
+      );
     }
 
     switch (type) {
