@@ -1,7 +1,7 @@
 /**
  * T&A 02 — sample milestones taken from the sampling module, on the newest production-flow order
- * (run it after production-flow/01 and before 02, while the order's fabric is still in stock for the
- * garment samples' material issue). The lab dip is rejected by the buyer and re-made: the plan must add
+ * (run it after production-flow/01; a full run has the whole flow before it, which leaves half a kilo
+ * on each roll for the garment samples' material issue). The lab dip is rejected by the buyer and re-made: the plan must add
  * the second cycle itself, keep the rejected cycle in history and close the rejection when cycle 2 is
  * approved. Fit and PP samples complete their dispatch and approval milestones. Nothing is typed on T&A.
  */
@@ -12,6 +12,9 @@ import {
 import {
   ok, today, newestFlowOrder, planOf, act,
 } from './helpers.js';
+
+/** Fabric issued to each garment sample: little enough for all of them to fit on the half kilo the flow leaves on a roll. */
+const SAMPLE_KG = 0.1;
 
 /** Dispatched to the order's own buyer: a draft dispatch, its commercial invoice, then marked dispatched. */
 const ship = async (api, buyerId, srIds) => {
@@ -97,14 +100,14 @@ test.describe.serial('T&A — sample milestones from Sampling', () => {
     test.setTimeout(240000);
     const fit = await raiseSr(api, { sampleTypeId: SAMPLE_TYPE.FIT, bomId, sizes, sampleQty: 1 });
     await submitSr(api, fit);
-    await issueFabric(api, fit.id);
+    await issueFabric(api, fit.id, { qty: SAMPLE_KG });
     await ship(api, order.buyerId, [fit.id]);
     await verdict(api, fit.id, 'APPROVED');
 
     const pps = await raiseSrBatch(api, { sampleTypeId: SAMPLE_TYPE.PP, bomId, colours: preview.orderColours, sizes, sampleQty: 1 });
     for (const pp of pps) {
       await submitSr(api, pp);
-      await issueFabric(api, pp.id);
+      await issueFabric(api, pp.id, { qty: SAMPLE_KG });
     }
     await ship(api, order.buyerId, pps.map((p) => p.id));
     for (const pp of pps) await verdict(api, pp.id, 'APPROVED');
