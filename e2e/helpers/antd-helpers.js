@@ -228,3 +228,15 @@ export async function antTabSelect(page, labelText) {
     .filter({ hasText: labelText })
     .waitFor({ state: 'visible', timeout: 3000 });
 }
+
+/**
+ * Types `text` into a field of a master's edit form until its Save wakes. The form ignores changes for 300 ms after it
+ * opens. The field is emptied each time: the same text typed over itself is no change, so Save would never wake.
+ */
+export async function antTypeUntilSaveable(input, text, saveButton) {
+  await expect(async () => {
+    await input.clear();
+    await input.fill(text);
+    await expect(saveButton).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+}

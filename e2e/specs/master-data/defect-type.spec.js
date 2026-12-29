@@ -15,7 +15,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { antTableWaitForData } from '../../helpers/antd-helpers.js';
+import { antTableWaitForData, antTypeUntilSaveable } from '../../helpers/antd-helpers.js';
 import { ensureSessionActive, goToMasterEntity } from '../../helpers/navigation.js';
 
 const STAMP = () => Date.now().toString().slice(-6);
@@ -113,7 +113,7 @@ test.describe('Defect Type Master — CRUD', () => {
     const row = page.locator('.ant-table-row').filter({ hasText: name });
     await row.click();
     await page.locator('#name').waitFor({ state: 'visible' });
-    await page.locator('#name').fill(renamed);
+    await antTypeUntilSaveable(page.locator('#name'), renamed, page.getByRole('button', { name: /Save/i }));
     await page.locator('#description').fill('updated by E2E');
     const [putResp] = await Promise.all([
       page.waitForResponse((r) => r.url().match(/\/defect-types\/\d+/) && r.request().method() === 'PUT'),
