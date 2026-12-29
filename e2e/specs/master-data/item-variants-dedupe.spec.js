@@ -1,9 +1,10 @@
 /**
  * Item variants — one item per Category / Sub-category / Item Type, one variant per name or
  * attribute set. What this pins:
- *   - Item Master: picking a combination that already has an item loads it WITH its variants,
- *     even when the item type has no attributes, and a new variant can be added and saved —
- *     also on an older fabric saved without a secondary UOM (the field is locked when editing).
+ *   - Item Master: picking a combination that already has an item loads nothing by itself. A dialog names
+ *     the item and asks: add a variant to it, edit it, choose another Item Type, or cancel.
+ *   - The existing item opens WITH its variants, even when the item type has no attributes, and a new
+ *     variant can be added and saved — also on an older fabric saved without a secondary UOM.
  *   - Item Master refuses a variant whose name another variant already has.
  *   - find-or-create (costing): a name in another case and a near-identical classifier name return
  *     what exists instead of a duplicate; the same attribute values under another name are refused
@@ -22,7 +23,12 @@ const S = Date.now().toString().slice(-6);
 
 const itemModal = (page) =>
   page.locator('.ant-modal').filter({
-    has: page.locator('.ant-modal-title', { hasText: /(Add Item|Edit Item)/ }),
+    has: page.locator('.ant-modal-title', { hasText: /(Add Item|Edit Item|Add Variant)/ }),
+  });
+
+const existingDialog = (page) =>
+  page.locator('.ant-modal').filter({
+    has: page.locator('.ant-modal-title', { hasText: 'An item already exists for this combination' }),
   });
 
 async function pick(page, fieldId, text) {
@@ -34,11 +40,12 @@ async function pick(page, fieldId, text) {
   await dropdown.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
 }
 
-/** Item Master → Add Item → the given chain; an occupied chain switches the form to Edit. */
-async function openChain(page, chain) {
+/** Item Master → Add Item → the given chain; an occupied chain asks what to do with its item. */
+async function openChain(page, chain, { hsnCode } = {}) {
   await goToMasterEntity(page, 'Items');
   await page.getByRole('button', { name: /Add Item/i }).first().click();
   await itemModal(page).locator('#categoryId').waitFor({ state: 'visible', timeout: 20000 });
+  if (hsnCode) await itemModal(page).locator('#hsnCode').fill(hsnCode);
   await pick(page, 'categoryId', chain.cat);
   await pick(page, 'subCategoryId', chain.sub);
   await pick(page, 'itemTypeId', chain.type);
@@ -85,7 +92,9 @@ test.describe.serial('Item variants — shown for existing items, never duplicat
       hsnCode: '5807', defaultAllowance: 0, isActive: true,
       variants: [{ variantName: `Label Jet Black ${S}`, isActive: true, attributes: { [shadeKey]: 'Black' } }],
     });
-    shaded = { catId: sCat.id, subId: sSub.id, typeId: sType.id, type: sType.name, attrId: attr.id, item: sItem };
+    shaded = {
+      catId: sCat.id, cat: sCat.name, subId: sSub.id, sub: sSub.name, typeId: sType.id, type: sType.name, attrId: attr.id, item: sItem,
+    };
   });
 
   test.afterAll(async () => { await api?.dispose(); });
@@ -95,15 +104,75 @@ test.describe.serial('Item variants — shown for existing items, never duplicat
     page.on('pageerror', (err) => console.log(`[browser:pageerror] ${err.message}`));
   });
 
-  test('An existing item shows its variants, and one more can be added and saved', async ({ page }) => {
-    await openChain(page, fabric);
+  test('Picking a combination that has an item loads nothing: Cancel keeps the new item, without its Item Type', async ({ page }) => {
+    let written = false;
+    page.on('request', (r) => { if (['PUT', 'POST'].includes(r.method()) && /\/items(\/\d+)?$/.test(r.url())) written = true; });
+    await openChain(page, fabric, { hsnCode: '60063200' });
+
+    const dialog = existingDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(fabric.item.itemCode);
+    await expect(dialog).toContainText(`2 variants: Black Jersey ${S}, White Jersey ${S}`);
+    await expect(dialog).toContainText('The HSN Code you typed for the new item will be replaced');
     const modal = itemModal(page);
-    await expect(modal.locator('.ant-modal-title')).toContainText(`Edit Item - ${fabric.item.itemCode}`);
+    await expect(modal.locator('.ant-modal-title')).toHaveText('Add Item');
+
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(modal.locator('.ant-modal-title')).toHaveText('Add Item');
+    await expect(modal.locator('.ant-select:has(#itemTypeId)')).not.toContainText(fabric.type);
+    await expect(modal.locator('.ant-select:has(#subCategoryId)')).toContainText(fabric.sub);
+    await expect(modal.locator('#hsnCode')).toHaveValue('60063200');
+    await expect(modal.getByText(/Item Variants/)).toHaveCount(0);
+    expect(written).toBe(false);
+  });
+
+  test('Create a separate item: another Item Type is chosen and saved as a new item', async ({ page }) => {
+    const { data: free } = await api.post('/item-types', {
+      name: `E2E Interlock Var ${S}`, subCategoryId: shaded.subId, attributeIds: [], uomIds: [kg.id],
+    });
+    await openChain(page, shaded, { hsnCode: '5807' });
+    await existingDialog(page).getByRole('button', { name: 'Create a separate item under another Item Type' }).click();
+    await expect(existingDialog(page)).toBeHidden();
+
+    const modal = itemModal(page);
+    await expect(modal.locator('.ant-modal-title')).toHaveText('Add Item');
+    await pick(page, 'itemTypeId', free.name);
+    await pick(page, 'uomId', kg.symbol);
+    await modal.locator('#defaultAllowance').fill('2');
+    await expect(existingDialog(page)).toHaveCount(0);
+    const [resp] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/items') && r.request().method() === 'POST'),
+      modal.getByRole('button', { name: /Save/ }).click(),
+    ]);
+    expect(resp.status()).toBeLessThan(300);
+    const created = await resp.json();
+    expect(created.id).not.toBe(shaded.item.id);
+    expect(created.itemTypeId).toBe(free.id);
+  });
+
+  test('Edit the existing item: it opens in full, with its variants', async ({ page }) => {
+    await openChain(page, fabric);
+    await existingDialog(page).getByRole('button', { name: 'Edit the existing item' }).click();
+    const modal = itemModal(page);
+    await expect(modal.locator('.ant-modal-title')).toHaveText(`Edit Item - ${fabric.item.itemCode}`);
     await expect(modal.getByText('Item Variants (2)')).toBeVisible();
     await expect(modal.getByText(`Black Jersey ${S}`).first()).toBeVisible();
     await expect(modal.getByText(`White Jersey ${S}`).first()).toBeVisible();
+    await expect(modal.locator('#hsnCode')).toHaveValue('6006');
+    await expect(modal.locator('#hsnCode')).toBeEnabled(); // nothing uses it yet
+  });
 
-    await modal.getByRole('button', { name: /Add Variant/i }).click();
+  test('Add a new variant: the item opens on a blank variant, its own details locked, and saves', async ({ page }) => {
+    await openChain(page, fabric);
+    await existingDialog(page).getByRole('button', { name: 'Add a new variant to it' }).click();
+    const modal = itemModal(page);
+    await expect(modal.locator('.ant-modal-title')).toHaveText(`Add Variant - ${fabric.item.itemCode}`);
+    await expect(modal.getByText('Item Variants (3)')).toBeVisible();
+    await expect(modal.locator('#hsnCode')).toBeDisabled();
+    await expect(modal.locator('input[name="variantName"]')).toHaveValue('');
+    await expect(modal.locator('input[name="variantName"]')).toBeFocused();
+
     await modal.locator('input[name="variantName"]').fill(`Charcoal Jersey ${S}`);
     const [resp] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith(`/items/${fabric.item.id}`) && r.request().method() === 'PUT'),
@@ -111,14 +180,20 @@ test.describe.serial('Item variants — shown for existing items, never duplicat
     ]);
     expect(resp.status()).toBe(200);
     const saved = await resp.json();
-    expect(saved.variants.map((v) => v.variantName)).toEqual(
-      expect.arrayContaining([`Black Jersey ${S}`, `White Jersey ${S}`, `Charcoal Jersey ${S}`]),
+    expect(saved.variants.map((v) => v.variantName).sort()).toEqual(
+      [`Black Jersey ${S}`, `Charcoal Jersey ${S}`, `White Jersey ${S}`],
     );
+    expect(saved.hsnCode).toBe('6006');
     await expect(modal).toBeHidden();
+
+    // The next Add Item starts clean, not in the mode this one ended in
+    await page.getByRole('button', { name: /Add Item/i }).first().click();
+    await expect(modal.locator('.ant-modal-title')).toHaveText('Add Item');
   });
 
   test('A variant name the item already has is refused', async ({ page }) => {
     await openChain(page, fabric);
+    await existingDialog(page).getByRole('button', { name: 'Edit the existing item' }).click();
     const modal = itemModal(page);
     await expect(modal.getByText('Item Variants (3)')).toBeVisible();
 

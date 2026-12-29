@@ -19,7 +19,7 @@
  *   - Conditional: category containing "fabric" → secondary UOM REQUIRED and
  *     must differ from primary; item type WITHOUT attributes → no variants UI
  *   - Variants: add-variant guard, duplicate-variant guard, multi-variant save
- *   - Item-name autocomplete (edit-by-search) loads an existing item
+ *   - A combination that already has an item asks before opening that item
  *
  * Self-sufficient: seeds 2 full Category→SubCategory→ItemType chains (one
  * "Fabric", one plain with a linked attribute + 2 UOMs) via API in beforeAll.
@@ -678,11 +678,12 @@ test.describe.serial('Item — CRUD', () => {
       }
     });
 
-    test('Existing-triple lookup: picking a taken combination loads that item for editing', async ({ page }) => {
+    test('Existing-triple lookup: a taken combination asks, and Edit opens that item', async ({ page }) => {
       // The name-autocomplete was REMOVED in the Item Master refactor (the name is
       // derived, not typed). Its replacement: selecting a Category / Sub-Category /
       // Item Type combination that already has an item fetches that item
-      // (GET /items/{id}) and switches the form to edit mode.
+      // (GET /items/{id}) and asks what to do with it; the form stays on Add until
+      // the user chooses (item-variants-dedupe.spec.js covers the other choices).
       const modal = await openAddItem(page);
 
       const [resp] = await Promise.all([
@@ -694,6 +695,8 @@ test.describe.serial('Item — CRUD', () => {
       ]);
       expect(resp.status()).toBeLessThan(300);
 
+      await expect(modal.locator('.ant-modal-title')).toHaveText('Add Item');
+      await page.getByRole('button', { name: 'Edit the existing item' }).click();
       await expect(modal.getByRole('button', { name: /Update/i })).toBeVisible({ timeout: 10000 });
       // The seeded variant hydrates into the form — the variant is the item identity.
       await expect(modal.getByPlaceholder(`Enter ${attrName}`)).toHaveValue('SeedShade', { timeout: 10000 });
