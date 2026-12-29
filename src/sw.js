@@ -39,9 +39,11 @@ self.addEventListener('activate', (event) => {
       }
 
       // App is backgrounded or closed AND notification permission is granted
-      // → show system notification so user knows to come back
+      // → show system notification so user knows to come back. Not returned: Chrome settles it
+      // only once activation is over, so waiting here holds every page load until Chrome gives up
+      // on the activation, after 5 minutes.
       if (self.Notification && self.Notification.permission === 'granted') {
-        return self.registration.showNotification('Avarsh ERP Updated', {
+        self.registration.showNotification('Avarsh ERP Updated', {
           body: 'A new version has been installed. Tap to open the latest version.',
           icon: '/icons/icon-192x192.png',
           badge: '/icons/icon-96x96.png',
@@ -54,7 +56,7 @@ self.addEventListener('activate', (event) => {
           ],
           vibrate: [200, 100, 200],
           requireInteraction: true,
-        });
+        }).catch(() => { /* No notification: the new version is still in use. */ });
       }
     })
   );
