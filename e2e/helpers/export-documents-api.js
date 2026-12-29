@@ -12,6 +12,8 @@ const INV = '/export-docs/invoices';
 const REASON = 'E2E cleanup: the fixture is no longer needed';
 const DEAD = ['CANCELLED', 'SUPERSEDED'];
 const ISSUED = ['FINAL', 'EXPORTED'];
+/** Of the HS code master's seed: T-shirts and shirts, knitted, of cotton. */
+const HS_CODE = '61051000';
 
 /** A request that must succeed, its body in the failure. */
 const ok = (res, what) => {
@@ -59,6 +61,27 @@ export const acknowledgeBlocking = async (api, doc, command, reason) => {
     for (const f of open) out = await command(out.id, 'ack', { version: out.version, code: f.code, targetKey: f.targetKey, reason });
   }
   return out;
+};
+
+/**
+ * The shipment's documents, made of these packing entries and gone with it: a packing list and its invoice, each
+ * finalised and released. A shipment closes by them: with the last one released, unless something holds it open.
+ */
+export const releaseDocuments = async (api, shipmentId, entryIds) => {
+  const release = async (doc, command) => {
+    let out = await acknowledgeBlocking(api, doc, (id, name, body) => command(api, id, name, body), 'E2E: accepted for this shipment');
+    out = await command(api, out.id, 'finalise', { version: out.version });
+    return command(api, out.id, 'release', { version: out.version });
+  };
+  const list = await release(await raisePackingList(api, shipmentId, entryIds), packingListCommand);
+  let invoice = await createInvoice(api, [list.id]);
+  // What a style without an HS code and a currency without a customs rate leave open, staff fill in by hand
+  const bare = invoice.lines.filter((l) => !l.hsCode).map((l) => ({ lineId: l.id, hsCode: HS_CODE }));
+  if (bare.length) invoice = await invoiceCommand(api, invoice.id, 'hs-codes', { version: invoice.version, lines: bare });
+  if (!invoice.fxRate) {
+    invoice = await invoiceCommand(api, invoice.id, 'fx-override', { version: invoice.version, fxRate: 85, reason: 'E2E: no customs rate for this currency' });
+  }
+  await release(invoice, invoiceCommand);
 };
 
 /**
