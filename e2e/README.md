@@ -195,13 +195,8 @@ e2e/
 
 ## Known failures
 
-As of 2026-10-19 these fail on a clean `dev`. Check this list before you blame your change, and
-delete a row in the commit that fixes it.
-
-| Spec | Cause |
-|---|---|
-| `journey` from `00-contract-smoke.spec.js:105` on | The journey's dataset (`data/garment-dataset.js`, the fixture in `00`) reuses names the e2e seed now owns under its own taxonomy: the seed has "Single Jersey" under "Knit", the journey wants it under "Knits". `ensureMasterRecord` checks by name only, so it skips the item type, and the fabric item cannot be created; every later step follows. Needs the dataset moved onto names of its own. |
-| `export-docs/buyer-templates.spec.js:74`, the font picker step | Flaky: the click can land while the option list re-renders. It passes on a re-run. |
+None listed. Check here before you blame your change: a failure on a clean `dev` gets a row
+(spec and cause), deleted in the commit that fixes it.
 
 Things that look like failures but come from the environment:
 

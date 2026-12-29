@@ -248,13 +248,14 @@ test.describe('Session 1 — Master data', () => {
 
   test('Processes', async ({ page }) => {
     const results = [];
-    // Manufacturing + Overheads processes both live here; the category value is what
-    // the cost sheet filters on (bug B-017).
-    for (const proc of [...PROCESSES, ...OVERHEADS.map((o) => ({ name: o.name, type: 'Overheads', defaultCost: o.defaultCost }))]) {
+    // The category value is what the cost sheet's Section D filters on (bug B-017). Its
+    // Section E reads the Overheads master above, so a process has no Overheads category.
+    for (const proc of PROCESSES) {
       results.push(await ensureMasterRecord(page, 'Processes', proc.name, async (p) => {
         await fillByLabel(p, 'Process Name', proc.name);
         await selectByLabel(p, 'Category', proc.type);
-        await fillByLabel(p, 'Default Cost', String(proc.defaultCost));
+        // Only a Manufacturing process carries a cost.
+        if (proc.defaultCost != null) await fillByLabel(p, 'Default Cost', String(proc.defaultCost));
       }));
     }
     report('Processes', results);
@@ -265,6 +266,7 @@ test.describe('Session 1 — Master data', () => {
     for (const part of PARTS) {
       results.push(await ensureMasterRecord(page, 'Parts', part.name, async (p) => {
         await fillByLabel(p, 'Part Name', part.name);
+        await fillByLabel(p, 'Panels per Garment', String(part.panelsPerGarment));
       }));
     }
     report('Parts', results);
