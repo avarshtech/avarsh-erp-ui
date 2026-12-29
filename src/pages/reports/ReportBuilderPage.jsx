@@ -18,7 +18,7 @@ import {
 } from '../../services/core/reportService';
 import { getModuleColor } from '../../utils/reportConstants';
 import { reportFiltersOf, toServerFilters } from './reportFilters';
-import { cappedExportText, rowsKey, rowsLeftOut } from './reportExport';
+import { exportCutOf, exportWarning, rowsKey } from './reportExport';
 import { toastUnlessHandled } from '../../utils/apiError';
 import { reportFailureText } from './reportErrors';
 
@@ -128,7 +128,7 @@ const ReportBuilderPage = () => {
     setExporting(true);
     try {
       const rows = { selectedFieldCodes: selectedFields, filters: toServerFilters(filterValues, reportFilters) };
-      const blob = await exportReport({
+      const { blob, headers } = await exportReport({
         reportDefId: Number(id),
         ...rows,
         sortColumn: sortConfig?.field || null,
@@ -144,8 +144,10 @@ const ReportBuilderPage = () => {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      // The file stops at the API's cap without saying so; the last Generate's total tells.
-      if (rowsLeftOut(lastRun.current, rowsKey(rows)) > 0) message.warning(cappedExportText(lastRun.current.total));
+      // A file that stopped at the API's row cap: its X-Export-* headers say so, or, from an API
+      // without them, the last Generate's total tells.
+      const warning = exportWarning(exportCutOf(headers), lastRun.current, rowsKey(rows));
+      if (warning) message.warning(warning);
       else message.success(`${format} export downloaded`);
     } catch {
       // Error shown by axiosInstance

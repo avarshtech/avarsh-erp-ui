@@ -110,8 +110,9 @@ const PtSlabMaster = ({ onDirtyChange }) => {
       setSubmitting(true);
       const payload = {
         ...values,
-        // Payroll looks slabs up by the upper-case code, and the match is case-sensitive: a slab
-        // saved as "tn" was never found and nobody in its band paid PT. Re-saving an old one fixes it.
+        // Saved as the upper-case code payroll and the unit's state use. An older API matched it
+        // case-sensitively, so a slab stored as "tn" was skipped; payroll now also reads one, but only
+        // for a band no upper-case slab of the state covers (UI audit U360). Re-saving it is still right.
         stateCode: String(values.stateCode || '').trim().toUpperCase(),
         effectiveFrom: values.effectiveFrom?.format('YYYY-MM-DD'),
         // Sent every time: the update copies it, so leaving it out re-opened a closed slab
