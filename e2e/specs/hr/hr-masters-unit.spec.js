@@ -3,7 +3,7 @@
  *
  * What this tests:
  *   - Unit list page loads at /hr/masters with Units selected in left nav
- *   - Create a new unit (required fields: Unit Code, Unit Name)
+ *   - Create a new unit (required field: Unit Name)
  *   - Edit an existing unit (modify Unit Name, verify update succeeds)
  *   - Toggle active/inactive status via the Switch in the form
  *   - Form validation — required field errors shown when saved empty
@@ -77,7 +77,6 @@ test.describe('HR Masters — Units', () => {
 
   test('create new unit with required fields', async ({ page }) => {
     const stamp = STAMP();
-    const unitCode = `FC-${stamp}`;
     const unitName = `E2E Unit ${stamp}`;
 
     await goToUnits(page);
@@ -89,7 +88,6 @@ test.describe('HR Masters — Units', () => {
     await page.getByRole('heading', { name: /New Unit/i }).waitFor({ state: 'visible', timeout: 8000 });
 
     // Fill required fields
-    await antFormFill(page, 'Unit Code', unitCode);
     await antFormFill(page, 'Unit Name', unitName);
 
     // Fill optional fields
@@ -112,7 +110,7 @@ test.describe('HR Masters — Units', () => {
 
     // Form should close and list should refresh — new unit should appear
     await antTableWaitForData(page);
-    await expect(page.getByText(unitCode)).toBeVisible();
+    await expect(page.getByText(unitName)).toBeVisible();
   });
 
   test('create unit validates required fields', async ({ page }) => {
@@ -126,7 +124,6 @@ test.describe('HR Masters — Units', () => {
     await page.getByRole('button', { name: /^(save\s+)?save$/i }).click();
 
     // Ant Design inline validation errors should appear
-    await expect(page.getByText(/Please enter a unit code/i)).toBeVisible({ timeout: 5000 });
     await expect(page.getByText(/Please enter a unit name/i)).toBeVisible({ timeout: 5000 });
   });
 
@@ -137,14 +134,14 @@ test.describe('HR Masters — Units', () => {
     // specs pick by name, and renaming it broke them
     const api = await createAuthenticatedClient();
     const { status } = await api.post('/units', {
-      unitCode: `EU-${stamp}`, unitName: `E2E Edit Unit ${stamp}`, city: 'Tiruppur', state: 'TN', isActive: true,
+      unitName: `E2E Edit Unit ${stamp}`, city: 'Tiruppur', state: 'TN', isActive: true,
     });
     expect(status).toBeLessThan(300);
 
     await goToUnits(page);
 
     // Click the unit's row to open the edit form
-    const row = page.locator('.ant-table-row').filter({ hasText: `EU-${stamp}` }).first();
+    const row = page.locator('.ant-table-row').filter({ hasText: `E2E Edit Unit ${stamp}` }).first();
     await row.waitFor({ state: 'visible', timeout: 10000 });
     await row.click();
 
@@ -189,7 +186,6 @@ test.describe('HR Masters — Units', () => {
     await page.getByRole('button', { name: /Add Unit/i }).click();
     await page.getByRole('heading', { name: /New Unit/i }).waitFor({ state: 'visible', timeout: 8000 });
 
-    await antFormFill(page, 'Unit Code', `FC-ST-${stamp}`);
     await antFormFill(page, 'Unit Name', `E2E Status Unit ${stamp}`);
 
     const [createResp] = await Promise.all([
@@ -204,7 +200,7 @@ test.describe('HR Masters — Units', () => {
     await antTableWaitForData(page);
 
     // Find and click the newly created unit row
-    const newRow = page.locator('.ant-table-row').filter({ hasText: `FC-ST-${stamp}` });
+    const newRow = page.locator('.ant-table-row').filter({ hasText: `E2E Status Unit ${stamp}` });
     await newRow.waitFor({ state: 'visible', timeout: 10000 });
     await newRow.click();
 
@@ -230,7 +226,7 @@ test.describe('HR Masters — Units', () => {
 
     // After list refresh, the row should show "Inactive" tag
     await antTableWaitForData(page);
-    const updatedRow = page.locator('.ant-table-row').filter({ hasText: `FC-ST-${stamp}` });
+    const updatedRow = page.locator('.ant-table-row').filter({ hasText: `E2E Status Unit ${stamp}` });
     await expect(updatedRow.locator('.ant-tag').filter({ hasText: 'Inactive' })).toBeVisible({ timeout: 8000 });
   });
 
@@ -243,7 +239,6 @@ test.describe('HR Masters — Units', () => {
     await page.getByRole('button', { name: /Add Unit/i }).click();
     await page.getByRole('heading', { name: /New Unit/i }).waitFor({ state: 'visible', timeout: 8000 });
 
-    await antFormFill(page, 'Unit Code', `FC-DEL-${stamp}`);
     await antFormFill(page, 'Unit Name', `E2E Delete Unit ${stamp}`);
 
     const [createResp] = await Promise.all([
@@ -258,7 +253,7 @@ test.describe('HR Masters — Units', () => {
     await antTableWaitForData(page);
 
     // Open the newly created unit
-    const newRow = page.locator('.ant-table-row').filter({ hasText: `FC-DEL-${stamp}` });
+    const newRow = page.locator('.ant-table-row').filter({ hasText: `E2E Delete Unit ${stamp}` });
     await newRow.waitFor({ state: 'visible', timeout: 10000 });
     await newRow.click();
 
@@ -282,7 +277,7 @@ test.describe('HR Masters — Units', () => {
 
     // The deleted unit should no longer appear in the list
     await antTableWaitForData(page);
-    await expect(page.locator('.ant-table-row').filter({ hasText: `FC-DEL-${stamp}` })).toHaveCount(0);
+    await expect(page.locator('.ant-table-row').filter({ hasText: `E2E Delete Unit ${stamp}` })).toHaveCount(0);
   });
 
   test('search filters unit list', async ({ page }) => {
