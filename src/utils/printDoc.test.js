@@ -162,8 +162,31 @@ describe('openPendingPrintWindow', () => {
     return printWindow;
   };
 
-  test('is null when the browser blocks the pop-up: nothing is to be recorded', () => {
+  test('is null when the browser blocks the pop-up', () => {
     vi.stubGlobal('window', { open: vi.fn(() => null) });
+    expect(openPendingPrintWindow()).toBeNull();
+  });
+
+  test('is null, and throws nothing into the click, when a blocker makes window.open throw', () => {
+    vi.stubGlobal('window', { open: vi.fn(() => { throw new Error('Blocked by extension'); }) });
+    expect(openPendingPrintWindow()).toBeNull();
+  });
+
+  test('is null when a blocker hands back a window that is already closed', () => {
+    const printWindow = pending();
+    printWindow.closed = true;
+    expect(openPendingPrintWindow()).toBeNull();
+    expect(printWindow.document.write).not.toHaveBeenCalled();
+  });
+
+  test('is null when the window cannot be written, and that window is closed', () => {
+    const printWindow = pending();
+    printWindow.document.write.mockImplementation(() => { throw new Error('SecurityError'); });
+    expect(openPendingPrintWindow()).toBeNull();
+    expect(printWindow.close).toHaveBeenCalledTimes(1);
+
+    // A stand-in with no document and no close of its own, as some extensions return
+    vi.stubGlobal('window', { open: vi.fn(() => ({})) });
     expect(openPendingPrintWindow()).toBeNull();
   });
 
