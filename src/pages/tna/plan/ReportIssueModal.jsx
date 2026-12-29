@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert, App, Form, Input, Modal, Select,
 } from 'antd';
@@ -11,16 +11,16 @@ import { currentUserName } from '../../../utils/tnaConstants';
  */
 const ReportIssueModal = ({ open, planId, activities, activityCode, onClose }) => {
   const { message } = App.useApp();
-  const [form] = Form.useForm();
+  // The Form makes its own instance each time the dialog opens. One kept here would hand the next opening the values of the first.
+  const form = useRef(null);
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
-    const values = await form.validateFields();
+    const values = await form.current.validateFields();
     setSaving(true);
     try {
       const issue = await reportDataIssue({ planId, activityCode: values.activityCode, text: values.text, by: currentUserName() });
       message.success(`Correction task raised for ${issue.ownerRole} against ${issue.sourceRecord}. Nothing was written into the plan.`);
-      form.resetFields();
       onClose();
     } catch (e) {
       message.error(e.message || 'Could not raise the data issue');
@@ -40,7 +40,7 @@ const ReportIssueModal = ({ open, planId, activities, activityCode, onClose }) =
       destroyOnHidden
     >
       <Alert type="info" showIcon style={{ marginBottom: 12 }} title="This raises a task against the source record for its owning module. No date, duration or status in Time & Action changes." />
-      <Form form={form} layout="vertical" initialValues={{ activityCode }} preserve={false}>
+      <Form ref={form} layout="vertical" initialValues={{ activityCode }} preserve={false}>
         <Form.Item name="activityCode" label="Activity" rules={[{ required: true, message: 'Choose the activity whose source record looks wrong' }]}>
           <Select showSearch optionFilterProp="label" options={activities.map((a) => ({ value: a.code, label: `${a.code} ${a.name}` }))} />
         </Form.Item>
