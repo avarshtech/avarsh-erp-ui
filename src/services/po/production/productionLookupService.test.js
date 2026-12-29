@@ -45,6 +45,24 @@ describe('getStockByBom', () => {
     });
   });
 
+  test("with rows it sends each fabric line's own CAD figure too, by BOM line only (U127)", async () => {
+    http.post.mockResolvedValue({ data: [] });
+    await getStockByBom(ORDER, 'fabric', {
+      plannedQty: 1053, cadPerPc: 250,
+      rows: [{ color: 'Black', size: 'M', plannedQty: 421 }],
+      fabricCads: [{ bomLineId: 103, cadPerPc: 32, key: 'KNI-2' }],
+    });
+    expect(http.post).toHaveBeenCalledWith('/production/stock-by-bom/31', expect.objectContaining({
+      cadPerPc: 250, fabricCads: [{ bomLineId: 103, cadPerPc: 32 }],
+    }));
+  });
+
+  test('without fabricCads the body has no such field, as before', async () => {
+    http.post.mockResolvedValue({ data: [] });
+    await getStockByBom(ORDER, 'fabric', { rows: [] });
+    expect(http.post.mock.calls[0][1]).not.toHaveProperty('fabricCads');
+  });
+
   test('a PO with no BOM asks nothing', async () => {
     expect(await getStockByBom({ id: 1 }, 'fabric', { rows: [] })).toEqual([]);
     expect(http.get).not.toHaveBeenCalled();
@@ -64,5 +82,13 @@ describe('getConsumptionComparison', () => {
     const rows = await getConsumptionComparison(ORDER, 1, 1053, [{ color: 'Black', size: 'M', plannedQty: 421 }]);
     expect(rows.map((r) => r.plannedQty)).toEqual([421, 1053]);
     expect(rows[0]).toMatchObject({ itemId: 4, variantCode: 'KNI-SIN-001-BLK', uomDivisor: 4, reqUom: 'KG' });
+  });
+
+  test("each row keeps its BOM line, and the PO's stored figures go to the server (U127)", async () => {
+    http.post.mockResolvedValue({ data: [{ key: 'RIB-1', bomLineId: 103, itemId: 4, bomPerPc: 30, cadPerPc: 32 }] });
+    const rows = await getConsumptionComparison(ORDER, 250, 1053, [{ color: 'Black', size: 'M', plannedQty: 421 }],
+      [{ bomLineId: 103, cadPerPc: 32 }]);
+    expect(rows[0]).toMatchObject({ bomLineId: 103, cadPerPc: 32 });
+    expect(http.post.mock.calls[0][1].fabricCads).toEqual([{ bomLineId: 103, cadPerPc: 32 }]);
   });
 });
