@@ -1,0 +1,55 @@
+[
+  {"name": "the retest order: 1,000 pieces at 5% plan 1,050, not 1,052", "allowancePercent": 5, "rows": [
+    {"color": "White", "orderQty": 50, "planned": 53},
+    {"color": "White", "orderQty": 100, "planned": 105},
+    {"color": "White", "orderQty": 100, "planned": 105},
+    {"color": "White", "orderQty": 50, "planned": 52},
+    {"color": "Navy", "orderQty": 50, "planned": 53},
+    {"color": "Navy", "orderQty": 100, "planned": 105},
+    {"color": "Navy", "orderQty": 100, "planned": 105},
+    {"color": "Navy", "orderQty": 50, "planned": 52},
+    {"color": "Black", "orderQty": 100, "planned": 105},
+    {"color": "Black", "orderQty": 100, "planned": 105},
+    {"color": "Black", "orderQty": 100, "planned": 105},
+    {"color": "Black", "orderQty": 100, "planned": 105}
+  ]},
+  {"name": "whole pieces need no rounding", "allowancePercent": 10, "rows": [
+    {"color": "Red", "orderQty": 100, "planned": 110},
+    {"color": "Red", "orderQty": 90, "planned": 99},
+    {"color": "Red", "orderQty": 200, "planned": 220}
+  ]},
+  {"name": "one size rounds up as before", "allowancePercent": 3, "rows": [
+    {"color": "Red", "orderQty": 1001, "planned": 1032}
+  ]},
+  {"name": "the piece left over goes to the largest fraction", "allowancePercent": 5, "rows": [
+    {"color": "Red", "orderQty": 10, "planned": 10},
+    {"color": "Red", "orderQty": 15, "planned": 16},
+    {"color": "Red", "orderQty": 33, "planned": 35}
+  ]},
+  {"name": "a colour that does not come to whole pieces is rounded up once", "allowancePercent": 5, "rows": [
+    {"color": "Red", "orderQty": 111, "planned": 117},
+    {"color": "Red", "orderQty": 111, "planned": 117},
+    {"color": "Red", "orderQty": 111, "planned": 116}
+  ]},
+  {"name": "colours round on their own, case and spaces aside", "allowancePercent": 5, "rows": [
+    {"color": "Red", "orderQty": 50, "planned": 53},
+    {"color": "red ", "orderQty": 50, "planned": 52},
+    {"color": "Blue", "orderQty": 50, "planned": 53},
+    {"color": "Blue", "orderQty": 10, "planned": 10}
+  ]},
+  {"name": "a repeated colour and size share one rounding", "allowancePercent": 3, "rows": [
+    {"color": "Navy", "orderQty": 50, "planned": 52},
+    {"color": "Navy", "orderQty": 50, "planned": 51}
+  ]},
+  {"name": "binary fractions add no piece", "allowancePercent": 8, "rows": [
+    {"color": "Navy", "orderQty": 225, "planned": 243}
+  ]},
+  {"name": "an allowance of part of a percent", "allowancePercent": 3.3, "rows": [
+    {"color": "Red", "orderQty": 1000, "planned": 1033},
+    {"color": "Red", "orderQty": 7, "planned": 8}
+  ]},
+  {"name": "no allowance plans the order", "allowancePercent": 0, "rows": [
+    {"color": "Red", "orderQty": 7, "planned": 7},
+    {"color": "Blue", "orderQty": 9, "planned": 9}
+  ]}
+]

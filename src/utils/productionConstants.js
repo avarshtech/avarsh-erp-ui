@@ -157,22 +157,43 @@ export const getVarianceStatus = (variancePercent) => {
 
 // ==================== CALC HELPERS ====================
 
-// PRD §3.3: Planned Qty = Order Qty + (Order Qty × Allowance %), rounded up — the server's rule
-// (ProductionLookupService.plannedQty: allowance ÷ 100 to six places, then the ceiling). Worked in whole
-// millionths, so binary floats never add a piece: 100 at 10% is 110, not ceil(110.00000000000001) = 111.
-export const computePlannedQty = (orderQty, allowancePercent) => {
-  const qty = Math.round(Number(orderQty) || 0);
-  const factor = 1000000 + Math.round((Number(allowancePercent) || 0) * 10000);
-  return Math.ceil((qty * factor) / 1000000);
+// PRD §3.3: Planned Qty = Order Qty + (Order Qty × Allowance %), rounded up — the most one size-colour cell may
+// plan. Worked in whole millionths, as the server works it, so binary floats never add a piece: 100 at 10% is 110,
+// not ceil(110.00000000000001) = 111.
+const MILLION = 1000000;
+const inMillionths = (orderQty, allowancePercent) =>
+  Math.round(Number(orderQty) || 0) * (MILLION + Math.round((Number(allowancePercent) || 0) * 10000));
+
+export const computePlannedQty = (orderQty, allowancePercent) => Math.ceil(inMillionths(orderQty, allowancePercent) / MILLION);
+
+const colourKey = (color) => (color ?? '').trim().toLowerCase();
+
+/**
+ * The planned quantity of each size-colour row at an allowance (or, with none given, at each row's own). The
+ * allowance is rounded up once per colour, the unit its fabric is bought in, and shared over the colour's sizes: each
+ * gets its whole pieces, and the pieces left over go to the largest fractions, the first row winning a tie. Rounding
+ * every size up on its own planned 316 pieces of a 315-piece colour, more than the order allows and than its fabric
+ * covers. The server's rule (AllowancePlan.java); both are held to allowance-plan-vectors.json.
+ */
+export const planAllowance = (rows, allowancePercent) => {
+  const exact = rows.map((r) => inMillionths(r.orderQty, allowancePercent ?? r.allowancePercent));
+  const planned = exact.map((v) => Math.floor(v / MILLION));
+  const byColour = new Map();
+  rows.forEach((r, i) => byColour.set(colourKey(r.color), [...(byColour.get(colourKey(r.color)) || []), i]));
+  byColour.forEach((colour) => {
+    const left = Math.ceil(colour.reduce((t, i) => t + (exact[i] % MILLION), 0) / MILLION);
+    [...colour].sort((a, b) => (exact[b] % MILLION) - (exact[a] % MILLION)).slice(0, left).forEach((i) => { planned[i] += 1; });
+  });
+  return planned;
 };
 
 // What a production PO's planned quantities are measured against for over-authorization: the order's
-// quantity planned at the PO's allowance, worked out row by row as the PO's own rows are. A PO's
-// quantities include the allowance, so comparing them with the bare order quantity flags every full-order
-// PO as over (U146). null when the order's rows are not known.
+// quantity planned at the PO's allowance, worked out as the PO's own rows are. A PO's quantities include the
+// allowance, so comparing them with the bare order quantity flags every full-order PO as over (U146).
+// null when the order's rows are not known.
 export const orderPlannedTotal = (items, allowancePercent) => {
   if (!items?.length) return null;
-  return items.reduce((t, i) => t + computePlannedQty(i.orderQty, allowancePercent ?? i.allowancePercent), 0);
+  return planAllowance(items, allowancePercent).reduce((t, qty) => t + qty, 0);
 };
 
 // coverage: { orderQty, authorizedQty } from the server (authorizedQty: the sibling POs' planned quantities)
