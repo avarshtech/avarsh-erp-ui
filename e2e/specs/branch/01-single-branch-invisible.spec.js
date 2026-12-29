@@ -64,8 +64,8 @@ test.describe('Branch hierarchy — single-branch company', () => {
     await page.locator('.ant-table').first().waitFor({ state: 'visible', timeout: 15000 });
     await page.getByRole('button', { name: /Add Unit/i }).click();
     await page.getByRole('heading', { name: /New Unit/i }).waitFor({ state: 'visible', timeout: 8000 });
-    // Unit Type is on the form; Branch is not, because there is only one.
-    await expect(page.getByLabel('Unit Type')).toBeVisible();
+    // Unit Name is on the form; Branch is not, because there is only one.
+    await expect(page.getByRole('textbox', { name: 'Unit Name' })).toBeVisible();
     await expect(page.locator('.ant-form-item-label').getByText('Branch', { exact: true })).toHaveCount(0);
   });
 
