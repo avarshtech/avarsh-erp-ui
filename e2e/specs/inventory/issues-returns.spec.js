@@ -12,7 +12,7 @@
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import {
-  findOrCreateTestPO, fabricGrnPayload, submitGrn, fabricQcPayload, submitQc,
+  findOrCreateTestPO, fabricGrnPayload, submitGrn, fabricQcPayload, submitQc, qcApproverClient,
 } from '../../helpers/grn-qc-data.js';
 
 let api;
@@ -21,7 +21,7 @@ let director; // second Super Admin — QC forbids actioning your own submission
 test.describe.serial('Inventory — issues and returns', () => {
   test.beforeAll(async () => {
     api = await createAuthenticatedClient();
-    director = await createAuthenticatedClient('e2e-director', 'Director@123').catch(() => null);
+    director = await qcApproverClient(api);
   });
 
   test.afterAll(async () => { await api?.dispose(); });
@@ -75,7 +75,6 @@ test.describe.serial('Inventory — issues and returns', () => {
 
     // 3. Reject the QC → rolls become PENDING_RETURN. The engine-independent QC guard
     // forbids actioning your own submission, so a second user rejects.
-    test.skip(!director, 'e2e-director missing — approvals suite creates it');
     const reject = await director.post(`/qc/${qc.id}/reject`, {
       reason: 'E2E return flow: fabric failed inspection and goes back to the supplier.',
       version: qc.version,

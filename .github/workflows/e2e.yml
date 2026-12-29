@@ -5,8 +5,10 @@ name: E2E
 #
 # - Every push to dev runs the smoke project (route sweep, fixture checks, core-module lists)
 #   against `vite preview` of the e2e build.
-# - Nightly runs the full suite against the preview build, and in a second job the dev-server
-#   lane: the smoke specs again, as React and antd warnings exist only in development builds.
+# - Nightly runs the full suite against the preview build, in three jobs that each take a third of
+#   it on a stack of their own: in one piece it outlives its login, which idles out after 120
+#   minutes. A fourth job is the dev-server lane: the smoke specs again, as React and antd
+#   warnings exist only in development builds.
 # - workflow_dispatch runs either, on any branch.
 #
 # OWNER ACTION: the API checkout needs the repository secret REPO_TOKEN, a token that can read
@@ -37,11 +39,11 @@ jobs:
   e2e:
     name: e2e (${{ matrix.lane }})
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.lane == 'full' && 180 || 45 }}
+    timeout-minutes: ${{ startsWith(matrix.lane, 'full') && 110 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["full","dev-server"]' || '["smoke"]') }}
+        lane: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'full') && '["full-1","full-2","full-3","dev-server"]' || '["smoke"]') }}
     env:
       E2E_API_URL: http://localhost:8088/api/v1
       E2E_PASSWORD: admin123
@@ -132,9 +134,11 @@ jobs:
         if: matrix.lane == 'smoke'
         run: npx playwright test --project=smoke
 
-      - name: Full suite (preview build)
-        if: matrix.lane == 'full'
-        run: npx playwright test
+      - name: A third of the full suite (preview build)
+        if: startsWith(matrix.lane, 'full')
+        env:
+          LANE: ${{ matrix.lane }}
+        run: npx playwright test --shard="${LANE#full-}/3"
 
       - name: Dev-server lane
         if: matrix.lane == 'dev-server'
