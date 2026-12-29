@@ -122,9 +122,16 @@ export async function closeJobWorkGaps(api, orderNo) {
 /**
  * An approved cutting PO cutting `rows` ({ color, size, qty }): in-house at HR unit 1, or outsourced (`unitType`
  * VENDOR) to the seeded Velan Stitching Unit — an outsourced PO's processing unit is a vendor.
+ *
+ * One the order already has is used when it cuts these rows: an order's Cutting POs together plan no more than its
+ * pieces, so after a spec that cut the whole order (production-po/01 does, ORD/0003) no second one is possible.
  */
 export async function approvedCuttingPo(api, { orderNo, rows, unitType = 'UNIT' }) {
   const order = await orderOf(api, orderNo);
+  const cuts = (po, r) => po.items.some((i) => i.color === r.color && i.size === r.size && i.plannedQty >= r.qty);
+  const there = ok(await api.get(`/cutting-po/approved?orderId=${order.id}`), 'approved cutting POs')
+    .find((po) => po.processingUnitType === unitType && rows.every((r) => cuts(po, r)));
+  if (there) return there;
   const cut = ok(await api.post('/cutting-po', {
     orderId: order.id, orderNo: order.orderNo, styleNo: order.styleNo, buyer: order.buyer, processingUnitType: unitType,
     processingUnitId: unitType === 'VENDOR' ? await vendorId(api, 'Velan Stitching Unit') : 1, allowancePercent: 0,
