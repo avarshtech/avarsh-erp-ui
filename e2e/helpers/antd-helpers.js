@@ -5,6 +5,8 @@
  * which use complex DOM structures (dropdowns, portals, animations).
  */
 
+import { expect } from '@playwright/test';
+
 /**
  * Select an option from an Ant Design Select dropdown.
  * @param {Page} page - Playwright page
@@ -46,23 +48,18 @@ export async function antDatePickerToday(page, pickerLocator) {
 }
 
 /**
- * Type a date into an Ant Design DatePicker, in the format the picker displays (e.g. 05-Oct-2026).
+ * Type a day into the app's own DateInput (src/components/DateInput.jsx): a masked DD/MM/YYYY field, found by its form
+ * label. The eight digits are typed, the slashes are the field's; leaving the field commits it.
  */
-export async function antDatePickerType(page, pickerLocator, text) {
-  const input = pickerLocator.locator('input').first();
-  await input.click();
-  await input.fill(text);
-  await input.press('Enter');
-  const panel = page.locator('.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)').last();
-  await panel.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-}
-
-/** A date `daysAhead` days from today in the DD-MMM-YYYY form the HR date pickers show. */
-export function dayAhead(daysAhead) {
+export async function typeDay(page, label, daysAhead) {
   const d = new Date();
   d.setDate(d.getDate() + daysAhead);
-  const month = d.toLocaleString('en-US', { month: 'short' });
-  return `${String(d.getDate()).padStart(2, '0')}-${month}-${d.getFullYear()}`;
+  const day = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  const input = page.locator('.ant-form-item').filter({ has: page.locator('label', { hasText: label }) }).locator('input').first();
+  await input.click();
+  await input.pressSequentially(day.replaceAll('/', ''));
+  await input.blur();
+  await expect(input).toHaveValue(day);
 }
 
 /**

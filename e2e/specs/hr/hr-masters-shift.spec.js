@@ -17,10 +17,9 @@
  *   - Authenticated session (global-setup.js saves e2e/.auth/user.json)
  *   - User has hr-masters add/update/delete permissions (superadmin role)
  *
- * Notes on TimePicker:
- *   Ant Design TimePicker renders a panel. We interact with it by clicking the
- *   input, then selecting hours/minutes from the column list.
- *   A helper `pickTime(page, labelText, hh, mm)` is defined locally.
+ * Notes on the times:
+ *   Start Time and End Time are the app's own TimeInput (src/components/TimeInput.jsx): a masked
+ *   HH:MM field that is typed into. `typeTime(page, labelText, 'HH:mm')` below does it.
  */
 
 import { test, expect } from '@playwright/test';
@@ -38,46 +37,18 @@ import {
 
 const STAMP = () => Date.now().toString().slice(-6);
 
-/**
- * Select a time in an Ant Design TimePicker by typing directly into the input.
- * The TimePicker input accepts typed values in HH:mm format.
- * @param {import('@playwright/test').Page} page
- * @param {string} labelText - Label text of the Form.Item (e.g. 'Start Time')
- * @param {string} timeString - Time string in HH:mm format (e.g. '08:00')
- */
-async function pickTime(page, labelText, timeString) {
-  const formItem = page.locator('.ant-form-item').filter({ hasText: labelText }).first();
-  const input = formItem.locator('input').first();
-
-  // Click to open the time picker panel
+/** Type a time ('08:00') into the masked field with this form label. The colon is the field's own; leaving it commits. */
+async function typeTime(page, labelText, time) {
+  const input = page.locator('.ant-form-item').filter({ hasText: labelText }).first().locator('input').first();
   await input.click();
-
-  // Wait for the time picker panel to open
-  const panel = page.locator('.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)').last();
-  await panel.waitFor({ state: 'visible', timeout: 5000 });
-
-  const [hh, mm] = timeString.split(':');
-
-  // Click the correct hour in the hour column
-  const hourCol = panel.locator('.ant-picker-time-panel-column').nth(0);
-  await hourCol.locator(`.ant-picker-time-panel-cell`).filter({ hasText: new RegExp(`^${hh}$`) }).first().click();
-
-  // Click the correct minute in the minute column
-  const minCol = panel.locator('.ant-picker-time-panel-column').nth(1);
-  await minCol.locator(`.ant-picker-time-panel-cell`).filter({ hasText: new RegExp(`^${mm}$`) }).first().click();
-
-  // Click "OK" to confirm the time selection
-  const okBtn = panel.getByRole('button', { name: /OK/i });
-  if (await okBtn.isVisible().catch(() => false)) {
-    await okBtn.click();
-  } else {
-    // Fallback: press Escape to close the panel
-    await page.keyboard.press('Escape');
-  }
-
-  // Wait for panel to close
-  await panel.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+  await input.pressSequentially(time.replace(':', ''));
+  await input.blur();
+  await expect(input).toHaveValue(time);
 }
+
+/** By its label: the End Time field names Night Shift too, in the message about an end before the start. */
+const nightShiftSwitch = (page) =>
+  page.locator('.ant-form-item').filter({ has: page.locator('label', { hasText: 'Night Shift' }) }).locator('.ant-switch');
 
 /** Navigate to /hr/masters and click "Shifts" in the left nav. */
 async function goToShifts(page) {
@@ -140,10 +111,10 @@ test.describe('HR Masters — Shifts', () => {
     await antFormFill(page, 'Shift Name', shiftName);
 
     // Set Start Time (required) — 08:00
-    await pickTime(page, 'Start Time', '08:00');
+    await typeTime(page, 'Start Time', '08:00');
 
     // Set End Time (required) — 17:00
-    await pickTime(page, 'End Time', '17:00');
+    await typeTime(page, 'End Time', '17:00');
 
     // Break Duration defaults to 30 — leave as is
 
@@ -180,8 +151,8 @@ test.describe('HR Masters — Shifts', () => {
     // Inline validation messages for required fields
     await expect(page.getByText(/Please enter a shift code/i)).toBeVisible({ timeout: 5000 });
     await expect(page.getByText(/Please enter a shift name/i)).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText(/Please select a start time/i)).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText(/Please select an end time/i)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/Please enter a start time/i)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(/Please enter an end time/i)).toBeVisible({ timeout: 5000 });
   });
 
   test('default values pre-filled on new shift form', async ({ page }) => {
@@ -200,7 +171,7 @@ test.describe('HR Masters — Shifts', () => {
     await expect(activeSwitch).toHaveClass(/ant-switch-checked/);
 
     // isNightShift switch should NOT be checked (No state)
-    const nightSwitch = page.locator('.ant-form-item').filter({ hasText: 'Night Shift' }).first().locator('.ant-switch');
+    const nightSwitch = nightShiftSwitch(page);
     await expect(nightSwitch).not.toHaveClass(/ant-switch-checked/);
   });
 
@@ -256,11 +227,11 @@ test.describe('HR Masters — Shifts', () => {
 
     await antFormFill(page, 'Shift Code', shiftCode);
     await antFormFill(page, 'Shift Name', `E2E Night Shift ${stamp}`);
-    await pickTime(page, 'Start Time', '22:00');
-    await pickTime(page, 'End Time', '06:00');
+    await typeTime(page, 'Start Time', '22:00');
+    await typeTime(page, 'End Time', '06:00');
 
     // Toggle Night Shift ON
-    const nightSwitch = page.locator('.ant-form-item').filter({ hasText: 'Night Shift' }).first().locator('.ant-switch');
+    const nightSwitch = nightShiftSwitch(page);
     await nightSwitch.click();
 
     // Verify the switch is now checked
@@ -296,8 +267,8 @@ test.describe('HR Masters — Shifts', () => {
 
     await antFormFill(page, 'Shift Code', shiftCode);
     await antFormFill(page, 'Shift Name', `E2E Status Shift ${stamp}`);
-    await pickTime(page, 'Start Time', '09:00');
-    await pickTime(page, 'End Time', '18:00');
+    await typeTime(page, 'Start Time', '09:00');
+    await typeTime(page, 'End Time', '18:00');
 
     const [createResp] = await Promise.all([
       page.waitForResponse(
@@ -352,8 +323,8 @@ test.describe('HR Masters — Shifts', () => {
 
     await antFormFill(page, 'Shift Code', shiftCode);
     await antFormFill(page, 'Shift Name', `E2E Delete Shift ${stamp}`);
-    await pickTime(page, 'Start Time', '07:00');
-    await pickTime(page, 'End Time', '15:00');
+    await typeTime(page, 'Start Time', '07:00');
+    await typeTime(page, 'End Time', '15:00');
 
     const [createResp] = await Promise.all([
       page.waitForResponse(

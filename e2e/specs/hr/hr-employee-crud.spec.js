@@ -17,9 +17,7 @@
 
 import { test, expect } from '@playwright/test';
 import {
-  antDatePickerToday,
-  antDatePickerType,
-  dayAhead,
+  typeDay,
   antTableWaitForData,
   antMessageContains,
   antFormFill,
@@ -122,8 +120,7 @@ async function createEmployeeViaForm(page, profile, stamp) {
   await selectOption(page, 'Gender', profile.gender === 'MALE' ? 'Male' : 'Female');
 
   // Date of Birth — required in DB (NOT NULL); the form refuses anyone under 14, so about 25 years back
-  const dobFormItem = page.locator('.ant-form-item').filter({ hasText: 'Date of Birth' }).first();
-  await antDatePickerType(page, dobFormItem.locator('.ant-picker').first(), dayAhead(-9131));
+  await typeDay(page, 'Date of Birth', -9131);
 
   // Marital Status — required in DB (NOT NULL)
   await selectOption(page, 'Marital Status', 'Single');
@@ -169,9 +166,8 @@ async function createEmployeeViaForm(page, profile, stamp) {
   const typeMap = { PERMANENT: 'Permanent', TEMPORARY: 'Temporary', CONTRACT: 'Contract', TRAINEE: 'Trainee' };
   await pickSelectById(page, '#employeeType', typeMap[profile.type]);
 
-  // Date of Joining — pick today
-  const dojFormItem = page.locator('.ant-form-item').filter({ hasText: 'Date of Joining' }).first();
-  await antDatePickerToday(page, dojFormItem.locator('.ant-picker').first());
+  // Date of Joining — today
+  await typeDay(page, 'Date of Joining', 0);
 
   // ── Save ──
   const responsePromise = page.waitForResponse(
