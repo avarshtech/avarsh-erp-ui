@@ -73,6 +73,9 @@ for (const [key, value] of Object.entries(figures)) {
 }
 if (over) {
   console.error(`\n${over} figure(s) over budget. Find what grew, or, if the growth is wanted, raise budgets.json in the same commit and say why.`);
-  process.exit(1);
+  // Not process.exit(1): that waits for V8's background threads, and right after the gzip work above one
+  // can be waiting for this thread to collect garbage, so CI's build job sat here until its time limit.
+  process.exitCode = 1;
+} else {
+  console.log('\nWithin budget. When a figure drops well below its budget, lower the budget to lock the saving in.');
 }
-console.log('\nWithin budget. When a figure drops well below its budget, lower the budget to lock the saving in.');
