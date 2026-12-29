@@ -31,7 +31,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
-import { antSelectSearch } from '../../helpers/antd-helpers.js';
+import { antSelectSearch, openedDropdown } from '../../helpers/antd-helpers.js';
 import {
   acknowledgeBlocking, getInvoice, packingListCommand, raisePackingList, retireShipmentInvoices,
 } from '../../helpers/export-documents-api.js';
@@ -242,6 +242,7 @@ test.describe('Export invoice', () => {
     const options = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option');
     await expect(options.filter({ hasText: PICKED_HS })).toContainText('of other textile materials', { timeout: 20000 });
     await expect(options.filter({ hasText: STYLE_HS })).toContainText('of cotton');
+    await openedDropdown(page);
     await options.filter({ hasText: PICKED_HS }).click();
     await expect(row).toContainText(PICKED_HS);
 

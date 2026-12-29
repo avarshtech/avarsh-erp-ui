@@ -16,6 +16,7 @@
  * untouched one rather than naming SMP/0001.
  */
 import { expect } from '@playwright/test';
+import { openedDropdown } from '../../helpers/antd-helpers.js';
 import { navigateWithAuth, waitForPageReady } from '../../helpers/navigation.js';
 
 /**
@@ -53,7 +54,7 @@ export async function settle(page, ms = 900) {
 /** Pick an option out of an AntD select, scoped by the control's own locator. */
 export async function pickOption(page, selectLocator, optionText) {
   await selectLocator.click();
-  const option = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+  const option = (await openedDropdown(page, 15000))
     .locator('.ant-select-item-option')
     .filter({ hasText: optionText })
     .first();

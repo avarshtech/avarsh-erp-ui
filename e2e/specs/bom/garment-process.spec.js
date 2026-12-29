@@ -27,6 +27,7 @@ async function openSelect(page, id) {
   await select.click();
   const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
   await dropdown.waitFor({ state: 'visible' });
+  await expect(dropdown).not.toHaveClass(/ant-slide-/); // a pick while it is still opening scrolls the page and misses
   return dropdown;
 }
 
