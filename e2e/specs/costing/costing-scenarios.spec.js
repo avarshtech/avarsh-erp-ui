@@ -38,6 +38,8 @@ const openOptions = async (page) => {
   return dropdown(page).locator('.ant-select-item-option');
 };
 const drawer = (page) => page.locator('.ant-drawer-open').last();
+/** A drawer that has slid out may hand the focus back to the picker that opened it, and what is typed elsewhere then lands there. Once it has left the page, that is behind us. */
+const drawerGone = (page) => expect(page.locator('.ant-drawer')).toHaveCount(0);
 const notice = (page, text) => page.locator('.ant-message-notice').filter({ hasText: text });
 const PICKER = { fabric: 'Fabric Name', importFabric: 'Fabric Name', localTrim: 'Item', importedTrim: 'Item', manufacturing: 'Process', overhead: 'Description' };
 const ADD = { fabric: 'Add Fabric', importFabric: 'Add Import Fabric', localTrim: 'Add Local Item', importedTrim: 'Add Imported Item', manufacturing: 'Add Process', overhead: 'Add Overhead' };
@@ -122,6 +124,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   await drawer(page).locator('#quickBuyer_email').fill(`buyer${n}@example.com`);
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('.ant-form-item').filter({ has: page.locator('#buyerId') })).toContainText(`Scenario Buyer ${n}`);
+  await drawerGone(page);
 
   // Style, created from the picker; the garment name follows it.
   await page.locator('#styleNo').click();
@@ -130,8 +133,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   await drawer(page).locator('#quickStyle_garmentName').fill('Polo Shirt');
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('#garmentName')).toHaveValue('Polo Shirt');
-  // The closing drawer hands focus back to the style picker; let it settle before the next field.
-  await expect(page.locator('.ant-drawer-open')).toHaveCount(0);
+  await drawerGone(page);
 
   // Sizes from a size preset created in place.
   // The closing style drawer hands focus back to the style picker a beat late, which can close the
