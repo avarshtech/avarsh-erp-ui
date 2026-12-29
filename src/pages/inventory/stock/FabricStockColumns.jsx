@@ -33,7 +33,8 @@ const getFabricStockColumns = () => [
     width: 260,
     align: 'center',
     ellipsis: true,
-    render: (code, r) => r.variantCode || '—',
+    // A lot with no variant shows its item code, not a dash (UI audit U223)
+    render: (code, r) => r.variantCode || code || '—',
   },
   {
     title: 'Fabric Description',

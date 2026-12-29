@@ -95,7 +95,8 @@ const CsvUploadCard = ({ batchType, onLoad, disabled }) => {
             </Button>
           </Upload>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Prepare in Excel, then <em>Save As CSV</em>.
+            Prepare in Excel, then <em>Save As CSV</em>. The optional <em>variantCode</em> column names the
+            item&apos;s variant by its Item Master code; leave it empty for an item without variants.
           </Text>
         </Space>
 

@@ -37,6 +37,13 @@ const QC_ENDPOINT  = '/qc';
  * Reshape a PurchaseOrderDTO from /api/v1/purchase-orders into the legacy shape
  * the GRN form components were built around (items[] with orderedQty/pendingQty).
  */
+// The later of two ISO dates (YYYY-MM-DD compares as text); a missing one gives way to the other.
+const laterDate = (a, b) => {
+  if (!a) return b;
+  if (!b) return a;
+  return a > b ? a : b;
+};
+
 const adaptPO = (po) => {
   if (!po) return null;
   const ref = (po.orderReferences && po.orderReferences[0]) || {};
@@ -46,7 +53,9 @@ const adaptPO = (po) => {
     buyerName: ref.buyerName || po.buyerName || '',
     styleNumber: ref.styleNumber || po.styleNumber || '',
     createdDate: po.poDate,
-    expectedDeliveryDate: po.deliveryDate,
+    // A GRN's invoice and challan dates may run to the revised delivery date, never short of the
+    // original one, as the API's GRNService.receiptWindowEnd allows (UI audit U218).
+    expectedDeliveryDate: laterDate(po.revisedDeliveryDate, po.deliveryDate),
     items: (po.lineItems || []).map((li) => ({
       id: li.id,
       itemId: li.itemId,
