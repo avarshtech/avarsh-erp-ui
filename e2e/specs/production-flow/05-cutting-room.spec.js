@@ -40,6 +40,8 @@ test.describe('Production flow — cutting room', () => {
   test('Fabric In: the rolls stores issued are received on the Cut PO', async ({ api, authedPage, consoleGuard }) => {
     const { data: pending } = await api.get(`/cutting/cut-pos/${ctx.cutPo.id}/pending-rolls`);
     expect(pending.length).toBeGreaterThanOrEqual(2);
+    // Longer than a fabric type may be: it is the roll's description, and must be received as it is
+    expect(pending[0].fabricDescription.length).toBeGreaterThan(100);
 
     await cutting(authedPage, 'fabric-in');
     await authedPage.getByRole('button', { name: /New Fabric Receipt/ }).click();
@@ -54,6 +56,7 @@ test.describe('Production flow — cutting room', () => {
     await successToast(authedPage, /Fabric receipt saved/);
     expect(receipt.status).toBe('RECEIVED');
     expect(receipt.rolls.filter((r) => r.received)).toHaveLength(pending.length);
+    expect(receipt.rolls.map((r) => r.fabricDescription)).toEqual(pending.map((r) => r.fabricDescription));
     ctx.receipt = receipt;
     await expect(activePane(authedPage).locator('.ant-table-row', { hasText: receipt.receiptNo })).toBeVisible();
     expect(consoleGuard).toEqual([]);

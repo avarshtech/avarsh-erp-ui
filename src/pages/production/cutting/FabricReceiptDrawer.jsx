@@ -7,6 +7,7 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import { createReceipt, updateReceipt, getPendingRolls, getCutPoFabrics } from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
+import { receiptRoll, rollFabric } from './receiptRolls';
 
 /**
  * FR-01 drawer, in three modes.
@@ -105,7 +106,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
   const columns = useMemo(() => {
     const base = [
       { title: 'Roll #', dataIndex: 'rollNo', width: 140, render: (v) => <code>{v}</code> },
-      { title: 'Fabric', dataIndex: 'fabricType', width: 180, ellipsis: true },
+      { title: 'Fabric', key: 'fabric', width: 180, ellipsis: true, render: (_, r) => rollFabric(r) },
       {
         title: 'Issued Qty', dataIndex: 'weight', width: 120, align: 'right',
         render: (v, r) => `${formatNumber(v, 3)} ${r.uom || ''}`,
@@ -135,18 +136,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
         fabricName: isEdit ? record.fabricName : fabric?.itemName,
         fabricType: isEdit ? record.fabricType : null,
         receivedBy: values.receivedBy,
-        rolls: visibleRolls.map((r) => ({
-          id: r.id,
-          materialIssueItemId: r.materialIssueItemId,
-          fabricStockId: r.fabricStockId,
-          rollNo: r.rollNo,
-          fabricType: r.fabricType,
-          color: r.color,
-          shadeLot: r.shadeLot,
-          weight: r.weight,
-          uom: r.uom,
-          received: selectedKeys.includes(r.rollNo),
-        })),
+        rolls: visibleRolls.map((r) => receiptRoll(r, selectedKeys.includes(r.rollNo))),
       };
       if (isEdit) await updateReceipt(record.id, { ...payload, version: record.version });
       else await createReceipt(payload);
