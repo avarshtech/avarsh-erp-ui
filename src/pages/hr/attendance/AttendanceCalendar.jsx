@@ -230,8 +230,12 @@ const AttendanceCalendar = () => {
     const status = statusMap[record.status];
     if (!status) return null;
 
-    const session = record.halfDaySession === 'SECOND_HALF' ? '2nd'
-      : record.halfDaySession === 'FIRST_HALF' ? '1st' : null;
+    // halfDaySession names the half that was WORKED, not the half taken off
+    // (AttendanceDaily: "FIRST_HALF = left after the first half"). The cell used to read
+    // "1st half" beside a "Half Taken" label on the panel below, which said the opposite
+    // of what the value means.
+    const session = record.halfDaySession === 'SECOND_HALF' ? 'worked 2nd'
+      : record.halfDaySession === 'FIRST_HALF' ? 'worked 1st' : null;
 
     return (
       <div
@@ -539,9 +543,10 @@ const AttendanceCalendar = () => {
                   key: 'overtime', label: 'Overtime', children: `${Number(selectedDay.otHours)} h`,
                 },
                 selectedDay.halfDaySession && {
-                  key: 'halfTaken',
-                  label: 'Half Taken',
-                  children: selectedDay.halfDaySession === 'FIRST_HALF' ? 'First half' : 'Second half',
+                  key: 'halfWorked',
+                  label: 'Half Worked',
+                  children: selectedDay.halfDaySession === 'FIRST_HALF'
+                    ? 'First half (left early)' : 'Second half (arrived late)',
                 },
                 selectedDay.leaveTypeName && {
                   key: 'leaveType', label: 'Leave Type', children: selectedDay.leaveTypeName,

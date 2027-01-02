@@ -124,9 +124,8 @@ const EmployeeForm = lazyRoute(() => import('./pages/hr/employee/EmployeeForm'))
 const EmployeeView = lazyRoute(() => import('./pages/hr/employee/EmployeeView'));
 // Attendance & Leave (lazy-loaded)
 const AttendanceCalendar = lazyRoute(() => import('./pages/hr/attendance/AttendanceCalendar'));
-const AttendanceBulkEntry = lazyRoute(() => import('./pages/hr/attendance/AttendanceBulkEntry'));
-const AttendanceEntry = lazyRoute(() => import('./pages/hr/attendance/AttendanceEntry'));
 const AttendanceImport = lazyRoute(() => import('./pages/hr/attendance/AttendanceImport'));
+const AttendanceReports = lazyRoute(() => import('./pages/hr/attendance/AttendanceReports'));
 const MissPunchList = lazyRoute(() => import('./pages/hr/attendance/MissPunchList'));
 const GatePassList = lazyRoute(() => import('./pages/hr/attendance/GatePassList'));
 const PermissionList = lazyRoute(() => import('./pages/hr/attendance/PermissionList'));
@@ -488,9 +487,15 @@ const ThemedApp = () => {
             <Route path="hr/employees/:id" element={<PermissionRoute module="hr-employees" operation="view"><Suspense fallback={<PageSkeleton />}><EmployeeView /></Suspense></PermissionRoute>} />
             {/* Attendance */}
             <Route path="hr/attendance/calendar" element={<PermissionRoute module="hr-attendance" operation="view"><Suspense fallback={<PageSkeleton />}><AttendanceCalendar /></Suspense></PermissionRoute>} />
-            <Route path="hr/attendance/bulk" element={<PermissionRoute module="hr-attendance" operation="add"><Suspense fallback={<PageSkeleton />}><AttendanceBulkEntry /></Suspense></PermissionRoute>} />
-            <Route path="hr/attendance/entry" element={<PermissionRoute module="hr-attendance" operation="add"><Suspense fallback={<PageSkeleton />}><AttendanceEntry /></Suspense></PermissionRoute>} />
+            {/* Marking by hand and importing a file are one screen now. Both old paths are
+                kept as redirects: they are in menus people have bookmarked, and the Strength
+                Report linked to one of them. */}
+            <Route path="hr/attendance/bulk" element={<Navigate to="/hr/attendance/import" replace />} />
+            <Route path="hr/attendance/entry" element={<Navigate to="/hr/attendance/import" replace />} />
             <Route path="hr/attendance/import" element={<PermissionRoute module="hr-attendance" operation="add"><Suspense fallback={<PageSkeleton />}><AttendanceImport /></Suspense></PermissionRoute>} />
+            {/* The archive of monthly exports. Reached from the entry screen, not the menu: it is
+                looked at when somebody wants a past month, not on the way in. */}
+            <Route path="hr/attendance/reports" element={<PermissionRoute module="hr-attendance" operation="view"><Suspense fallback={<PageSkeleton />}><AttendanceReports /></Suspense></PermissionRoute>} />
             <Route path="hr/attendance/miss-punch" element={<PermissionRoute module="hr-attendance" operation="view"><Suspense fallback={<PageSkeleton />}><MissPunchList /></Suspense></PermissionRoute>} />
             <Route path="hr/attendance/gate-pass" element={<PermissionRoute module="hr-attendance" operation="view"><Suspense fallback={<PageSkeleton />}><GatePassList /></Suspense></PermissionRoute>} />
             <Route path="hr/attendance/permissions" element={<PermissionRoute module="hr-attendance" operation="view"><Suspense fallback={<PageSkeleton />}><PermissionList /></Suspense></PermissionRoute>} />

@@ -1,6 +1,7 @@
-import { Select, InputNumber, TimePicker, Tag, Tooltip } from 'antd';
+import { Select, InputNumber, Input, Tag, Tooltip } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import TimeInput from '../../../components/TimeInput';
 import { ATTENDANCE_STATUS } from '../../../utils/hrConstants';
 
 const TIME = 'HH:mm';
@@ -48,26 +49,31 @@ export const hoursBetween = (inTime, outTime) => {
  *
  * @param onEdit   (index, patch) - applies the change to the row
  * @param issuesBy row index to the issues raised against it
+ * @param scope    'DATE' when every row is the same day, 'EMPLOYEE' when every row is the
+ *                 same person. The column the scope makes redundant is left out rather than
+ *                 repeated down the grid.
  */
-export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy }) => {
+export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, scope }) => {
   const cell = (index, field) => (value) => onEdit(index, { [field]: value });
 
   const time = (index, field) => (_, record, rowIndex) => {
     const value = record[field];
     if (!editable) return value || '—';
+    // TimeInput, not antd's TimePicker: a punch is four digits somebody reads off a
+    // register, and the picker made them scroll two columns and press OK for each one.
+    // It takes and emits the same dayjs value, so nothing else here changes.
     return (
-      <TimePicker
+      <TimeInput
         value={value ? dayjs(value, TIME) : null}
         onChange={(picked) => cell(rowIndex, field)(picked ? picked.format(TIME) : null)}
-        format={TIME}
-        minuteStep={1}
-        allowClear
         size="small"
         style={{ width: '100%' }}
-        placeholder="--:--"
       />
     );
   };
+
+  const sameDay = scope === 'DATE';
+  const samePerson = scope === 'EMPLOYEE';
 
   return [
     {
@@ -87,15 +93,18 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy }) 
         );
       },
     },
-    { title: 'Emp No', dataIndex: 'employeeNo', key: 'employeeNo', width: 100, fixed: 'left' },
-    { title: 'Name', dataIndex: 'employeeName', key: 'employeeName', width: 170, fixed: 'left' },
-    {
+    ...(samePerson ? [] : [
+      { title: 'Emp No', dataIndex: 'employeeNo', key: 'employeeNo', width: 100, fixed: 'left' },
+      { title: 'Name', dataIndex: 'employeeName', key: 'employeeName', width: 170, fixed: 'left' },
+    ]),
+    ...(sameDay ? [] : [{
       title: 'Date',
       dataIndex: 'attendanceDate',
       key: 'attendanceDate',
       width: 120,
+      fixed: samePerson ? 'left' : undefined,
       render: (v) => (v ? dayjs(v).format('DD-MMM-YYYY') : '-'),
-    },
+    }]),
     {
       title: 'Status',
       dataIndex: 'status',
@@ -171,6 +180,22 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy }) 
         );
       },
     },
+    {
+      // What the unworked half costs. A half day is either covered by approved leave or it is
+      // loss of pay, and which one decides a day's wages - it should not have to be inferred
+      // from whether the Leave Type cell beside it happens to be empty.
+      title: 'Cover',
+      key: 'cover',
+      width: 110,
+      render: (_, record) => {
+        if (record.status !== 'HALF_DAY') return '—';
+        if (record.leaveTypeId) {
+          const type = leaveTypes.find((lt) => lt.id === record.leaveTypeId);
+          return <Tag color="blue">{type?.code ?? record.leaveTypeName ?? 'Leave'}</Tag>;
+        }
+        return <Tag color="orange">LOP 0.5</Tag>;
+      },
+    },
     { title: 'In', dataIndex: 'inTime', key: 'inTime', width: 110, render: time(null, 'inTime') },
     { title: 'Out', dataIndex: 'outTime', key: 'outTime', width: 110, render: time(null, 'outTime') },
     {
@@ -201,6 +226,25 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy }) 
             disabled={!WORKED.has(record.status)}
             size="small"
             style={{ width: '100%' }}
+          />
+        );
+      },
+    },
+    {
+      // Carried over from the by-date grid, which had it and the review grid did not.
+      // A corrected day usually wants a word saying why.
+      title: 'Remarks',
+      dataIndex: 'remarks',
+      key: 'remarks',
+      width: 180,
+      render: (value, _record, rowIndex) => {
+        if (!editable) return value || '—';
+        return (
+          <Input
+            value={value ?? ''}
+            onChange={(e) => cell(rowIndex, 'remarks')(e.target.value || null)}
+            size="small"
+            placeholder="Remarks"
           />
         );
       },

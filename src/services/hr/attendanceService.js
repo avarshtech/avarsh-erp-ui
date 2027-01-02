@@ -97,12 +97,14 @@ export const downloadAttendanceTemplate = async ({ unitId, periodFrom, periodTo 
  * Uploads a file for validation. Nothing is written by this call.
  * POST /api/v1/hr/attendance/import/parse
  */
-export const parseAttendanceFile = async ({ file, unitId, periodFrom, periodTo }) => {
+export const parseAttendanceFile = async ({ file, unitId, periodFrom, periodTo, year, month }) => {
   const formData = new FormData();
   formData.append('file', file);
 
+  // year and month are what the file is FILED under. Sent together with the period so the
+  // archive and the rows cannot end up describing different months.
   const response = await axiosInstance.post(`${BASE_URL}/import/parse`, formData, {
-    params: { unitId, periodFrom, periodTo },
+    params: { unitId, periodFrom, periodTo, year, month },
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return response.data;
@@ -134,4 +136,56 @@ export const getAttendanceLock = async (unitId, month, year) => {
     params: { unitId, month, year },
   });
   return response.data;
+};
+
+/**
+ * Every employee-day of one scope, marked or not.
+ * GET /api/v1/hr/attendance/rows?unitId=&employeeId=&from=&to=
+ *
+ * Two scopes, one call: pass employeeId for that employee across the period, or leave it
+ * out for the unit's roll over it. A day nobody has marked comes back as a blank row, so
+ * the grid has something to type into.
+ */
+export const getAttendanceRows = async ({ unitId, employeeId, from, to }) => {
+  const response = await axiosInstance.get(`${BASE_URL}/rows`, {
+    params: { unitId, employeeId: employeeId ?? undefined, from, to },
+  });
+  return response.data;
+};
+
+/**
+ * The rows as the punches make them, without writing anything.
+ * POST /api/v1/hr/attendance/derive?unitId=
+ *
+ * The grid calls this as a punch is edited so a day re-decides itself wherever it is
+ * changed. Same answer the file gets, from the same rule, which is the only way the two
+ * can be guaranteed to agree. Comes back in the parse shape: rows, plus issues keyed to
+ * them by employee and date.
+ */
+export const deriveAttendanceRows = async (unitId, rows) => {
+  const response = await axiosInstance.post(`${BASE_URL}/derive`, rows, { params: { unitId } });
+  return response.data;
+};
+
+/**
+ * What a unit has on file, newest month first.
+ * GET /api/v1/hr/attendance/reports?unitId=&year=
+ */
+export const getAttendanceReports = async (unitId, year) => {
+  const response = await axiosInstance.get(`${BASE_URL}/reports`, { params: { unitId, year } });
+  return response.data;
+};
+
+/**
+ * The file a unit's month already holds, or null when it holds none.
+ * GET /api/v1/hr/attendance/reports/current?unitId=&year=&month=
+ *
+ * Asked before reading, so the screen can name what it is about to replace.
+ */
+export const getCurrentAttendanceReport = async (unitId, year, month) => {
+  const response = await axiosInstance.get(`${BASE_URL}/reports/current`, {
+    params: { unitId, year, month },
+  });
+  // 204 when the month is empty: axios gives back an empty string, not an object.
+  return response.data || null;
 };
