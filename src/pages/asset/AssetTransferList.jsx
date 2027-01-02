@@ -119,7 +119,7 @@ const AssetTransferList = () => {
     <div className="animate-fade-in-up">
       <PageHeader
         title="Asset Transfers"
-        subtitle="Moving machines between units, departments and lines — the only thing that changes where an asset is"
+        subtitle="Moving machines between units, departments and floors — the only thing that changes where an asset is"
       >
         <PermissionGuard module="asset-transfers" operation="add">
           <ActionButton action="create" text="New Transfer" onClick={() => navigate('/assets/transfers/new')} />

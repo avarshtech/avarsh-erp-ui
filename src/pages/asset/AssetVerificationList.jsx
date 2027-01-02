@@ -32,7 +32,6 @@ const AssetVerificationList = () => {
 
   const unitId = Form.useWatch('unitId', form);
   const departmentId = Form.useWatch('departmentId', form);
-  const floorId = Form.useWatch('floorId', form);
 
   const begin = async (values) => {
     setStarting(true);
@@ -201,9 +200,9 @@ const AssetVerificationList = () => {
             <Select
               allowClear
               disabled={!unitId}
-              // Without this a scope keeps the floor and line of the department
-              // that was selected before, and counts the wrong place.
-              onChange={() => form.setFieldsValue({ floorId: undefined, lineId: undefined })}
+              // Without this a scope keeps the floor of the department that was
+              // selected before, and counts the wrong place.
+              onChange={() => form.setFieldValue('floorId', undefined)}
               showSearch
               optionFilterProp="label"
               options={lookups.departmentsOf(unitId)}
@@ -214,21 +213,10 @@ const AssetVerificationList = () => {
             <Select
               allowClear
               disabled={!departmentId}
-              onChange={() => form.setFieldValue('lineId', undefined)}
               showSearch
               optionFilterProp="label"
               options={lookups.floorsOf(departmentId)}
               placeholder={departmentId ? 'Whole department if left blank' : 'Pick a department first'}
-            />
-          </Form.Item>
-          <Form.Item name="lineId" label="Line">
-            <Select
-              allowClear
-              disabled={!floorId}
-              showSearch
-              optionFilterProp="label"
-              options={lookups.linesOf(floorId)}
-              placeholder={floorId ? 'Whole floor if left blank' : 'Pick a floor first'}
             />
           </Form.Item>
         </Form>

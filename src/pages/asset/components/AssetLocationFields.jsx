@@ -6,12 +6,8 @@ import { Alert, Col, Form, Row, Select } from 'antd';
  * Read-only once the asset exists: an asset moves through a transfer, which
  * records who moved it, when and why. Letting Edit change it would leave the
  * current location and the history disagreeing, and the server refuses it too.
- *
- * The line is the exception, and it is changed from the asset's own screen rather
- * than here - a machine moves between lines on the same floor constantly, and that
- * is a note in the history rather than a move.
  */
-const AssetLocationFields = ({ lookups, unitId, departmentId, floorId, employeeOptions, onEmployeeSearch, locked }) => (
+const AssetLocationFields = ({ lookups, unitId, departmentId, employeeOptions, onEmployeeSearch, locked }) => (
   <>
     {locked && (
       <Alert
@@ -58,18 +54,6 @@ const AssetLocationFields = ({ lookups, unitId, departmentId, floorId, employeeO
             optionFilterProp="label"
             placeholder={departmentId ? 'Select floor' : 'Pick a department first'}
             options={lookups.floorsOf(departmentId)}
-          />
-        </Form.Item>
-      </Col>
-      <Col xs={24} sm={12} md={8}>
-        <Form.Item name="lineId" label="Line" tooltip="Optional. Changed later from the asset itself.">
-          <Select
-            disabled={locked || !floorId}
-            allowClear
-            showSearch
-            optionFilterProp="label"
-            placeholder={floorId ? 'Select line' : 'Pick a floor first'}
-            options={lookups.linesOf(floorId)}
           />
         </Form.Item>
       </Col>

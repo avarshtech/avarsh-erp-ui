@@ -54,9 +54,6 @@ const useAssetLookups = () => {
     .filter((f) => f.departmentId === departmentId)
     .map((f) => ({ value: f.id, label: f.name })), [data.floors]);
 
-  const linesOf = useCallback((floorId) => (data.floors
-    .find((f) => f.id === floorId)?.lines ?? [])
-    .map((l) => ({ value: l.id, label: l.name })), [data.floors]);
 
   /** The floor itself, for a screen that needs more than its name. */
   const floorById = useCallback((floorId) => data.floors.find((f) => f.id === floorId) ?? null,
@@ -86,9 +83,9 @@ const useAssetLookups = () => {
    */
   return useMemo(() => ({
     ...data, options, loading, reload: load,
-    subCategoriesOf, departmentsOf, floorsOf, linesOf, floorById, fieldDefsFor,
+    subCategoriesOf, departmentsOf, floorsOf, floorById, fieldDefsFor,
   }), [data, options, loading, load,
-    subCategoriesOf, departmentsOf, floorsOf, linesOf, floorById, fieldDefsFor]);
+    subCategoriesOf, departmentsOf, floorsOf, floorById, fieldDefsFor]);
 };
 
 export default useAssetLookups;
