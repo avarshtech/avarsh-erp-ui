@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import { getReceiptForm, postReceipt } from '../../../../services/production/jobwork/jobWorkReceiptApi';
 import { searchJobs } from '../../../../services/production/jobwork/jobWorkTrackerApi';
 import { toastUnlessHandled } from '../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../utils/uiConstants';
 import { STAGE_LABEL } from '../../../../utils/jobWorkTracker/constants';
 import { validateReceipt } from '../../../../utils/jobWorkTracker/sheetRules';
 import ReceiptGrid from './ReceiptGrid';
@@ -75,7 +75,7 @@ const ReceiptDrawer = ({ jobId: givenJobId, onClose, onSaved }) => {
             </Col>
             <Col xs={12} md={8}>
               <Text type="secondary" style={{ fontSize: 12 }}>Received on</Text>
-              <DatePicker name="receiptDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(date)}
+              <DatePicker name="receiptDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)}
                 disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setDate(d.format('YYYY-MM-DD'))} />
             </Col>
             <Col xs={12} md={8}>

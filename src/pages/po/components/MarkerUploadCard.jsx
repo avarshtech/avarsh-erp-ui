@@ -6,11 +6,14 @@ const { Text } = Typography;
 
 /**
  * CAD marker upload + marker efficiency (PRD §4.1, Risk §13: manual entry is
- * primary, file import optional). Marker file is captured for reference; the
- * CAD consumption/pc itself is entered in the consumption comparison panel.
- * Must sit inside a Form.
+ * primary, file import optional). The CAD consumption/pc itself is entered in the
+ * consumption comparison panel. Must sit inside a Form.
+ *
+ * The picked file is handed to `onPick` and uploaded by the form once the PO is saved
+ * (review U150); `markerFileUrl` keeps the file's name. `onDownload` is given when a
+ * stored file can be fetched.
  */
-const MarkerUploadCard = ({ disabled = false }) => {
+const MarkerUploadCard = ({ disabled = false, onPick, onClear, onDownload }) => {
   const form = Form.useFormInstance();
   const fileName = Form.useWatch('markerFileUrl', form);
 
@@ -23,8 +26,10 @@ const MarkerUploadCard = ({ disabled = false }) => {
           hint="DXF, PLT, CSV or PDF · Max 10MB"
           fileName={fileName || null}
           disabled={disabled}
-          onSelect={(file) => form.setFieldValue('markerFileUrl', file.name)}
-          onRemove={() => form.setFieldValue('markerFileUrl', null)}
+          onSelect={(file) => { form.setFieldValue('markerFileUrl', file.name); onPick?.(file); }}
+          onRemove={() => { form.setFieldValue('markerFileUrl', null); onClear?.(); }}
+          onDownload={onDownload}
+          infoMessage="The file is uploaded when you save the PO."
         />
         <Form.Item name="markerFileUrl" hidden><Input /></Form.Item>
       </Col>

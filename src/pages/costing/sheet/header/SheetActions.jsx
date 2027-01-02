@@ -13,7 +13,9 @@ function AutosaveStatus() {
       : dirty ? (meta.id ? 'Unsaved changes' : 'Not saved yet')
         : autosave.phase === 'saved' ? `Saved ${autosave.at.format('HH:mm')}` : null;
   if (!text) return null;
-  return <Typography.Text type={autosave.phase === 'paused' ? 'warning' : 'secondary'} style={{ fontSize: 12 }}>{text}</Typography.Text>;
+  const status = <Typography.Text type={autosave.phase === 'paused' ? 'warning' : 'secondary'} style={{ fontSize: 12 }}>{text}</Typography.Text>;
+  // Why it paused, in the server's words (the autosave itself raises no toast)
+  return autosave.phase === 'paused' && autosave.reason ? <Tooltip title={autosave.reason}>{status}</Tooltip> : status;
 }
 
 /**
@@ -21,7 +23,7 @@ function AutosaveStatus() {
  * e2e flows click the first Save button — so Save as template lives in the "…" menu.
  */
 export default function SheetActions() {
-  const { form, sheet, dispatch, save, openDialog } = useSheet();
+  const { form, sheet, undo, save, openDialog } = useSheet();
   const styleId = Form.useWatch('styleNo', form);
 
   const startItems = [
@@ -42,7 +44,7 @@ export default function SheetActions() {
       <AutosaveStatus />
       {sheet.undo.length > 0 && (
         <Tooltip title="Undo the last import, template or delete (Ctrl+Z)">
-          <Button icon={<UndoOutlined />} onClick={() => dispatch({ type: 'UNDO' })}>Undo</Button>
+          <Button icon={<UndoOutlined />} onClick={undo}>Undo</Button>
         </Tooltip>
       )}
       <Dropdown menu={{ items: startItems, onClick: start }}>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Table, Card, Space, Input, DatePicker, Row, Col, Tag } from 'antd';
 import { SearchOutlined, ScissorOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -10,6 +10,7 @@ import StatCard from '../../../components/StatCard';
 import RecordLink from '../../../components/RecordLink';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
+import useServerList from '../../../hooks/useServerList';
 import { listIssues, getIssueCuttingPos } from '../../../services/inventory/materialIssueService';
 import { formatNumber } from '../../../utils/formatters';
 import { generateFabricIssueSlipPdf } from '../../../utils/issueSlipPdfGenerator';
@@ -19,6 +20,7 @@ import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
 
 const { RangePicker } = DatePicker;
+const ISSUE_FILTERS = { dateRange: null };
 
 const FabricIssueList = ({ embedded = false }) => {
   const { message } = App.useApp();
@@ -27,29 +29,28 @@ const FabricIssueList = ({ embedded = false }) => {
   const { activeBranchId } = useBranch();
   const branchColumn = useBranchColumn();
 
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState([]);
-  const [totalElements, setTotalElements] = useState(0);
   const [pendingCuttingPOCount, setPendingCuttingPOCount] = useState(0);
-  const [searchText, setSearchText] = useState('');
-  const [dateRange, setDateRange] = useState(null);
   const [viewDrawer, setViewDrawer] = useState({ open: false, record: null });
   const [cancelModal, setCancelModal] = useState({ open: false, record: null });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await listIssues('FABRIC', { search: searchText });
-      setData(res.content || []);
-      setTotalElements(res.totalElements ?? (res.content || []).length);
-    } catch {
-      message.error('Failed to load fabric issues');
-    } finally {
-      setLoading(false);
-    }
-  }, [searchText, message, activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps -- refetch when the working branch (X-Branch-Id) changes
+  // Paged, searched and date-filtered on the server: the register used to load the newest 25 issues
+  // and page, search and date-filter only those (U220). The working branch is sent as well as the
+  // X-Branch-Id header, so a branch switch reloads the list.
+  const fetchPage = useCallback(({ page, size, search, dateRange }) => listIssues('FABRIC', {
+    page: page - 1, size, search,
+    dateFrom: dateRange?.[0]?.format('YYYY-MM-DD'),
+    dateTo: dateRange?.[1]?.format('YYYY-MM-DD'),
+    branchId: activeBranchId ?? undefined,
+  }).then((res) => ({ content: res?.content || [], totalElements: res?.totalElements ?? 0 })), [activeBranchId]);
+  const list = useServerList(fetchPage, ISSUE_FILTERS, 'Failed to load fabric issues');
+  const { load: loadData, goToFirstPage, searchText, setSearchText, setFilter } = list;
 
-  useEffect(() => { loadData(); }, [loadData]);
+  const lastBranch = useRef(activeBranchId);
+  useEffect(() => {
+    if (lastBranch.current === activeBranchId) return;
+    lastBranch.current = activeBranchId;
+    goToFirstPage();
+  }, [activeBranchId, goToFirstPage]);
 
   useEffect(() => {
     getIssueCuttingPos()
@@ -57,25 +58,11 @@ const FabricIssueList = ({ embedded = false }) => {
       .catch(() => { /* non-blocking */ });
   }, []);
 
-  const filtered = useMemo(() => {
-    const q = (searchText || '').toLowerCase();
-    let out = data;
-    if (q) {
-      out = out.filter((d) =>
-        (d.issueNumber || '').toLowerCase().includes(q)
-        || (d.cuttingPO || '').toLowerCase().includes(q)
-        || (d.style || '').toLowerCase().includes(q)
-        || (d.fabric || '').toLowerCase().includes(q),
-      );
-    }
-    if (dateRange?.[0] && dateRange?.[1]) {
-      out = out.filter((d) => {
-        const dt = dayjs(d.issueDate);
-        return dt.isAfter(dateRange[0].startOf('day')) && dt.isBefore(dateRange[1].endOf('day'));
-      });
-    }
-    return out;
-  }, [data, searchText, dateRange]);
+
+  // A blocked pop-up is said, not left to look like nothing happened (U247)
+  const printSlip = useCallback(async (record) => {
+    if ((await generateFabricIssueSlipPdf(record)) === false) message.warning('Allow pop-ups to print the issue slip');
+  }, [message]);
 
   const columns = useMemo(() => [
     { title: 'Issue #', dataIndex: 'issueNumber', key: 'issueNumber', width: 160, align: 'center', render: (val, record) => <RecordLink text={val} onClick={() => setViewDrawer({ open: true, record })} /> },
@@ -99,7 +86,7 @@ const FabricIssueList = ({ embedded = false }) => {
         <Space size={4}>
           <ActionButton action="view" size="small" onClick={() => setViewDrawer({ open: true, record })} />
           {record.status !== 'CANCELLED' && (
-            <ActionButton action="print" size="small" onClick={() => generateFabricIssueSlipPdf(record)} />
+            <ActionButton action="print" size="small" onClick={() => printSlip(record)} />
           )}
           {record.status !== 'CANCELLED' && hasPermission('inventory-issue', 'update') && (
             <ActionButton action="cancel" size="small" onClick={() => setCancelModal({ open: true, record })} />
@@ -107,7 +94,7 @@ const FabricIssueList = ({ embedded = false }) => {
         </Space>
       ),
     },
-  ], [branchColumn]);
+  ], [branchColumn, printSlip]);
 
   const drawer = (
     <>
@@ -130,7 +117,7 @@ const FabricIssueList = ({ embedded = false }) => {
     <>
       <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
         <Col xs={12} sm={12} md={12}>
-          <StatCard title="Total Issues" value={totalElements} color="var(--primary-color)" icon={<ScissorOutlined />} />
+          <StatCard title="Total Issues" value={list.total} color="var(--primary-color)" icon={<ScissorOutlined />} />
         </Col>
         <Col xs={12} sm={12} md={12}>
           <StatCard title="Pending Issues" value={pendingCuttingPOCount} color="var(--warning-color)" icon={<ClockCircleOutlined />} />
@@ -147,15 +134,16 @@ const FabricIssueList = ({ embedded = false }) => {
             onChange={(e) => setSearchText(e.target.value)}
             allowClear
           />
-          <RangePicker style={{ width: 280 }} value={dateRange} onChange={setDateRange} />
+          <RangePicker style={{ width: 280 }} value={list.filters.dateRange} onChange={setFilter('dateRange')} />
         </Space>
         <Table
           rowKey="id"
           columns={columns}
-          dataSource={filtered}
-          loading={loading}
+          dataSource={list.rows}
+          loading={list.loading}
+          onChange={list.onTableChange}
           scroll={{ x: 1300 }}
-          pagination={getTablePagination({ pageSize: 10 }, 'fabric issues')}
+          pagination={getTablePagination({ ...list.pagination, total: list.total }, 'fabric issues')}
           locale={{ emptyText: <EmptyState title="No fabric issues found" description="Create a new fabric issue to get started" /> }}
         />
       </Card>

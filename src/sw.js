@@ -78,7 +78,7 @@ registerRoute(
   ({ url, request }) =>
     !isStreamingRequest({ url, request })
     && url.pathname.match(
-      /\/api\/v1\/(categories|sub-categories|item-types|attributes|uoms|variants|suppliers|vendors|buyers|styles|terms-conditions|payment-terms|size-presets|users|roles)/
+      /\/api\/v1\/(categories|sub-categories|item-types|attributes|uoms|variants|suppliers|vendors|buyers|styles|terms-conditions|payment-terms|size-presets)/
     ),
   new NetworkFirst({
     cacheName: 'erp-master-data',
@@ -113,6 +113,11 @@ registerRoute(
 );
 
 // ─── Runtime Caching: Other API GET requests ───
+// Stock balances, statuses and amounts: the live answer always wins, however slowly it
+// arrives. There is no network timeout, so the cached copy is used only when the network
+// actually fails (offline, where the offline banner says the data may not be current), never
+// because a slow connection took longer than a few seconds. Users and roles are here, not in
+// the master-data route, because an admin's change to them must show at once.
 registerRoute(
   ({ url, request }) =>
     !isStreamingRequest({ url, request }) && url.pathname.startsWith('/api/v1/'),
@@ -122,7 +127,6 @@ registerRoute(
       new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 60 * 30 }),
       new CacheableResponsePlugin({ statuses: [0, 200] }),
     ],
-    networkTimeoutSeconds: 10,
   }),
   'GET'
 );
@@ -167,6 +171,12 @@ const NOTIFICATION_ACTIONS = {
   BOM_UPDATE: [
     { action: 'view', title: '\uD83D\uDCC4 View BOM', icon: '/icons/action-view.png' },
   ],
+  BOM_COMPONENTS_PENDING: [
+    { action: 'view', title: '\uD83D\uDCC4 View BOM', icon: '/icons/action-view.png' },
+  ],
+  BOM_OVERDUE: [
+    { action: 'view', title: '\uD83D\uDCC4 Create BOM', icon: '/icons/action-view.png' },
+  ],
   GRN_UPDATE: [
     { action: 'view', title: '\uD83D\uDCC4 View GRN', icon: '/icons/action-view.png' },
   ],
@@ -185,6 +195,8 @@ const NOTIFICATION_CATEGORY = {
   COSTING_APPROVAL_REQUEST: 'Costing',
   COSTING_UPDATE: 'Costing',
   BOM_UPDATE: 'BOM',
+  BOM_COMPONENTS_PENDING: 'BOM',
+  BOM_OVERDUE: 'BOM',
   GRN_UPDATE: 'GRN',
   EXPORT_PL_FINALISED: 'Export Docs',
   EXPORT_PL_CANCELLED: 'Export Docs',
@@ -281,28 +293,28 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  // Mark as read when any action or body click happens
-  if (notificationId) {
-    fetch(`/api/v1/notifications/${notificationId}/read`, { method: 'PATCH' }).catch(() => {});
-  }
-
-  // No action button clicked (just tapped the notification body) — open/view
-  if (!action || action === 'view') {
-    event.waitUntil(openOrFocusWindow(url || '/'));
-    return;
-  }
+  // Any click marks the notification read. The page does it (NotificationCenter reads
+  // ?notificationId=): only the page holds the access token and knows the API's host, so a
+  // fetch from here went to the app's own origin without a token and never reached the API.
+  const base = url || '/';
 
   // Actionable buttons — open page with ?action= param (same as in-app panel)
   if (['approve', 'reject', 'refer_back', 'revise'].includes(action)) {
-    const separator = url?.includes('?') ? '&' : '?';
-    const targetUrl = `${url}${separator}action=${action}`;
-    event.waitUntil(openOrFocusWindow(targetUrl));
+    event.waitUntil(openOrFocusWindow(withQuery(base, { action, notificationId })));
     return;
   }
 
-  // Fallback — open the action URL
-  event.waitUntil(openOrFocusWindow(url || '/'));
+  // The body (no action button), View, or any other action — open the action URL
+  event.waitUntil(openOrFocusWindow(withQuery(base, { notificationId })));
 });
+
+/** `url` with each set value of `params` appended to its query string. */
+function withQuery(url, params) {
+  const pairs = Object.entries(params).filter(([, value]) => value != null && value !== '');
+  if (!pairs.length) return url;
+  const query = pairs.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+  return `${url}${url.includes('?') ? '&' : '?'}${query}`;
+}
 
 function openOrFocusWindow(url) {
   return self.clients

@@ -4,6 +4,7 @@ import ProductionMasterPanel from './ProductionMasterPanel';
 import { getActiveUnits } from '../../../services/master/unitService';
 import { cuttingTableApi } from '../../../services/production/productionMasterApi';
 import { useBranch } from '../../../context/BranchContext';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * Lay / cutting tables. A table sits on one unit's floor, so the marker plan
@@ -19,7 +20,7 @@ const CuttingTableMaster = ({ onDirtyChange }) => {
   useEffect(() => {
     getActiveUnits(activeBranchId || undefined)
       .then(setUnits)
-      .catch(() => message.error('Failed to load the unit list'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load the unit list'));
   }, [message, activeBranchId]);
 
   const unitOptions = useMemo(

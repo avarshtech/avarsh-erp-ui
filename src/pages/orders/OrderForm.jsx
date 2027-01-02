@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { memo, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   App,
   Form,
@@ -25,7 +25,7 @@ import {
   Image,
   Segmented,
 } from 'antd';
-import { numericInputProps, integerInputProps, getZeroClearHandlers, formattedIdKeyDown } from '../../utils/inputHelpers';
+import { numericInputProps, integerInputProps, getZeroClearHandlers, formattedIdKeyDown, formatPrefixedId } from '../../utils/inputHelpers';
 import {
   PlusOutlined,
   DeleteOutlined,
@@ -46,8 +46,13 @@ import PageHeader from '../../components/PageHeader';
 import StatusTag from '../../components/StatusTag';
 import RecentSuggestionsButton from '../../components/RecentSuggestionsButton';
 import { ORDER_STATUS_CONFIG } from '../../utils/statusConfig';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
+import { toastUnlessHandled } from '../../utils/apiError';
+import { showValidationErrors } from '../../utils/showValidationErrors';
+import { orderLineSizes } from '../../utils/orderSizes';
+import { formatMoney } from '../../utils/formatters';
+import { orderValidationErrors, COSTING_ID_PATTERN } from '../../utils/orderValidation';
 import dayjs from 'dayjs';
 import { hasPermission, canSubmitOrder } from '../../utils/permissions';
 import { useStore } from '../../context/StoreContext';
@@ -67,38 +72,13 @@ import {
   getStatusLabel,
 } from '../../utils/orderConstants';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
+import orderAssortmentColumns from './orderAssortmentColumns';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
 
-/** Auto-format costing ID: user types after "CST/" prefix, auto-inserts - and / */
-const formatCostingId = (raw, prev = '') => {
-  const prefix = 'CST/';
-  if (!raw || raw.length < prefix.length) return prefix;
-  const isDeleting = raw.length < prev.length;
-  if (isDeleting && raw.length <= prefix.length) return prefix;
-  let digits = raw.slice(prefix.length).replace(/[^0-9]/g, '');
-  // When deleting and the removed char was a separator (- or /),
-  // also remove the digit before it so backspace feels natural
-  if (isDeleting && prev.length > prefix.length) {
-    const removedChar = prev[raw.length]; // char that was just deleted
-    if (removedChar === '-' || removedChar === '/') {
-      digits = digits.slice(0, -1);
-    }
-  }
-  let result = prefix;
-  for (let i = 0; i < digits.length; i++) {
-    if (i === 2) result += '-';
-    if (i === 4) result += '/';
-    result += digits[i];
-  }
-  // Append separator immediately when segment is complete (not deleting)
-  if (!isDeleting) {
-    if (digits.length === 2 && !result.endsWith('-')) result += '-';
-    if (digits.length === 4 && !result.endsWith('/')) result += '/';
-  }
-  return result;
-};
+/** formatCostingId: the shared prefixed-id mask (utils/inputHelpers). */
+const formatCostingId = (raw, prev = '') => formatPrefixedId(raw, prev, 'CST/');
 
 // ==================== COSTING ATTACHMENTS PREVIEW ====================
 
@@ -119,10 +99,11 @@ const getFileIcon = (fileType) => {
 /**
  * Row keys for newly added lines. Date.now() repeats when two rows are added
  * inside the same millisecond — a fast double-click on "Add Color" was enough —
- * which gives React duplicate keys and lets the rows swap state.
+ * which gives React duplicate keys and lets the rows swap state. A saved row's key is built from its
+ * database id (c_21, line_7), so a new row's key carries its own "new_" prefix and can never take one.
  */
 let rowKeySeq = 0;
-const nextRowKey = (prefix) => `${prefix}_${++rowKeySeq}`;
+const nextRowKey = (prefix) => `new_${prefix}_${++rowKeySeq}`;
 
 const CostingAttachmentCard = ({ attachment }) => {
   const { message } = App.useApp();
@@ -132,7 +113,7 @@ const CostingAttachmentCard = ({ attachment }) => {
   useEffect(() => {
     if (!isImage) return;
     let objectUrl;
-    downloadAttachment(attachment.id)
+    downloadAttachment(attachment.id, { silent: true })
       .then((blob) => { objectUrl = URL.createObjectURL(blob); setBlobUrl(objectUrl); })
       .catch(() => {});
     return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
@@ -145,8 +126,8 @@ const CostingAttachmentCard = ({ attachment }) => {
       const a = document.createElement('a');
       a.href = url; a.download = attachment.fileName; a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      message.error('Download failed');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Download failed');
     }
   };
 
@@ -157,7 +138,13 @@ const CostingAttachmentCard = ({ attachment }) => {
         borderRadius: 8, overflow: 'hidden', background: 'var(--card-bg, #fff)', flexShrink: 0,
       }}>
         <div
+          role="button"
+          tabIndex={0}
+          aria-label={`Download ${attachment.fileName}`}
           onClick={handleDownload}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleDownload(); }
+          }}
           style={{
             height: 88, display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'var(--bg-secondary, #f8fafc)', borderBottom: '1px solid var(--border-color, #e5e7eb)',
@@ -217,9 +204,9 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
     }
   }, [open, components]);
 
-  const handleChange = (key, field, value) => {
+  const handleChange = useCallback((key, field, value) => {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
-  };
+  }, []);
 
   const handleAdd = () => {
     setRows((prev) => [
@@ -228,13 +215,14 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
     ]);
   };
 
-  const handleRemove = (key) => {
-    if (rows.length <= 2) {
+  const rowCount = rows.length;
+  const handleRemove = useCallback((key) => {
+    if (rowCount <= 2) {
       message.warning('At least 2 components are required for Multiple');
       return;
     }
     setRows((prev) => prev.filter((r) => r.key !== key));
-  };
+  }, [rowCount, message]);
 
   const handleOk = () => {
     const allNamed = rows.every((r) => r.name.trim());
@@ -245,7 +233,8 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
     onSave(rows);
   };
 
-  const columns = [
+  // Rebuilt only when a row is added or removed, not on every keystroke in a row
+  const columns = useMemo(() => [
     {
       title: 'Component Name *',
       dataIndex: 'name',
@@ -299,7 +288,7 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
         />
       ),
     },
-  ];
+  ], [handleChange, handleRemove]);
 
   return (
     <Modal
@@ -332,7 +321,13 @@ const ComponentDialog = ({ open, components, onSave, onCancel }) => {
 
 // ==================== SIZE BREAKDOWN TABLE ====================
 
-const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePresets = [] }) => {
+/**
+ * One line's size matrix. Memoised, with the parent's stable `onLineChange(lineKey, changes)`: a keystroke in
+ * one line, or anywhere else in the form, no longer re-renders every other line's matrix.
+ */
+const SizeBreakdownTable = memo(function SizeBreakdownTable({
+  line, currency, onLineChange: onChangeLine, readOnly, sizePresets = [],
+}) {
   const { message } = App.useApp();
   const {
     sizes = [],
@@ -342,8 +337,9 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
     customSizes = [],
   } = line;
 
+  const onLineChange = (changes) => onChangeLine(line.key, changes);
   const currSymbol = getCurrencySymbol(currency);
-  const [bulkPrice, setBulkPrice] = useState(line.basePrice || 0);
+  const [bulkPrice, setBulkPrice] = useState(0);
 
   // Apply bulk price to all sizes
   const handleApplyBulkPrice = () => {
@@ -364,7 +360,7 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
     const newSizes = preset === 'CUSTOM' ? customSizes : (presetData?.sizes || []);
     const newSizePrices = {};
     newSizes.forEach((s) => {
-      newSizePrices[s] = sizePrices[s] || line.basePrice || 0;
+      newSizePrices[s] = sizePrices[s] || 0;
     });
     // Remap existing color row quantities to new sizes
     const newColorRows = colorRows.map((row) => {
@@ -391,7 +387,7 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
   const handleCustomSizesChange = (tags) => {
     const newSizePrices = {};
     tags.forEach((s) => {
-      newSizePrices[s] = sizePrices[s] || line.basePrice || 0;
+      newSizePrices[s] = sizePrices[s] || 0;
     });
     const newColorRows = colorRows.map((row) => {
       const newQty = {};
@@ -482,6 +478,8 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
         <Space>
           <Text strong style={{ fontSize: 13 }}>Size Preset: <span style={{ color: 'var(--error-color)' }}>*</span></Text>
           <Select
+            id={`sizePreset-${line.key}`}
+            aria-label="Size preset"
             style={{ width: 180 }}
             value={sizePreset || undefined}
             placeholder="Select size preset"
@@ -625,7 +623,7 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
                     <Text strong>{(row.total || 0).toLocaleString('en-IN')}</Text>
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'right' }}>
-                    <Text>{`${currSymbol} ${(row.rowValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</Text>
+                    <Text>{`${currSymbol} ${formatMoney(row.rowValue)}`}</Text>
                   </td>
                   {!readOnly && (
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
@@ -665,14 +663,14 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
                 {sizes.map((s) => (
                   <td key={s} style={{ ...tdStyle, textAlign: 'center' }}>
                     <Text style={{ fontSize: 11 }}>
-                      {`${currSymbol} ${colValues[s].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      {`${currSymbol} ${formatMoney(colValues[s])}`}
                     </Text>
                   </td>
                 ))}
                 <td style={tdStyle}></td>
                 <td style={{ ...tdStyle, textAlign: 'right' }}>
                   <Text strong style={{ color: 'var(--success-color, #10b981)', fontSize: 14 }}>
-                    {`${currSymbol} ${grandValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    {`${currSymbol} ${formatMoney(grandValue)}`}
                   </Text>
                 </td>
                 {!readOnly && <td style={tdStyle}></td>}
@@ -689,7 +687,7 @@ const SizeBreakdownTable = ({ line, currency, onLineChange, readOnly, sizePreset
       )}
     </div>
   );
-};
+});
 
 // ==================== QUICK-ADD SIZE PRESET MODAL ====================
 
@@ -716,8 +714,8 @@ const QuickAddSizePresetModal = ({ open, sizes, onSuccess, onCancel }) => {
       });
       message.success(`Size preset "${presetName}" created successfully`);
       onSuccess(response.data);
-    } catch {
-      message.error('Failed to create size preset');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to create size preset');
     } finally {
       setSaving(false);
     }
@@ -823,11 +821,13 @@ const tdStyle = {
   whiteSpace: 'nowrap',
 };
 
+// An order keeps the date it was first saved with; only a new order is dated today. Lead times count from it.
+const orderDateOf = (order) => (order?.orderDate ? dayjs(order.orderDate) : dayjs());
+
 // ==================== EMPTY LINE TEMPLATE ====================
 
 const createEmptyLine = () => ({
   key: nextRowKey('line'),
-  lineId: null, // backend ID — null for new lines
   buyerPoNo: '',
   destination: '',
   dispatchDate: null,
@@ -845,9 +845,8 @@ const createEmptyLine = () => ({
 // ==================== ORDER FORM ====================
 
 const OrderForm = () => {
-  const { message, modal } = App.useApp();
+  const { message, modal, notification } = App.useApp();
   const navigate = useNavigate();
-  const location = useLocation();
   const { id } = useParams();
   const [form] = Form.useForm();
   const dataInitRef = useRef(false);
@@ -855,7 +854,7 @@ const OrderForm = () => {
   const { clearDirty } = useUnsavedChanges(isDirty);
 
   // Core state
-  const [orderLines, setOrderLines] = useState([createEmptyLine()]);
+  const [orderLines, setOrderLines] = useState(() => [createEmptyLine()]);
   const [pageLoading, setPageLoading] = useState(!!id);
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -878,6 +877,8 @@ const OrderForm = () => {
 
   // Size presets data
   const [sizePresetsList, setSizePresetsList] = useState([]);
+  // Read by populateForm, which must not re-run when the presets arrive.
+  const sizePresetsRef = useRef([]);
 
   // Style reference (from costing lookup)
   const [resolvedStyleId, setResolvedStyleId] = useState(null);
@@ -900,12 +901,26 @@ const OrderForm = () => {
   const [lineExtractionMsg, setLineExtractionMsg] = useState({}); // { [lineKey]: { type, text } }
   const lineExtractionTimers = useRef({});
 
+  // The order a Submit saved but could not confirm (the status call failed): { id, version, orderNo, payload }.
+  // A retry confirms that record, saving it again only if the form changed since, and Save as Draft updates it,
+  // so a failed confirm never leads to a second order.
+  const unconfirmedRef = useRef(null);
+
+  // The costing ID whose lookup last succeeded (or the loaded order's own), and the fabric description the
+  // style master last wrote: a description that differs from it was typed by the user and is never overwritten.
+  const verifiedCostingRef = useRef(null);
+  const autoFabricRef = useRef('');
+
   const isEdit = !!id;
 
   // Fetch recently created costings (suggestions) — only relevant when creating a new order
   useEffect(() => {
-    if (isEdit) return;
-    getRecentCostSheets().then(setRecentCostings).catch(() => setRecentCostings([]));
+    if (isEdit) return undefined;
+    let ignore = false;
+    getRecentCostSheets({ silent: true })
+      .then((rows) => { if (!ignore) setRecentCostings(rows); })
+      .catch(() => { if (!ignore) setRecentCostings([]); });
+    return () => { ignore = true; };
   }, [isEdit]);
 
   const recentCostingItems = useMemo(
@@ -933,6 +948,14 @@ const OrderForm = () => {
   const isSample = watchedOrderType === 'SAMPLE';
   const { invalidateCache } = useStore();
 
+  // The active buyers, plus the loaded order's own buyer when it has been deactivated since: an edit keeps that
+  // buyer's name (on screen and in the saved order) instead of blanking it.
+  const buyerList = useMemo(() => {
+    const ownId = existingOrder?.buyerId;
+    if (ownId == null || buyers.some((b) => b.id === ownId)) return buyers;
+    return [...buyers, { id: ownId, name: existingOrder.buyerName || '' }];
+  }, [buyers, existingOrder]);
+
   // Buyer destinations derived from selected buyer
   const buyerDestinations = useMemo(() => {
     const buyer = buyers.find((b) => b.id === watchedBuyerId);
@@ -955,7 +978,7 @@ const OrderForm = () => {
         const list = Array.isArray(data) ? data : (data?.content || []);
         setBuyers(list.filter((b) => b.active !== false));
       })
-      .catch(() => { message.warning('Could not load buyers from server'); setBuyers([]); })
+      .catch((e) => { toastUnlessHandled(message, e, 'Could not load buyers from server'); setBuyers([]); })
       .finally(() => setBuyersLoading(false));
 
     setPaymentTermsLoading(true);
@@ -964,21 +987,38 @@ const OrderForm = () => {
         const list = Array.isArray(response?.data) ? response.data : [];
         setPaymentTermsList(list.filter((pt) => pt.active !== false));
       })
-      .catch(() => message.warning('Could not load payment terms'))
+      .catch((e) => toastUnlessHandled(message, e, 'Could not load payment terms'))
       .finally(() => setPaymentTermsLoading(false));
 
     getAllSizePresets()
       .then((response) => {
         const list = Array.isArray(response?.data) ? response.data : [];
-        setSizePresetsList(list.filter((p) => p.active !== false));
+        const active = list.filter((p) => p.active !== false);
+        sizePresetsRef.current = active;
+        setSizePresetsList(active);
+        // A saved order loaded before the presets shows its sizes in garment order; put each line
+        // in its own preset's order now.
+        setOrderLines((prev) => {
+          let changed = false;
+          const next = prev.map((l) => {
+            if (!l.sizes?.length) return l;
+            const ordered = orderLineSizes(l, active);
+            if (ordered.join('\u0000') === l.sizes.join('\u0000')) return l;
+            changed = true;
+            return { ...l, sizes: ordered };
+          });
+          return changed ? next : prev;
+        });
       })
-      .catch(() => message.warning('Could not load size presets'));
+      .catch((e) => toastUnlessHandled(message, e, 'Could not load size presets'));
   }, []);
 
   // Populate form fields from an order object
   const populateForm = useCallback((order) => {
     setExistingOrder(order);
     setEntityVersion(order.version);
+    verifiedCostingRef.current = order.costingId || null;
+    autoFabricRef.current = order.fabricDescription || '';
     setResolvedStyleId(order.styleId || null);
     setResolvedGarmentName(order.garmentName || '');
     if (order.styleId) loadStyleImage(order.styleId);
@@ -1000,13 +1040,12 @@ const OrderForm = () => {
     if (order.components?.length > 0) setFormComponents(order.components);
     const lines = (order.orderLines || []).map((l) => ({
       key: l.id ? `line_${l.id}` : nextRowKey('line'),
-      lineId: l.id || null,
       buyerPoNo: l.buyerPoNo || '',
       destination: l.destination || '',
       dispatchDate: l.dispatchDate ? dayjs(l.dispatchDate) : null,
       sizePreset: l.sizePresetId,
       customSizes: [],
-      sizes: Object.keys(l.sizePrices || {}),
+      sizes: orderLineSizes(l, sizePresetsRef.current),
       sizePrices: l.sizePrices || {},
       colorRows: (l.colorRows || []).map((c) => ({
         key: c.id ? `c_${c.id}` : nextRowKey('c'),
@@ -1028,10 +1067,16 @@ const OrderForm = () => {
       form.resetFields();
       setExistingOrder(null);
       setEntityVersion(null);
+      unconfirmedRef.current = null;
+      verifiedCostingRef.current = null;
+      autoFabricRef.current = '';
       setOrderLines([createEmptyLine()]);
       setActiveKeys([]);
       setCostingAttachments([]);
       setFormComponents([]);
+      // The same form instance serves edit and new: an edited order's style must not carry over.
+      setResolvedStyleId(null);
+      setResolvedGarmentName('');
       setIsDirty(false);
       setPageLoading(false);
       setStyleImageUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return null; });
@@ -1039,34 +1084,35 @@ const OrderForm = () => {
     }
   }, [id, form]);
 
-  // Load existing order for edit — use passed location state first, fall back to API
+  // Load existing order for edit. Always from the API: the list's row in history state can be
+  // older than the record (and survives F5), so editing it would save a stale version. An answer
+  // that arrives after the form moved on (New Order, or another order) is dropped, so it can never
+  // fill the next form.
   useEffect(() => {
-    if (!id) return;
+    if (!id) return undefined;
+    let ignore = false;
     const loadOrder = async () => {
       try {
-        const passed = location.state?.orderData;
-        let order;
-        if (passed && String(passed.id) === String(id)) {
-          order = passed;
-        } else {
-          order = await getOrderById(id);
-        }
+        const order = await getOrderById(id);
+        if (ignore) return;
         if (!EDITABLE_STATUSES.includes(order.status)) {
           message.warning('This order cannot be edited in its current status');
           navigate(listPath('/orders/list'));
           return;
         }
         populateForm(order);
-      } catch {
-        message.error('Failed to load order');
+      } catch (e) {
+        if (ignore) return;
+        toastUnlessHandled(message, e, 'Failed to load order');
         navigate(listPath('/orders/list'));
       } finally {
         // Defer so React paints the form with populated values before hiding the skeleton
-        requestAnimationFrame(() => setPageLoading(false));
+        if (!ignore) requestAnimationFrame(() => setPageLoading(false));
       }
     };
     loadOrder();
-  }, [id, populateForm, navigate, location.state]);
+    return () => { ignore = true; };
+  }, [id, populateForm, navigate]);
 
   // Recalculate line totals
   const recalcLine = useCallback((line) => {
@@ -1100,9 +1146,6 @@ const OrderForm = () => {
       message.warning('At least one order line is required');
       return;
     }
-    // Clean up blob URL for the removed line
-    const removed = orderLines.find((l) => l.key === lineKey);
-    if (removed?._imagePreviewUrl) URL.revokeObjectURL(removed._imagePreviewUrl);
     setOrderLines((prev) => prev.filter((l) => l.key !== lineKey));
     setActiveKeys((prev) => prev.filter((k) => k !== lineKey));
     setIsDirty(true);
@@ -1122,11 +1165,11 @@ const OrderForm = () => {
     }
     setStyleImageLoading(true);
     try {
-      const files = await getFilesByEntity('STYLE', selectedStyleId);
+      const files = await getFilesByEntity('STYLE', selectedStyleId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
       if (!img) return;
-      const blob = await downloadFileAsBlob(img.fileId);
+      const blob = await downloadFileAsBlob(img.fileId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       setStyleImageUrl(URL.createObjectURL(blob));
     } catch {
@@ -1345,6 +1388,9 @@ const OrderForm = () => {
     [orderLines]
   );
 
+  // The summary table's columns, built once per currency rather than on every keystroke in the form
+  const assortmentColumns = useMemo(() => orderAssortmentColumns(getCurrencySymbol(formCurrency), 140), [formCurrency]);
+
   // Assortment summary — grouped by color (case-insensitive, Pantone-aware)
   const assortmentSummary = useMemo(() => {
     const getPantoneKey = (s) => {
@@ -1401,18 +1447,41 @@ const OrderForm = () => {
 
   // ==================== COSTING ID LOOKUP ====================
 
-  const COSTING_ID_PATTERN = /^CST\/\d{2}-\d{2}\/\d{4,}$/;
+
+  // Buyer, style, season, currency and the style's fabric description come from the costing. When a costing ID is
+  // rejected or cannot be read they are cleared, so the form never saves one costing's ID with another's details.
+  // A fabric description the user typed is theirs and is kept.
+  const fabricIsAuto = () => {
+    const current = form.getFieldValue('fabricDescription') || '';
+    return !current.trim() || current === autoFabricRef.current;
+  };
+
+  const clearCostingFields = () => {
+    verifiedCostingRef.current = null;
+    const cleared = { buyerId: null, styleNo: '', garmentType: '', season: '', currency: '' };
+    if (fabricIsAuto()) {
+      cleared.fabricDescription = '';
+      autoFabricRef.current = '';
+    }
+    form.setFieldsValue(cleared);
+    setResolvedStyleId(null);
+    setResolvedGarmentName('');
+    setCostingAttachments([]);
+    loadStyleImage(null);
+  };
 
   const handleCostingIdBlur = async (eOrVal) => {
     const val = (typeof eOrVal === 'string' ? eOrVal : eOrVal?.target?.value)?.trim();
     if (!val) return;
     if (!COSTING_ID_PATTERN.test(val)) return; // incomplete pattern — don't call API
+    // Already looked up (or the loaded order's own costing): leaving the field again changes nothing.
+    if (val === verifiedCostingRef.current) return;
     setCostingLoading(true);
     try {
       const costing = await getCostSheetByCostingId(val);
       if (costing.status?.toUpperCase() !== 'APPROVED') {
         message.error('Costing is not approved. Only approved costings can be used for order creation.');
-        setCostingLoading(false);
+        clearCostingFields();
         return;
       }
       const formValues = {
@@ -1427,16 +1496,18 @@ const OrderForm = () => {
       setResolvedGarmentName(costing.garmentName || '');
       // Load style image
       loadStyleImage(costing.styleId || null);
-      // Fetch fabric description from style master
-      if (costing.styleId) {
+      // Fetch fabric description from style master, unless the user wrote their own
+      if (costing.styleId && fabricIsAuto()) {
         try {
           const style = await getStyleById(costing.styleId);
           formValues.fabricDescription = style.description || '';
+          autoFabricRef.current = formValues.fabricDescription;
         } catch {
           // Style not found — leave fabric description empty for manual entry
         }
       }
       form.setFieldsValue(formValues);
+      verifiedCostingRef.current = val;
       setCostingAttachments(Array.isArray(costing.attachments) ? costing.attachments : []);
       // Fetch buyer by ID to ensure shippingLocations are loaded for destination dropdown
       if (costing.buyerId) {
@@ -1457,16 +1528,7 @@ const OrderForm = () => {
       }
     } catch {
       // Error toast is shown by the global interceptor with backend message
-      form.setFieldsValue({
-        buyerId: null,
-        styleNo: '',
-        garmentType: '',
-        season: '',
-        currency: '',
-        fabricDescription: '',
-      });
-      setCostingAttachments([]);
-      loadStyleImage(null);
+      clearCostingFields();
     } finally {
       setCostingLoading(false);
     }
@@ -1475,105 +1537,17 @@ const OrderForm = () => {
   // ==================== VALIDATION ====================
 
   const validateForm = (isSubmit) => {
-    const errors = [];
     const values = form.getFieldsValue();
-
-    // ── Order Details (in form layout order) ──
-    // Costing is optional for SAMPLE orders — bulk costing is raised only after
-    // the buyer confirms the sample.
-    const isSampleOrder = values.orderType === 'SAMPLE';
-    const costingBlank = !values.costingId?.trim() || values.costingId.trim() === 'CST/';
-    if (costingBlank) {
-      if (!isSampleOrder) errors.push('Costing ID is required');
-    } else if (!COSTING_ID_PATTERN.test(values.costingId.trim())) {
-      errors.push('Costing ID format is invalid (expected: CST/25-26/1001)');
-    } else if (!values.buyerId) {
-      errors.push('Costing ID has not been verified — click outside the field or press Enter to look it up');
-    }
-    if (isSampleOrder && !values.buyerId) errors.push('Buyer is required for a sample order');
-    if (!values.material) errors.push('Material is required');
-    if (!values.component) errors.push('Component is required');
-    if (values.component === 'Multiple' && formComponents.length < 2) {
-      errors.push('Please define at least 2 components for Multiple component type');
-    }
-    if (!values.paymentTerms) errors.push('Payment Terms is required');
-    if (!values.paymentDays || values.paymentDays <= 0) {
-      errors.push('Payment Days is required and must be greater than 0');
-    }
-    if (!values.fabricDescription?.trim()) errors.push('Fabric Description is required');
-
-    // Stop here if order details have errors — don't validate lines yet
-    if (errors.length > 0) return errors;
-
-    // ── Order Lines ──
-    if (orderLines.length === 0) errors.push('At least one Order Line is required');
-
-    // Check for duplicate Buyer PO + Destination
-    const seen = new Set();
-    orderLines.forEach((line, idx) => {
-      if (line.buyerPoNo && line.destination) {
-        const key = `${line.buyerPoNo}::${line.destination}`;
-        if (seen.has(key)) {
-          errors.push(
-            `Lines #${idx + 1}: Buyer PO '${line.buyerPoNo}' + Destination '${line.destination}' is duplicated — combine into a single line`
-          );
-        }
-        seen.add(key);
-      }
-    });
-
-    // Per-line validation
-    orderLines.forEach((line, idx) => {
-      const lineNum = idx + 1;
-
-      if (!line.buyerPoNo?.trim()) errors.push(`Line #${lineNum}: Buyer PO No is required`);
-      if (!line.destination) errors.push(`Line #${lineNum}: Destination is required`);
-      if (!line.dispatchDate) errors.push(`Line #${lineNum}: Dispatch Date is required`);
-
-      if (isSubmit) {
-        if (!line.sizePreset) {
-          errors.push(`Line #${lineNum}: Size preset is required`);
-        } else if (line.sizes.length === 0) {
-          errors.push(`Line #${lineNum}: Configure sizes for the selected preset`);
-        } else {
-          // Must have at least one qty entered
-          const hasAnyQty = (line.colorRows || []).some((row) =>
-            line.sizes.some((s) => (row.quantities?.[s] || 0) > 0)
-          );
-          if (!hasAnyQty) {
-            errors.push(`Line #${lineNum}: Enter at least one size quantity`);
-          } else {
-            // For every size with qty, price must be set; for every size with price, qty must be set
-            line.sizes.forEach((s) => {
-              const sizeHasQty = (line.colorRows || []).some((row) => (row.quantities?.[s] || 0) > 0);
-              const sizePrice = line.sizePrices[s] || 0;
-              if (sizeHasQty && sizePrice <= 0) {
-                errors.push(`Line #${lineNum}: Price is missing for size "${s}" which has quantity entered`);
-              }
-              if (!sizeHasQty && sizePrice > 0) {
-                errors.push(`Line #${lineNum}: Quantity is missing for size "${s}" which has a price entered`);
-              }
-            });
-          }
-
-          // Color names must be filled
-          const emptyColors = (line.colorRows || []).filter((r) => !r.colorName?.trim());
-          if (emptyColors.length > 0) {
-            errors.push(`Line #${lineNum}: Color/Print name is required for all color rows`);
-          }
-        }
-      }
-    });
-
-    return errors;
+    const costingVerified = (values.costingId || '').trim() === verifiedCostingRef.current;
+    return orderValidationErrors({ ...values, components: formComponents, costingVerified }, orderLines, isSubmit);
   };
 
   // ==================== BUILD ORDER DATA ====================
 
   const buildOrderData = () => {
     const values = form.getFieldsValue();
-    const buyer = buyers.find((b) => b.id === values.buyerId);
-    const orderDate = dayjs();
+    const buyer = buyerList.find((b) => b.id === values.buyerId);
+    const orderDate = orderDateOf(existingOrder);
 
     const costingBlank = !values.costingId?.trim() || values.costingId.trim() === 'CST/';
 
@@ -1605,11 +1579,7 @@ const OrderForm = () => {
         buyerPoNo: l.buyerPoNo,
         destination: l.destination,
         dispatchDate: l.dispatchDate ? dayjs(l.dispatchDate).format('YYYY-MM-DD') : null,
-        leadTime: l.dispatchDate && values.orderDate
-          ? dayjs(l.dispatchDate).diff(dayjs(values.orderDate), 'day')
-          : l.dispatchDate
-          ? dayjs(l.dispatchDate).diff(dayjs(), 'day')
-          : null,
+        leadTime: l.dispatchDate ? dayjs(l.dispatchDate).diff(orderDate, 'day') : null,
         sizePresetId: l.sizePreset,
         sizePrices: l.sizePrices,
         colorRows: (l.colorRows || []).map((c, ci) => ({
@@ -1623,6 +1593,17 @@ const OrderForm = () => {
 
   // ==================== SAVE / SUBMIT ====================
 
+  // A save's payload without its version, to tell whether the form changed since an unconfirmed save.
+  const payloadKey = (data) => JSON.stringify({ ...data, version: undefined });
+
+  // What the server says alongside a save (BOMs to review, EANs an edit dropped): shown, not dropped (owner,
+  // 2026-12-02). A notification outlives the return to the list.
+  const showSaveWarnings = (saved) => {
+    if (saved?.warnings?.length) {
+      notification.warning({ title: 'Order saved: please check', description: saved.warnings.join(' '), duration: 10 });
+    }
+  };
+
   const handleSaveDraft = async () => {
     if (isEdit && !isDirty) {
       message.warning('No changes detected.');
@@ -1630,27 +1611,32 @@ const OrderForm = () => {
     }
     const errors = validateForm(false);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       return;
     }
     setSavingDraft(true);
     try {
       const data = buildOrderData(ORDER_STATUS.DRAFT);
+      // The record in hand decides create-vs-update: a Submit whose confirm failed has already created it.
+      const unconfirmed = unconfirmedRef.current;
+      const recordId = id ?? unconfirmed?.id;
       let saved;
-      if (isEdit) {
-        saved = await updateOrder(id, data);
-        message.success('Order updated as draft');
+      if (recordId) {
+        saved = await updateOrder(recordId, unconfirmed ? { ...data, version: unconfirmed.version } : data);
+        message.success(isEdit ? 'Order updated as draft' : 'Order saved as draft');
       } else {
         saved = await createOrder(data);
         message.success('Order saved as draft');
       }
+      unconfirmedRef.current = null;
+      showSaveWarnings(saved);
       if (saved?.version != null) setEntityVersion(saved.version);
       invalidateCache('sampleOrderNos');
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/orders/list'));
-    } catch {
-      message.error('Failed to save order');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save order');
     } finally {
       setSavingDraft(false);
     }
@@ -1663,7 +1649,7 @@ const OrderForm = () => {
     }
     const errors = validateForm(true);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       return;
     }
     modal.confirm({
@@ -1676,23 +1662,37 @@ const OrderForm = () => {
       cancelText: 'Cancel',
       onOk: async () => {
         setSubmitting(true);
+        let target = null;
         try {
           const data = buildOrderData(ORDER_STATUS.DRAFT);
-          let savedOrder;
-          if (isEdit) {
-            savedOrder = await updateOrder(id, data);
+          const unconfirmed = unconfirmedRef.current;
+          if (unconfirmed && unconfirmed.payload === payloadKey(data)) {
+            // Saved by the last attempt and unchanged since: only the confirm is retried.
+            target = unconfirmed;
           } else {
-            savedOrder = await createOrder(data);
+            const recordId = id ?? unconfirmed?.id;
+            const savedOrder = recordId
+              ? await updateOrder(recordId, unconfirmed ? { ...data, version: unconfirmed.version } : data)
+              : await createOrder(data);
+            showSaveWarnings(savedOrder);
+            if (savedOrder?.version != null) setEntityVersion(savedOrder.version);
+            invalidateCache('sampleOrderNos');
+            target = { id: savedOrder.id, version: savedOrder.version, orderNo: savedOrder.orderNo, payload: payloadKey(data) };
           }
-          if (savedOrder?.version != null) setEntityVersion(savedOrder.version);
-          invalidateCache('sampleOrderNos');
-          await changeOrderStatus(savedOrder.id, ORDER_STATUS.CONFIRMED, null, savedOrder.version);
+          await changeOrderStatus(target.id, ORDER_STATUS.CONFIRMED, null, target.version);
+          unconfirmedRef.current = null;
           message.success(isReferredBack ? 'Order resubmitted and confirmed' : 'Order submitted and confirmed');
           setIsDirty(false);
           clearDirty();
           navigate(listPath('/orders/list'));
-        } catch {
-          message.error('Failed to submit order');
+        } catch (e) {
+          if (target) {
+            // The order is saved; only the confirm failed. Keep it, so a retry confirms this order.
+            unconfirmedRef.current = target;
+            message.warning(`${target.orderNo || 'The order'} is saved but not confirmed. Submit again to confirm it.`);
+          } else {
+            toastUnlessHandled(message, e, 'Failed to submit order');
+          }
         } finally {
           setSubmitting(false);
         }
@@ -1717,10 +1717,7 @@ const OrderForm = () => {
         <Text type="secondary">|</Text>
         <Text style={{ color: 'var(--success-color, #10b981)' }}>
           {getCurrencySymbol(formCurrency)}{' '}
-          {(line.lineTotal || 0).toLocaleString(undefined, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
+          {formatMoney(line.lineTotal)}
         </Text>
       </Space>
     );
@@ -1817,6 +1814,8 @@ const OrderForm = () => {
         onSave={(saved) => {
           setFormComponents(saved);
           setComponentModalVisible(false);
+          // The components are not form fields, so the form's own change tracking does not see them
+          setIsDirty(true);
         }}
         onCancel={() => {
           setComponentModalVisible(false);
@@ -1923,13 +1922,13 @@ const OrderForm = () => {
                     optionFilterProp="label"
                     placeholder="Select buyer"
                     loading={buyersLoading}
-                    options={buyers.map((b) => ({ value: b.id, label: b.name }))}
+                    options={buyerList.map((b) => ({ value: b.id, label: b.name }))}
                   />
                 </Form.Item>
               ) : (
                 <Form.Item label="Buyer">
                   <Input name="buyer"
-                    value={buyers.find((b) => b.id === watchedBuyerId)?.name || ''}
+                    value={buyerList.find((b) => b.id === watchedBuyerId)?.name || ''}
                     placeholder="Populated from costing"
                     disabled
                     style={{ backgroundColor: 'var(--bg-tertiary)' }}
@@ -2026,7 +2025,7 @@ const OrderForm = () => {
             <Col xs={24} sm={12} md={8} lg={4}>
               <Form.Item label="Order Date">
                 <DatePicker
-                  value={dayjs()}
+                  value={orderDateOf(existingOrder)}
                   disabled
                   style={{ width: '100%', backgroundColor: 'var(--bg-tertiary)' }}
                 />
@@ -2154,7 +2153,7 @@ const OrderForm = () => {
               >
                 <div style={{ fontSize: 12, color: 'var(--text-secondary, #8c8c8c)', marginBottom: 4 }}>Total Order Value</div>
                 <div style={{ fontSize: 22, fontWeight: 700, color: '#10b981' }}>
-                  {getCurrencySymbol(formCurrency)} {totalOrderValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {getCurrencySymbol(formCurrency)} {formatMoney(totalOrderValue)}
                 </div>
               </Card>
             </Col>
@@ -2287,8 +2286,7 @@ const OrderForm = () => {
                           prefix={<ClockCircleOutlined />}
                           value={(() => {
                             if (!line.dispatchDate) return '';
-                            const orderDate = form.getFieldValue('orderDate');
-                            const base = orderDate ? dayjs(orderDate) : dayjs();
+                            const base = orderDateOf(existingOrder);
                             return `${dayjs(line.dispatchDate).diff(base, 'day')} days`;
                           })()}
                           placeholder="—"
@@ -2438,7 +2436,7 @@ const OrderForm = () => {
                     <SizeBreakdownTable
                       line={line}
                       currency={formCurrency}
-                      onLineChange={(changes) => handleLineChange(line.key, changes)}
+                      onLineChange={handleLineChange}
                       sizePresets={sizePresetsList}
                     />
                   </div>
@@ -2459,69 +2457,7 @@ const OrderForm = () => {
               pagination={false}
               size="small"
               bordered
-              columns={[
-                {
-                  title: 'Color',
-                  dataIndex: 'colorName',
-                  key: 'colorName',
-                  width: 180,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Tag color="blue" style={{ fontWeight: 600, margin: 0, fontSize: 12, padding: '2px 10px' }}>
-                      {v}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Buyer PO No / Destination',
-                  key: 'poDestination',
-                  align: 'center',
-                  render: (_, record) => (
-                    <Space size={4}>
-                      <Text strong style={{ fontSize: 12, fontFamily: 'monospace' }}>{record.buyerPoNo}</Text>
-                      <Text type="secondary" style={{ fontSize: 11 }}>/</Text>
-                      <Text style={{ fontSize: 12, color: '#475569' }}>{record.destination}</Text>
-                    </Space>
-                  ),
-                },
-                {
-                  title: 'Total Qty',
-                  dataIndex: 'totalQty',
-                  key: 'totalQty',
-                  width: 100,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => <Text strong style={{ fontSize: 13 }}>{v.toLocaleString('en-IN')}</Text>,
-                },
-                {
-                  title: 'Avg Price',
-                  dataIndex: 'avgPrice',
-                  key: 'avgPrice',
-                  width: 110,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text style={{ fontSize: 12 }}>{`${getCurrencySymbol(formCurrency)} ${v.toFixed(2)}`}</Text>
-                  ),
-                },
-                {
-                  title: 'Total Value',
-                  dataIndex: 'totalValue',
-                  key: 'totalValue',
-                  width: 140,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text strong style={{ color: 'var(--success-color, #10b981)', fontSize: 13 }}>
-                      {`${getCurrencySymbol(formCurrency)} ${v.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`}
-                    </Text>
-                  ),
-                },
-              ]}
+              columns={assortmentColumns}
               summary={() => (
                 <Table.Summary fixed>
                   <Table.Summary.Row
@@ -2544,10 +2480,7 @@ const OrderForm = () => {
                         style={{ color: 'var(--success-color, #10b981)', fontSize: 15 }}
                       >
                         {getCurrencySymbol(formCurrency)}{' '}
-                        {totalOrderValue.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
+                        {formatMoney(totalOrderValue)}
                       </Text>
                     </Table.Summary.Cell>
                   </Table.Summary.Row>

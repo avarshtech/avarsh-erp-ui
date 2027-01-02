@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { JOB_WORK_PO_PATH } from '../../../utils/jobWorkConstants';
+import { listPath } from '../../../utils/listMemory';
 import { withLiveVendor, vendorChanged } from '../../../utils/jobWorkPoLines';
 import { saveGpo, submitGpo, deleteGpo, requestGpoExcess, approveGpoExcess } from '../../../services/po/garmentProcessPo/garmentProcessPoService';
 
@@ -38,7 +39,7 @@ const useGpoDraftActions = ({ doc, dirty, dispatch, clearDirty, runner, unit, li
   const remove = useCallback(() => run('remove', async () => {
     await deleteGpo(doc);
     clearDirty();
-    navigate(`${BASE}/list`, { replace: true });
+    navigate(listPath(`${BASE}/list`), { replace: true });
   }, 'Draft deleted'), [run, doc, clearDirty, navigate]);
 
   const requestExcess = useCallback((payload) => run('excess', async () => {

@@ -17,6 +17,7 @@ import {
   CarOutlined,
   BankOutlined,
   ClusterOutlined,
+  FieldNumberOutlined,
 } from '@ant-design/icons';
 import CategoryMaster from './CategoryMaster';
 import SubCategoryMaster from './SubCategoryMaster';
@@ -29,6 +30,7 @@ import SupplierMaster from './SupplierMaster';
 import VendorMaster from './VendorMaster';
 import TermsConditionsMaster from './TermsConditionsMaster';
 import StyleMaster from './StyleMaster';
+import HsCodeMaster from './HsCodeMaster';
 import PaymentTermsMaster from './PaymentTermsMaster';
 import SizePresetMaster from './SizePresetMaster';
 import ProcessMaster from './ProcessMaster';
@@ -55,6 +57,7 @@ import { getStyles } from '../../services/master/styleService';
 import { getBuyers } from '../../services/master/buyerService';
 import { getAllPaymentTerms } from '../../services/master/paymentTermsService';
 import { getAllSizePresets } from '../../services/master/sizePresetService';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 // Group accent colors for left border on group headers
 const GROUP_ACCENT = {
@@ -190,6 +193,15 @@ const NAV_GROUPS = [
         Component: StyleMaster,
         loadingKey: 'styles',
         description: 'Garment style references by buyer and season',
+      },
+      {
+        key: 'hs-codes',
+        label: 'HS Codes',
+        icon: <FieldNumberOutlined />,
+        moduleId: 'style-master',
+        Component: HsCodeMaster,
+        loadingKey: null,
+        description: '8-digit ITC-HS codes for styles and export invoice lines',
       },
       {
         key: 'size-presets',
@@ -457,7 +469,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getAllCategories()
           .then(({ data }) => setData('categories', data))
-          .catch(() => message.error('Failed to load categories'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load categories'))
           .finally(() => setLoading('categories', false))
       );
     }
@@ -467,7 +479,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getAllSubCategories()
           .then(({ data }) => setData('subCategories', data))
-          .catch(() => message.error('Failed to load sub-categories'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load sub-categories'))
           .finally(() => setLoading('subCategories', false))
       );
     }
@@ -477,7 +489,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getAllItemTypes()
           .then(({ data }) => setData('itemTypes', data))
-          .catch(() => message.error('Failed to load item types'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load item types'))
           .finally(() => setLoading('itemTypes', false))
       );
     }
@@ -487,7 +499,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getAllAttributes()
           .then(({ data }) => setData('attributes', data))
-          .catch(() => message.error('Failed to load attributes'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load attributes'))
           .finally(() => setLoading('attributes', false))
       );
     }
@@ -497,7 +509,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getAllUOMs()
           .then(({ data }) => setData('uoms', data))
-          .catch(() => message.error('Failed to load UOMs'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load UOMs'))
           .finally(() => setLoading('uoms', false))
       );
     }
@@ -505,9 +517,10 @@ const MasterDashboard = () => {
     if (!isCacheValid('styles') || styles.length === 0) {
       setLoading('styles', true);
       fetchPromises.push(
-        getStyles()
+        // The Style master lists inactive styles too, so they can be switched back on (U291)
+        getStyles({ includeInactive: true })
           .then(data => setData('styles', data))
-          .catch(() => message.error('Failed to load styles'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load styles'))
           .finally(() => setLoading('styles', false))
       );
     }
@@ -519,7 +532,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getBuyers()
           .then((data) => setData('buyers', Array.isArray(data) ? data : data?.content || []))
-          .catch(() => message.error('Failed to load buyers'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load buyers'))
           .finally(() => setLoading('buyers', false))
       );
     }
@@ -529,7 +542,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getAllPaymentTerms()
           .then(({ data }) => setData('paymentTerms', data))
-          .catch(() => message.error('Failed to load payment terms'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load payment terms'))
           .finally(() => setLoading('paymentTerms', false))
       );
     }
@@ -539,7 +552,7 @@ const MasterDashboard = () => {
       fetchPromises.push(
         getAllSizePresets()
           .then(({ data }) => setData('sizePresets', Array.isArray(data) ? data : []))
-          .catch(() => message.error('Failed to load size presets'))
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to load size presets'))
           .finally(() => setLoading('sizePresets', false))
       );
     }

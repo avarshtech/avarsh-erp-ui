@@ -5,7 +5,7 @@ import {
 import dayjs from 'dayjs';
 import { getIssueTargets, getPartyStock, issueToProduction } from '../../../../../services/production/jobwork/jobWorkPartyStockApi';
 import { toastUnlessHandled } from '../../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../../utils/uiConstants';
 import { MATERIAL_KIND, TARGET_TYPE, TARGET_TYPE_LABEL } from '../../../../../utils/jobWorkInward/inwardConstants';
 import { fmtQty } from '../../jwFormat';
 
@@ -71,7 +71,7 @@ const IssueToProductionDrawer = ({ jobOrderId, presetLotId, onClose, onSaved }) 
             </Col>
             <Col xs={24} md={8}>
               <Text type="secondary" style={{ fontSize: 12 }}>Issue date</Text>
-              <DatePicker name="issueDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(date)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setDate(d.format('YYYY-MM-DD'))} />
+              <DatePicker name="issueDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setDate(d.format('YYYY-MM-DD'))} />
             </Col>
           </Row>
           <Table rowKey="id" size="small" pagination={false} columns={columns} dataSource={shown} locale={{ emptyText: target ? 'Nothing in store fits this document.' : 'Pick where it goes.' }} />

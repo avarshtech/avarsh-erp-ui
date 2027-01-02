@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Form, Input, InputNumber, Space, Typography } from 'antd';
 import { LinkOutlined } from '@ant-design/icons';
 import { formatNumber } from '../../../utils/formatters';
@@ -13,6 +13,12 @@ const { Text } = Typography;
 const AllocationAdder = ({ line, onAdd }) => {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+
+  // After a partial mapping the new open quantity arrives with the parent's next render, after
+  // handleFinish has already reset the form to the old one; default the box to the new figure.
+  useEffect(() => {
+    form.setFieldsValue({ qty: line.unmappedQty });
+  }, [form, line.unmappedQty]);
 
   const handleFinish = async (values) => {
     setSaving(true);

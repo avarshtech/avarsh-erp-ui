@@ -1,7 +1,10 @@
 /**
- * What packing reads off an order (GET /orders/{id}): its sizes in size-preset order,
- * its quantities per buyer PO, colour and size, and its buyer POs. Shared by Carton
- * Packing and the packing lists, so both read an order the same way. Pure.
+ * What Carton Packing reads off an order (GET /orders/{id}): its sizes in size-preset order,
+ * and its buyer POs. Pure.
+ *
+ * The packing lists read an order on the server now (erp-purchase exportdoc/packinglist/assembly/OrderMetas); the
+ * browser's copy of the ordered-quantity breakdown was retired after Export Docs Phase 8, and the cases the
+ * server's port was proven with stay in the API's parity fixtures (orderSizes.retired.json).
  */
 
 const text = (v) => (v == null || String(v).trim() === '' ? null : String(v).trim());
@@ -25,25 +28,53 @@ export const resolveOrderSizes = (order, presets = []) => {
   return [...fromLines];
 };
 
-/** A line's price for a size, when the order prices sizes (`sizePrices`); else null. */
-const priceOf = (line, size) => {
-  const v = Number((line.sizePrices || {})[size]);
-  return Number.isFinite(v) && v > 0 ? v : null;
+// Letter sizes smallest to largest, with the usual spellings of each.
+const LETTER_RANK = [
+  ['XXXXS', '4XS'], ['XXXS', '3XS'], ['XXS', '2XS'], ['XS'], ['S'], ['M'], ['L'], ['XL'],
+  ['XXL', '2XL'], ['XXXL', '3XL'], ['XXXXL', '4XL'], ['XXXXXL', '5XL'], ['6XL'], ['7XL'], ['8XL'],
+].reduce((acc, names, rank) => { names.forEach((n) => { acc[n] = rank; }); return acc; }, {});
+
+/**
+ * Sizes in garment order when no preset says otherwise: letter sizes smallest to largest, then
+ * numeric sizes (28, 30 … or 2-3Y, 4-5Y) by their number, then anything else as it came.
+ * Stable, so sizes it cannot place keep their relative order.
+ */
+export const sortSizesCanonical = (sizes = []) => {
+  const keyOf = (s, i) => {
+    const t = String(s).trim().toUpperCase();
+    if (LETTER_RANK[t] != null) return [0, LETTER_RANK[t], i];
+    const n = parseFloat(t);
+    if (Number.isFinite(n)) return [1, n, i];
+    return [2, 0, i];
+  };
+  return sizes
+    .map((s, i) => ({ s, k: keyOf(s, i) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2])
+    .map((x) => x.s);
 };
 
-/** Ordered quantities (and price), one row per buyer PO line, colour and size. */
-export const orderBreakdownOf = (order) => (order?.orderLines || []).flatMap((line) =>
-  (line.colorRows || []).flatMap((cr) => Object.entries(cr.quantities || {})
-    .filter(([, qty]) => Number(qty))
-    .map(([size, qty]) => ({
-      styleNo: order.styleNo,
-      colorName: cr.colorName,
-      size,
-      orderQty: Number(qty),
-      orderRate: priceOf(line, size),
-      buyerPoNo: text(line.buyerPoNo),
-      destination: text(line.destination),
-    }))));
+/**
+ * One order line's sizes (its sizes list and size-price keys) in display order. The size map comes
+ * back from a jsonb column, whose keys are shortest-first (L, M, S, XL, XS, XXL), so its own key
+ * order means nothing.
+ * Order by the line's size preset when it is known, with any size the preset lacks after it;
+ * otherwise by sortSizesCanonical.
+ */
+export const orderLineSizes = (line, presets = []) => {
+  const seen = new Set();
+  const add = (s) => { if (s != null && s !== '') seen.add(s); };
+  (line?.sizes || []).forEach(add);
+  Object.keys(line?.sizePrices || {}).forEach(add);
+  const all = [...seen];
+  const presetId = line?.sizePresetId ?? line?.sizePreset;
+  const preset = (presets || []).find((p) => p.id === presetId);
+  if (preset?.sizes?.length) {
+    const inPreset = preset.sizes.filter((s) => seen.has(s));
+    const extras = sortSizesCanonical(all.filter((s) => !preset.sizes.includes(s)));
+    return [...inPreset, ...extras];
+  }
+  return sortSizesCanonical(all);
+};
 
 /** The order's buyer POs, one per PO number and destination, in line order. */
 export const orderPosOf = (order) => {

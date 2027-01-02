@@ -28,7 +28,8 @@ export default function MasterCell({ sectionKey, record }) {
   const common = { size: 'small', style: { width: '100%' }, 'aria-label': config.title, popupMatchSelectWidth: 320 };
 
   if (config.kind === 'variant') {
-    const source = variants[sectionKey];
+    // Both fabric sections pick from the fabric master
+    const source = variants[config.slot];
     const pick = (variant) => {
       if (!variant) return;
       source.register(variant);

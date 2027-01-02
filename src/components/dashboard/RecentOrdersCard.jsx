@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react';
 import { Card, Table, Tag, Typography } from 'antd';
+import { Link } from 'react-router-dom';
 
 const { Text } = Typography;
 
@@ -46,7 +47,7 @@ const RecentOrdersCard = memo(function RecentOrdersCard({ orders = [], loading =
   ], []);
 
   return (
-    <Card title="Recent Orders" extra={<a href="/orders/list">View All</a>}>
+    <Card title="Recent Orders" extra={<Link to="/orders/list">View All</Link>}>
       <Table
         rowKey={(r) => r.orderId}
         columns={columns}

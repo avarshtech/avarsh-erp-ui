@@ -2,7 +2,7 @@
 //   npx vitest run src/utils/jobWorkBillCalc.test.js
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { deriveLine, computeTotals, proposeDeductions, computeExceptions } from './jobWorkBillCalc.js';
+import { deriveLine, computeTotals, proposeDeductions, computeExceptions, staleDeductions } from './jobWorkBillCalc.js';
 
 const golden = JSON.parse(readFileSync(new URL('./jobWorkBillGolden.json', import.meta.url), 'utf8'));
 
@@ -56,4 +56,24 @@ test('exceptions: a partial PO blocks, an unchecked DC blocks, paying rejects ne
   const totals = computeTotals(bill, lines, []);
   const codes = Object.fromEntries(computeExceptions(bill, lines, totals, []).map((x) => [x.code, x.severity]));
   expect(codes).toMatchObject({ PO_NOT_FINAL: 'BLOCK', QC_PENDING: 'BLOCK', PASSED_ABOVE_ACCEPTED: 'BLOCK_WITH_OVERRIDE' });
+});
+
+describe('job-work bill: confirmed deductions follow the line they were proposed from', () => {
+  for (const c of golden.staleDeductions) {
+    test(c.name, () => {
+      const lines = [deriveLine(c.line, c.poStatus)];
+      const totals = computeTotals(c.bill, lines, c.deductions);
+      expect(staleDeductions(c.bill, lines, c.deductions).map((d) => d.id)).toEqual(c.expect.staleIds);
+      expect(computeExceptions(c.bill, lines, totals, c.deductions).find((x) => x.code === 'DEBITS_OUT_OF_DATE'))
+        .toMatchObject({ severity: 'BLOCK' });
+
+      let seq = 100;
+      const again = proposeDeductions(c.bill, lines, c.deductions, () => { seq += 1; return seq; });
+      // The out-of-date row is replaced by a fresh proposal at the line's current figure; the rest stay as ruled.
+      expect(again.filter((d) => d.type === c.expect.reproposed.type)).toEqual([expect.objectContaining(c.expect.reproposed)]);
+      expect(again.map((d) => d.id)).not.toContain(c.expect.staleIds[0]);
+      expect(again.filter((d) => d.status === 'CONFIRMED').map((d) => d.id)).toEqual([2, 3]);
+      expect(staleDeductions(c.bill, lines, again)).toEqual([]);
+    });
+  }
 });

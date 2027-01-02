@@ -5,6 +5,7 @@
  * Zara template is reused.
  */
 import { test, expect } from '../../fixtures.js';
+import { antSelect } from '../../helpers/antd-helpers.js';
 import { ZARA, ok } from './helpers.js';
 
 const activeZara = async (api) => ok(await api.get('/tna/masters/templates'), 'templates')
@@ -33,8 +34,7 @@ test.describe('T&A buyer template', () => {
       await openMasters(page);
       await page.getByRole('button', { name: /New buyer template/ }).click();
       const modal = page.locator('.ant-modal').filter({ hasText: 'New T&A template' });
-      await modal.getByLabel('Buyer').click();
-      await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option', { hasText: ZARA.name }).click();
+      await antSelect(page, modal.getByLabel('Buyer'), ZARA.name);
       await modal.getByLabel('Template name').fill(ZARA.template);
       const created = page.waitForResponse((r) => r.url().endsWith('/tna/masters/templates') && r.request().method() === 'POST');
       await modal.getByRole('button', { name: 'Create draft' }).click();

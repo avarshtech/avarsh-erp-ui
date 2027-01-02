@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Card, Space, DatePicker, InputNumber, Spin, Tag, Alert } from 'antd';
+import { App, Button, Card, ConfigProvider, Space, DatePicker, InputNumber, Spin, Tag, Alert } from 'antd';
 import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
@@ -9,10 +9,23 @@ import { completedOf, efficiencyPct, workedHoursOf } from '../../../utils/sewing
 import { TRAFFIC_COLORS } from '../../../utils/sewingConstants';
 import {
   listPlans, getPlan, getOperators, getHourlySheet, saveHourlySheet, findHourConflicts, listCutReceipts,
+  setHourlyStatus,
 } from '../../../services/production/sewingService';
 import HourlyGrid from './HourlyGrid';
+import SewingStatusTag from './SewingStatusTag';
+import { SEWING, can } from '../shared/productionRights';
+import { withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
+
+/** A sheet as the grid edits it: every row with its client key. */
+const keyedSheet = (sheet) => ({ ...sheet, rows: withRowKeys(sheet.rows) });
 
 const LIGHT_KEY = { GREEN: 'green', YELLOW: 'yellow', RED: 'red' };
+
+/** A submitted sheet is closed for the day; Reopen takes it back to IN_PROGRESS for corrections. */
+const SUBMITTED = 'SUBMITTED';
+const IN_PROGRESS = 'IN_PROGRESS';
 
 /**
  * PRD 4.3 — the sewing floor's most-used screen: operator x hour inline grid.
@@ -36,6 +49,11 @@ const HourlyProductionTab = () => {
   const [dirty, setDirty] = useState(false);
   const [opened, setOpened] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [moving, setMoving] = useState(false);
+  // A sheet is saved, new or edited, with one POST: without add it shows read-only (the slot pickers still browse)
+  const readOnly = !can(SEWING, 'add');
+  // Submit and Reopen are the API's update commands
+  const canMove = can(SEWING, 'update');
   const [loaded, setLoaded] = useState(false);
   const sheetRequest = useRef(0);
   const confirming = useRef(false);
@@ -49,7 +67,7 @@ const HourlyProductionTab = () => {
         setPlans(pl); setShifts(sh); setOperators(ops); setReceipts(recs);
         setPlanId(pl.find((p) => p.status === 'IN_PROGRESS')?.id ?? pl[0]?.id ?? null);
         setShiftId(sh[0]?.id ?? null);
-      } catch { message.error('Failed to load plans and shifts'); }
+      } catch (e) { toastUnlessHandled(message, e, 'Failed to load plans and shifts'); }
       finally { setLoaded(true); }
     })();
   }, [message]);
@@ -61,7 +79,7 @@ const HourlyProductionTab = () => {
     let current = true;
     getPlan(planId)
       .then((p) => { if (current) setPlan(p); })
-      .catch(() => { if (current) message.error('Failed to load the plan'); });
+      .catch((e) => { if (current) toastUnlessHandled(message, e, 'Failed to load the plan'); });
     return () => { current = false; };
   }, [planId, message]);
 
@@ -76,11 +94,11 @@ const HourlyProductionTab = () => {
     try {
       const loadedSheet = await getHourlySheet(slot);
       if (sheetRequest.current !== request) return;
-      setSheet(loadedSheet); setSheetSlot(slot); setOpened(true);
-    } catch {
+      setSheet(keyedSheet(loadedSheet)); setSheetSlot(slot); setOpened(true);
+    } catch (e) {
       if (sheetRequest.current !== request) return;
       setSheetFailed(true);
-      message.error('Failed to load the hourly sheet');
+      toastUnlessHandled(message, e, 'Failed to load the hourly sheet');
     }
   }, [planId, date, shiftId, message]);
 
@@ -135,7 +153,7 @@ const HourlyProductionTab = () => {
     shiftId: sheetSlot.shiftId,
     presentOperators: sheet.presentOperators,
     remarks: sheet.remarks,
-    rows: sheet.rows,
+    rows: withoutRowKeys(sheet.rows),
   }), [sheet, sheetSlot]);
 
   const handleSave = async () => {
@@ -149,12 +167,42 @@ const HourlyProductionTab = () => {
         conflicts.forEach((c) => message.error(c.message));
         return;
       }
-      setSheet(await saveHourlySheet(toPayload()));
+      setSheet(keyedSheet(await saveHourlySheet(toPayload())));
       setDirty(false);
       message.success('Hourly production saved');
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the sheet');
+      toastUnlessHandled(message, e, 'Failed to save the sheet');
     } finally { setSaving(false); }
+  };
+
+  /**
+   * Submit closes the day's sheet and Reopen opens it again (U281), each sending the version the screen
+   * read, so a sheet someone else changed meanwhile gets the conflict dialog. The answer is kept only while
+   * the same sheet is still open under the pickers.
+   */
+  const moveSheet = (target) => {
+    const submit = target === SUBMITTED;
+    const request = sheetRequest.current;
+    const { id, version } = sheet;
+    modal.confirm({
+      title: submit ? 'Submit the day\'s sheet?' : 'Reopen this sheet?',
+      content: submit
+        ? `The ${dayjs(sheetSlot.date).format('DD-MMM-YYYY')} sheet is closed for the day and its counts can no longer be changed. Reopen it to correct them.`
+        : 'Its counts can be changed and saved again. Submit it again once they are right.',
+      okText: submit ? 'Submit' : 'Reopen',
+      cancelText: 'Cancel',
+      onOk: async () => {
+        setMoving(true);
+        try {
+          const moved = await setHourlyStatus(id, target, version);
+          if (sheetRequest.current !== request) return;
+          setSheet(keyedSheet(moved));
+          message.success(submit ? 'Hourly sheet submitted' : 'Hourly sheet reopened');
+        } catch (e) {
+          toastUnlessHandled(message, e, submit ? 'Failed to submit the sheet' : 'Failed to reopen the sheet');
+        } finally { setMoving(false); }
+      },
+    });
   };
 
   const slotPickers = (
@@ -162,7 +210,7 @@ const HourlyProductionTab = () => {
       <FormSelect value={planId} style={{ width: 320 }}
         options={plans.map((p) => ({ value: p.id, label: `${p.line} · ${p.orderNo} · ${p.styleNo}` }))}
         onChange={switchSlot(setPlanId)} />
-      <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(date)}
+      <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(date)}
         onChange={switchSlot((d) => setDate(d.format('YYYY-MM-DD')))} />
       <FormSelect value={shiftId} style={{ width: 150 }} placeholder="Shift"
         options={shifts.map((s) => ({ value: s.id, label: s.name }))} onChange={switchSlot(setShiftId)} />
@@ -204,6 +252,9 @@ const HourlyProductionTab = () => {
 
   const light = TRAFFIC_COLORS[LIGHT_KEY[live?.trafficLight] ?? 'red'];
   const orderReceipts = receipts.filter((r) => r.orderId === plan.orderId);
+  // A submitted sheet shows read-only until it is reopened
+  const submitted = sheet.status === SUBMITTED;
+  const locked = readOnly || submitted;
 
   return (
     <div>
@@ -214,18 +265,36 @@ const HourlyProductionTab = () => {
             <span style={{ color: 'var(--text-secondary)' }}>Manpower:</span>
             <span>planned <strong>{sheet.plannedOperators}</strong></span>
             <span>present</span>
-            <InputNumber size="small" min={0} max={sheet.plannedOperators} value={sheet.presentOperators}
+            <InputNumber size="small" min={0} max={sheet.plannedOperators} value={sheet.presentOperators} disabled={locked}
+              name="hourly-present-operators" aria-label="Present operators"
               style={{ width: 64 }} onChange={(v) => editSheet((prev) => ({ ...prev, presentOperators: v ?? 0 }))} />
             {live?.absenteeismPct > (sheet.absenteeismAlertPct ?? 10)
               && <Tag color="red">Absenteeism {live.absenteeismPct}%</Tag>}
           </Space>
-          <ActionButton action="save" text="Save Sheet" loading={saving} onClick={handleSave} />
+          {!locked && <ActionButton action="save" text="Save Sheet" loading={saving} disabled={moving} onClick={handleSave} />}
+          {canMove && sheet.id && !submitted && (
+            <ActionButton action="send" text="Submit Sheet" loading={moving} disabled={dirty || saving}
+              tooltip={dirty ? 'Save the sheet before submitting it' : 'Close the day\'s sheet'}
+              onClick={() => moveSheet(SUBMITTED)} />
+          )}
+          {canMove && submitted && (
+            <ActionButton action="undo" text="Reopen" loading={moving} tooltip="Open the sheet again to correct its counts"
+              onClick={() => moveSheet(IN_PROGRESS)} />
+          )}
         </Space>
         <div style={{ marginTop: 8, color: 'var(--text-secondary)' }}>
           {sheet.sheetNo ? <code>{sheet.sheetNo}</code> : 'Not saved yet'}
+          {sheet.id && sheet.status && <>{' '}<SewingStatusTag status={sheet.status} /></>}
           {' · '}{plan.buyer || plan.orderNo} · {plan.unit} · Order qty {plan.totalQty} · SAM {plan.sam}
         </div>
       </Card>
+
+      {submitted && (
+        <Alert type="info" showIcon style={{ marginBottom: 16 }}
+          title={canMove
+            ? 'Submitted — this sheet is closed for the day. Reopen it to correct its counts.'
+            : 'Submitted — this sheet is closed for the day.'} />
+      )}
 
       {live && (
         <Card size="small" style={{ marginBottom: 16, borderLeft: `4px solid ${light}` }}>
@@ -270,8 +339,10 @@ const HourlyProductionTab = () => {
           ))}
       </Card>
 
-      <HourlyGrid sheet={sheet} operators={operators} operations={plan.operations || []}
-        lastOperationId={lastOperationId} targetPerDay={sheet.targetPerDay || 0} onChange={editSheet} />
+      <ConfigProvider componentDisabled={locked}>
+        <HourlyGrid sheet={sheet} operators={operators} operations={plan.operations || []}
+          lastOperationId={lastOperationId} targetPerDay={sheet.targetPerDay || 0} onChange={editSheet} />
+      </ConfigProvider>
     </div>
   );
 };

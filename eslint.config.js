@@ -12,10 +12,8 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 // antd 6.2.2 props that are deprecated, one component-scoped selector each:
 // [components, prop, replacement]. A component is `Name` or `Parent.Child`; aliases such as
 // `const { TextArea } = Input` are listed by their local name. The list is the one in
-// .claude/skills/erp-dev/references/antd6-deprecations.md plus the few that node_modules/antd/es
-// warns about and that file misses (Input's addons, Tabs indicatorSize, Breadcrumb routes,
-// ConfigProvider autoInsertSpaceInButton, Image preview class names). Re-derive both on every
-// antd upgrade.
+// .claude/skills/erp-dev/references/antd6-deprecations.md, which is transcribed from the warnings
+// in node_modules/antd/es (Input's addons included). Re-derive both on every antd upgrade.
 const SELECT_FAMILY = ['Select', 'TreeSelect', 'Cascader', 'AutoComplete']
 const PICKERS = ['DatePicker', 'DatePicker.RangePicker', 'RangePicker', 'TimePicker', 'TimePicker.RangePicker']
 const INPUTS = ['Input', 'Input.Password', 'Input.Search']
@@ -67,8 +65,7 @@ const ANTD_DEPRECATED_PROPS = [
   [['Card', 'Select', 'TreeSelect', 'Cascader'], 'bordered', 'variant'],
   [PICKERS, 'bordered', 'variant'],
   [['InputNumber', ...INPUTS, ...TEXT_AREAS], 'bordered', 'variant'],
-  // antd 6.2.2 warns for these on Input as well as InputNumber (input/Input.js), although the
-  // reference file calls Input's addons valid.
+  // antd 6.2.2 warns for these on Input as well as InputNumber (input/Input.js).
   [['InputNumber', ...INPUTS], 'addonBefore', 'prefix, or a Space.Compact group'],
   [['InputNumber', ...INPUTS], 'addonAfter', 'suffix, or a Space.Compact group'],
   [['TimePicker'], 'addon', 'renderExtraFooter'],

@@ -273,11 +273,13 @@ const PayrollRunView = () => {
                 Process Salaries
               </Button>
             )}
-            {run?.status === 'PROCESSED' && (canApprove || canUpdate) && (
-              <>
-                <Button loading={advancing} onClick={handleProcess}>Re-process</Button>
-                <Button type="primary" onClick={handleApprove}>Approve</Button>
-              </>
+            {/* Re-process is the editor's, as Process Salaries is; Approve only the approver's (the server
+                checks hr-payroll approve, so an editor was offered a button that could only fail) */}
+            {run?.status === 'PROCESSED' && canUpdate && (
+              <Button loading={advancing} onClick={handleProcess}>Re-process</Button>
+            )}
+            {run?.status === 'PROCESSED' && canApprove && (
+              <Button type="primary" onClick={handleApprove}>Approve</Button>
             )}
             {run?.status === 'APPROVED' && canCancel && (
               <Button onClick={handleReopen}>Reopen</Button>
@@ -351,6 +353,15 @@ const PayrollRunView = () => {
           description="Nothing is committed yet. Loan balances and advances update only on approval, so this run can still be re-processed."
         />
       )}
+      {run?.status === 'PROCESSED' && !canApprove && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="This run is ready for approval"
+          description="You do not have permission to approve a payroll run. Someone with the Approve right on Payroll can finalise it."
+        />
+      )}
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} sm={6}>
           <Card size="small"><Statistic title="Employees" value={run?.totalEmployees || records.length} /></Card>
@@ -399,6 +410,8 @@ const PayrollRunView = () => {
         confirmLoading={paying}
         okText="Confirm Payment"
         destroyOnHidden
+        // the form store outlives the unmounted fields, so a cancelled entry would come back (U363)
+        afterClose={() => payForm.resetFields()}
       >
         <p style={{ color: 'rgba(0,0,0,0.55)', marginTop: 0 }}>
           Records that the money has actually been transferred. A paid run cannot be changed afterwards.

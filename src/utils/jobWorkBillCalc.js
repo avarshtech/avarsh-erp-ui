@@ -99,15 +99,52 @@ export const computeTotals = (bill, lines, deductions) => {
 
 const keyOf = (type, lineId) => `${type}:${lineId ?? ''}`;
 
+const excessCharges = (bill) => r2((Number(bill.otherCharges) || 0) - (Number(bill.poOtherCharges) || 0));
+
+/**
+ * The figure a system deduction is worked out from, as the bill stands now: the money for a rejection, a rate
+ * difference or excess charges, the pieces for material damage or a shortage (whose rate is the verifier's).
+ * A line no longer on the bill gives 0.
+ */
+const currentBasis = (type, line, bill) => {
+  switch (type) {
+    case 'REJECTION_CHARGE': return line?.rejectionAmount ?? 0;
+    case 'RATE_DIFFERENCE': return line?.rateDiffAmount ?? 0;
+    case 'MATERIAL_DAMAGE': return line?.recoverableRejectQty ?? 0;
+    case 'SHORTAGE': return line?.recoverableShortQty ?? 0;
+    case 'EXCESS_CHARGES': return Math.max(0, excessCharges(bill));
+    default: return null;
+  }
+};
+
+/** What a system row was proposed from; a row stored before `basis` was kept falls back to its own figure. */
+const proposedBasis = (d) => d.basis ?? (JW_DEDUCTION_TYPES[d.type]?.basis === 'PCS' ? d.qty : d.amount);
+
+/**
+ * Confirmed system deductions whose line figures have changed since they were proposed: an invoice quantity
+ * corrected after the verifier confirmed a rejection charge, say. Their amount is out of date, so they block
+ * the bill until deductions are proposed again.
+ */
+export const staleDeductions = (bill, lines, deductions) => {
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  return deductions.filter((d) => {
+    if (d.origin !== 'SYSTEM_PROPOSED' || d.status !== 'CONFIRMED') return false;
+    const now = currentBasis(d.type, byId.get(d.lineId), bill);
+    return now != null && Math.abs(now - (Number(proposedBasis(d)) || 0)) > 0.004;
+  });
+};
+
 /**
  * "Propose deductions": a fresh proposal per line and type, from the figures as they stand. Manual rows and
  * system rows the verifier already confirmed or dropped are kept; a recovery rate keyed on an open proposal
- * survives the re-proposal.
+ * survives the re-proposal. A confirmed row whose line figures have since changed is proposed afresh (keeping
+ * its keyed rate), so its old amount never reaches the debit note.
  */
 export const proposeDeductions = (bill, lines, existing, nextId) => {
-  const kept = existing.filter((d) => d.origin === 'MANUAL' || d.status !== 'PROPOSED');
+  const stale = new Set(staleDeductions(bill, lines, existing).map((d) => d.id));
+  const kept = existing.filter((d) => !stale.has(d.id) && (d.origin === 'MANUAL' || d.status !== 'PROPOSED'));
   const ruled = new Set(kept.filter((d) => d.origin === 'SYSTEM_PROPOSED').map((d) => keyOf(d.type, d.lineId)));
-  const keyedRate = new Map(existing.filter((d) => d.origin === 'SYSTEM_PROPOSED' && d.status === 'PROPOSED')
+  const keyedRate = new Map(existing.filter((d) => d.origin === 'SYSTEM_PROPOSED' && (d.status === 'PROPOSED' || stale.has(d.id)))
     .map((d) => [keyOf(d.type, d.lineId), d.rate]));
   const out = [];
   const add = (type, line, qty, rate, amount, reason) => {
@@ -115,7 +152,7 @@ export const proposeDeductions = (bill, lines, existing, nextId) => {
     const gstTreatment = JW_DEDUCTION_TYPES[type].gst;
     const d = {
       id: nextId(), lineId: line?.id ?? null, type, qty, rate, amount: r2(amount), gstTreatment, reason,
-      remarks: '', origin: 'SYSTEM_PROPOSED', status: 'PROPOSED',
+      remarks: '', origin: 'SYSTEM_PROPOSED', status: 'PROPOSED', basis: currentBasis(type, line, bill),
     };
     out.push({ ...d, gstAmount: deductionGst(d, bill.gstRatePercent) });
   };
@@ -138,7 +175,7 @@ export const proposeDeductions = (bill, lines, existing, nextId) => {
       add('SHORTAGE', l, l.recoverableShortQty, rate, l.recoverableShortQty * rate, `${what}: ${l.recoverableShortQty} pcs never returned`);
     }
   });
-  const excess = r2((Number(bill.otherCharges) || 0) - (Number(bill.poOtherCharges) || 0));
+  const excess = excessCharges(bill);
   if (excess > 0) add('EXCESS_CHARGES', null, null, null, excess, `Other charges ${bill.otherCharges} against ${bill.poOtherCharges || 0} on the PO`);
   return [...kept, ...out];
 };
@@ -163,6 +200,11 @@ export const computeExceptions = (bill, lines, totals, deductions) => {
   }
   const open = deductions.filter((d) => d.status === 'PROPOSED').length;
   if (open) out.push(ex('DEBITS_UNCONFIRMED', SEV.BLOCK, 'Deductions to confirm or drop', `${open} proposed deduction(s) still open`));
+  const stale = staleDeductions(bill, lines, deductions).length;
+  if (stale) {
+    out.push(ex('DEBITS_OUT_OF_DATE', SEV.BLOCK, 'Confirmed deductions are out of date',
+      `${stale} confirmed deduction(s) were worked out from line figures that have since changed — propose deductions again`));
+  }
   if (Math.abs(totals.taxVariance) > DEFAULT_TOLERANCE.taxVarianceAmount) {
     out.push(ex('TAX_MISMATCH', SEV.WARN, 'GST differs from the PO rate',
       `Invoice GST ${totals.invoiceGst} against ${totals.gstComputed.total} at ${bill.gstRatePercent}%`));

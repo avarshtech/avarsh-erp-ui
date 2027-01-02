@@ -24,6 +24,9 @@ import { buildCutPanelPoColumns } from './cutPanelPoListColumns';
 
 const BASE = JOB_WORK_PO_PATH.CPP;
 const OPEN = 'OPEN';
+const CPP_FILTERS = { status: OPEN, process: undefined, vendor: undefined, poDate: null, delivery: null };
+// Page, size, search and filters live in the URL, so a PO opened, edited or saved returns to the list as it was (U177)
+const CPP_LIST_OPTIONS = { urlState: true, filterTypes: { vendor: 'number', poDate: 'dateRange', delivery: 'dateRange' } };
 
 /** The screen's filters as the server's: the job worker by id, the two date ranges as from / to. */
 const fetchPage = async ({ vendor, poDate, delivery, ...rest }) => withFlags('CPP', await listCpps({
@@ -34,9 +37,7 @@ const fetchPage = async ({ vendor, poDate, delivery, ...rest }) => withFlags('CP
 const CutPanelPoList = () => {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const list = useServerList(fetchPage,
-    { status: OPEN, process: undefined, vendor: undefined, poDate: null, delivery: null },
-    'Could not load Cut Panel POs');
+  const list = useServerList(fetchPage, CPP_FILTERS, 'Could not load Cut Panel POs', CPP_LIST_OPTIONS);
   const options = useFilterOptions(getCppFilterOptions);
   const [exporting, setExporting] = useState(false);
 

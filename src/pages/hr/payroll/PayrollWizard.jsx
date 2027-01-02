@@ -10,6 +10,7 @@ import PageHeader from '../../../components/PageHeader';
 import SalaryRecordDrawer from './SalaryRecordDrawer';
 import { hasPermission } from '../../../utils/permissions';
 import { formatRupees } from '../../../utils/formatters';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const MONTH_OPTIONS = [
   { value: 1, label: 'January' }, { value: 2, label: 'February' }, { value: 3, label: 'March' },
@@ -42,7 +43,7 @@ const PayrollWizard = () => {
   const [records, setRecords] = useState([]);
 
   useEffect(() => {
-    getActiveUnits(activeBranchId || undefined).then(setUnits).catch(() => message.error('Failed to load units'));
+    getActiveUnits(activeBranchId || undefined).then(setUnits).catch((err) => toastUnlessHandled(message, err, 'Failed to load units'));
   }, [message, activeBranchId]);
 
   // Step 1 — Initialize

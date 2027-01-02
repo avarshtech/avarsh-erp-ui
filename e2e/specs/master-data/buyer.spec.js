@@ -11,7 +11,7 @@
  *   - Shipping locations sub-list: add / edit / delete rows + sub-modal validation
  *   - Postal-code lookup (api.zippopotam.us) — network-tolerant
  *   - Edit: name locked, Update gated until dirty
- *   - View drawer sections; Delete = soft (POST active:false)
+ *   - View drawer sections; Deactivate = soft delete (DELETE /buyers/{id} sets active:false)
  *
  * Source of truth: e2e/plan/inventory-masters-core.md §1
  */
@@ -20,7 +20,6 @@ import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import {
   antTableWaitForData,
-  antPopconfirmYes,
   antDrawerClose,
 } from '../../helpers/antd-helpers.js';
 import { ensureSessionActive, goToMasterEntity } from '../../helpers/navigation.js';
@@ -391,7 +390,7 @@ test.describe.serial('Buyer — CRUD', () => {
       await antDrawerClose(page);
     });
 
-    test('Delete: soft delete via DELETE /buyers/{id}', async ({ page }) => {
+    test('Deactivate: soft delete via DELETE /buyers/{id}', async ({ page }) => {
       const seed = buyerPayload({ name: `E2E DelBuyer ${STAMP()}` });
       const { response: seedResp } = await api.post('/buyers', seed);
       expect(seedResp.ok()).toBeTruthy();
@@ -401,12 +400,13 @@ test.describe.serial('Buyer — CRUD', () => {
       await searchBuyers(page, seed.name);
       await page.locator('.ant-table-row').filter({ hasText: seed.name }).locator('.anticon-delete').click();
 
+      // The action reads Deactivate: the API's delete only sets the buyer inactive
       const [resp] = await Promise.all([
         page.waitForResponse((r) => /\/buyers\/\d+/.test(r.url()) && r.request().method() === 'DELETE'),
-        antPopconfirmYes(page),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click(),
       ]);
       expect(resp.status()).toBeLessThan(300);
-      await expect(page.locator('.ant-message').getByText(/Buyer deleted successfully/i)).toBeVisible({ timeout: 8000 });
+      await expect(page.locator('.ant-message').getByText(/Buyer deactivated/i)).toBeVisible({ timeout: 8000 });
 
       // soft delete: row disappears from the refreshed list, or remains flagged Inactive
       await antTableWaitForData(page);
@@ -414,6 +414,65 @@ test.describe.serial('Buyer — CRUD', () => {
       if (await row.count()) {
         await expect(row.first().getByText(/Inactive/i)).toBeVisible();
       }
+    });
+
+    // Owner decision on U290: a buyer is deactivated only when none of its orders is open or in progress
+    test('a buyer with an open order is not deactivated, and the screen names the order', async ({ page }) => {
+      // Oldest first: the seeded orders are in the working branch the screen searches. Orders other
+      // suites add in a second branch (the branch suite) are newer, and the screen does not see them.
+      const { data } = await api.get('/orders/search', { page: 0, size: 100, sort: 'id', direction: 'asc' });
+      const open = (data?.content || []).find((o) => o.buyerId && !['COMPLETED', 'CANCELLED'].includes(o.status));
+      test.skip(!open, 'the seed has no open order');
+      const { data: buyer } = await api.get(`/buyers/${open.buyerId}`);
+
+      let deleted = false;
+      page.on('request', (r) => { if (r.method() === 'DELETE' && /\/buyers\/\d+$/.test(r.url())) deleted = true; });
+      await searchBuyers(page, buyer.name);
+      const row = page.locator('.ant-table-row').filter({ hasText: buyer.name }).first();
+      await row.locator('.anticon-delete').click();
+      const [searched] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/orders/search') && r.request().method() === 'GET'),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click(),
+      ]);
+      // The orders the screen found: the dialog names the newest of them (and counts the rest)
+      const seen = ((await searched.json())?.content || [])
+        .filter((o) => Number(o.buyerId) === Number(buyer.id) && !['COMPLETED', 'CANCELLED'].includes(o.status));
+      expect(seen.length).toBeGreaterThan(0);
+
+      const dialog = page.locator('.ant-modal-confirm').filter({ hasText: `${buyer.name} has open orders` });
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog).toContainText(seen[0].orderNo);
+      await dialog.getByRole('button', { name: 'OK' }).click();
+      expect(deleted).toBe(false);
+      await expect(row.getByText('Active', { exact: true })).toBeVisible();
+    });
+
+    test('a deactivated buyer stays listed as Inactive and can be activated again', async ({ page }) => {
+      const seed = buyerPayload({ name: `E2E ReactBuyer ${STAMP()}` });
+      const { response, data: created } = await api.post('/buyers', seed);
+      expect(response.ok()).toBeTruthy();
+
+      await goToMasterEntity(page, 'Buyers');
+      await antTableWaitForData(page);
+      await searchBuyers(page, seed.name);
+      const row = page.locator('.ant-table-row').filter({ hasText: seed.name }).first();
+      await row.locator('.anticon-delete').click();
+      await Promise.all([
+        page.waitForResponse((r) => /\/buyers\/\d+$/.test(r.url()) && r.request().method() === 'DELETE'),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: /Deactivate/i }).click(),
+      ]);
+      await expect(row.getByText('Inactive', { exact: true })).toBeVisible();
+
+      await row.getByRole('button', { name: `Activate ${seed.name}` }).click();
+      const [saved] = await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/buyers') && r.request().method() === 'POST'),
+        page.locator('.ant-popconfirm').last().getByRole('button', { name: 'Activate', exact: true }).click(),
+      ]);
+      expect(saved.status()).toBeLessThan(300);
+      await expect(page.locator('.ant-message').getByText(/Buyer activated/i)).toBeVisible({ timeout: 8000 });
+      await expect(row.getByText('Active', { exact: true })).toBeVisible();
+      const { data: after } = await api.get(`/buyers/${created.id}`);
+      expect(after.active).toBe(true);
     });
   });
 });

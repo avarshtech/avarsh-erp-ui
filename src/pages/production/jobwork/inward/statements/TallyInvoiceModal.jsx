@@ -5,7 +5,7 @@ import {
 import dayjs from 'dayjs';
 import { recordTallyInvoice } from '../../../../../services/production/jobwork/jobWorkPrincipalReturnApi';
 import { toastUnlessHandled } from '../../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../../utils/uiConstants';
 import { fmtMoney } from '../../jwFormat';
 
 /** The accountant raised one Tally invoice for the selected returns; record its number against them. */
@@ -29,7 +29,7 @@ const TallyInvoiceModal = ({ rows, onClose, onSaved }) => {
         <Alert type="info" showIcon title={`${rows.length} return(s) of ${rows[0]?.principalName} — ${fmtMoney(total)}`}
           description={rows.map((r) => r.returnNo).join(', ')} />
         <Input name="tallyNo" placeholder="Tally invoice no." value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
-        <DatePicker name="tallyDate" style={{ width: '100%' }} format={DATE_FORMAT} allowClear={false} value={dayjs(invoiceDate)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setInvoiceDate(d.format('YYYY-MM-DD'))} />
+        <DatePicker name="tallyDate" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(invoiceDate)} disabledDate={(d) => d.isAfter(dayjs(), 'day')} onChange={(d) => setInvoiceDate(d.format('YYYY-MM-DD'))} />
       </Space>
     </Modal>
   );

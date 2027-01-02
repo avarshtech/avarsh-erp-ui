@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { App, Table, Card, Space, Input, Select, Row, Col } from 'antd';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Table, Card, Space, Input, Select, Row, Col } from 'antd';
 import {
   SearchOutlined,
   AppstoreOutlined,
@@ -10,57 +10,61 @@ import PageHeader from '../../../components/PageHeader';
 import StatCard from '../../../components/StatCard';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
+import useServerList from '../../../hooks/useServerList';
 import { getAccessoriesStock } from '../../../services/inventory/inventoryService';
 import { formatNumber } from '../../../utils/formatters';
 import getAccessoriesStockColumns from './AccessoriesStockColumns';
 import AccessoriesStockViewDrawer from './AccessoriesStockViewDrawer';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import useStoreList from '../../costing/sheet/hooks/useStoreList';
+import { getAllCategories } from '../../../services/master/masterDataService';
+import { isFabricCategory } from '../../../utils/inventoryConstants';
+import rowViewColumn from '../rowViewColumn';
 
-const CATEGORY_OPTIONS = [
-  { label: 'Buttons', value: 'Buttons' },
-  { label: 'Zippers', value: 'Zippers' },
-  { label: 'Labels', value: 'Labels' },
-  { label: 'Thread', value: 'Thread' },
-  { label: 'Elastic', value: 'Elastic' },
-  { label: 'Interlining', value: 'Interlining' },
-  { label: 'Packaging', value: 'Packaging' },
-];
+const STOCK_FILTERS = { category: undefined };
 
 const AccessoriesStockRegister = ({ embedded = false }) => {
-  const { message } = App.useApp();
   // Stock is per branch: the register follows the header switcher (X-Branch-Id)
   const { activeBranchId } = useBranch();
   const branchColumn = useBranchColumn();
 
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState([]);
   const [apiStats, setApiStats] = useState(null);
-  const [searchText, setSearchText] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState(undefined);
   const [drawer, setDrawer] = useState({ open: false, record: null });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await getAccessoriesStock({
-        search: searchText || undefined,
-        category: categoryFilter || undefined,
-      });
-      setData(res.content || []);
-      setApiStats(res.stats || null);
-    } catch {
-      message.error('Failed to load accessories stock');
-    } finally {
-      setLoading(false);
-    }
-  }, [searchText, categoryFilter, message, activeBranchId]); // eslint-disable-line react-hooks/exhaustive-deps -- refetch when the working branch (X-Branch-Id) changes
-
+  // Paged and searched on the server: the register used to show the first 25 items only, paged in the
+  // browser (U221). Stats come with each answer; only the latest request's are kept. The working branch
+  // is sent as well as the X-Branch-Id header, so a branch switch reloads the list.
+  const latestStats = useRef(0);
+  const fetchPage = useCallback(async ({ page, size, search, category }) => {
+    const mine = ++latestStats.current;
+    const res = await getAccessoriesStock({ page: page - 1, size, search, category: category || undefined, branchId: activeBranchId ?? undefined });
+    if (mine === latestStats.current) setApiStats(res.stats || null);
+    return res;
+  }, [activeBranchId]);
+  const list = useServerList(fetchPage, STOCK_FILTERS, 'Failed to load accessories stock', { pageSize: 25 });
+  const { goToFirstPage } = list;
+  const lastBranch = useRef(activeBranchId);
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (lastBranch.current === activeBranchId) return;
+    lastBranch.current = activeBranchId;
+    goToFirstPage();
+  }, [activeBranchId, goToFirstPage]);
 
-  const columns = useMemo(() => [...branchColumn, ...getAccessoriesStockColumns()], [branchColumn]);
+  const columns = useMemo(() => [
+    ...branchColumn,
+    ...getAccessoriesStockColumns(),
+    rowViewColumn((record) => setDrawer({ open: true, record }), (r) => r.variantCode || r.itemCode),
+  ], [branchColumn]);
+
+  // A stock row keeps its item's category name (GRN and opening stock alike), so the filter offers the
+  // non-fabric categories of the item master; a fixed list of seven names matched few of them (U240).
+  const [categories] = useStoreList('categories', getAllCategories);
+  const categoryOptions = useMemo(() => [...new Set(categories
+    .map((c) => c.name)
+    .filter((name) => name && !isFabricCategory(name)))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({ label: name, value: name })), [categories]);
 
   // Stats sourced from the paginated response. See
   // AccessoriesStockService.search() for the server-side computation.
@@ -82,16 +86,27 @@ const AccessoriesStockRegister = ({ embedded = false }) => {
 
       <Card>
         <Space wrap style={{ marginBottom: 16 }}>
-          <Input placeholder="Search items..." prefix={<SearchOutlined />} style={{ width: 250 }} value={searchText} onChange={(e) => setSearchText(e.target.value)} allowClear />
-          <Select placeholder="Category" style={{ width: 160 }} allowClear options={CATEGORY_OPTIONS} value={categoryFilter} onChange={setCategoryFilter} />
+          <Input
+            name="accessories-stock-search"
+            aria-label="Search accessories stock"
+            placeholder="Item / variant code, description, GRN or batch no., style, order, supplier"
+            title="Searches item and variant code, description, GRN or opening batch number, style, order no. and supplier"
+            prefix={<SearchOutlined />}
+            style={{ width: 420 }}
+            value={list.searchText}
+            onChange={(e) => list.setSearchText(e.target.value)}
+            allowClear
+          />
+          <Select aria-label="Category" placeholder="Category" style={{ width: 160 }} allowClear options={categoryOptions} value={list.filters.category} onChange={list.setFilter('category')} />
         </Space>
         <Table
           rowKey="id"
           columns={columns}
-          dataSource={data}
-          loading={loading}
-          scroll={{ x: 1370 }}
-          pagination={getTablePagination({ pageSize: 25 }, 'items')}
+          dataSource={list.rows}
+          loading={list.loading}
+          onChange={list.onTableChange}
+          scroll={{ x: 1460 }}
+          pagination={getTablePagination({ ...list.pagination, total: list.total }, 'items')}
           onRow={(record) => ({
             onClick: () => setDrawer({ open: true, record }),
             style: { cursor: 'pointer' },

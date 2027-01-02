@@ -27,11 +27,10 @@ const BonusRunView = () => {
   const [run, setRun] = useState(null);
   const [records, setRecords] = useState([]);
 
-  const canUpdate = hasPermission('hr-bonus', 'update');
-  const canApprove = hasPermission('hr-bonus', 'approve') || canUpdate;
-  // hr-bonus declares cancel and nothing checked it, because there was
-  // nothing to cancel until now.
-  const canCancel = hasPermission('hr-bonus', 'cancel') || canUpdate;
+  // Each move is offered only with its own right, the one the server checks: the update right
+  // let an editor see Approve and Cancel Run, which could only fail with a 403.
+  const canApprove = hasPermission('hr-bonus', 'approve');
+  const canCancel = hasPermission('hr-bonus', 'cancel');
   // Marking a run paid is the payer's right, not the editor's
   const canPay = hasPermission('hr-bonus', 'pay');
 
@@ -168,8 +167,10 @@ const BonusRunView = () => {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          title="Calculated but not approved"
-          description="The amounts below are provisional. Approve the run to finalise them."
+          title={canApprove ? 'Calculated but not approved' : 'This run is ready for approval'}
+          description={canApprove
+            ? 'The amounts below are provisional. Approve the run to finalise them.'
+            : 'The amounts below are provisional. You do not have permission to approve a bonus run. Someone with the Approve right on Bonus can finalise it.'}
         />
       )}
       {run?.status === 'APPROVED' && (

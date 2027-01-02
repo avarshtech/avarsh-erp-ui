@@ -7,6 +7,8 @@ import { getTablePagination } from '../../../utils/paginationConfig';
 import { listGarmentIssues, getOrders } from '../../../services/production/sewingService';
 import SewingStatusTag from './SewingStatusTag';
 import GarmentIssueDrawer from './GarmentIssueDrawer';
+import { SEWING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.4 — size-wise issuance to the floor with running balances. */
 const GarmentIssueList = () => {
@@ -15,13 +17,14 @@ const GarmentIssueList = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const canAdd = can(SEWING, 'add');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [issues, ords] = await Promise.all([listGarmentIssues(), getOrders()]);
       setRows(issues); setOrders(ords);
-    } catch { message.error('Failed to load garment issues'); } finally { setLoading(false); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load garment issues'); } finally { setLoading(false); }
   }, [message]);
 
   useEffect(() => { load(); }, [load]);
@@ -59,8 +62,8 @@ const GarmentIssueList = () => {
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
-        <span style={{ color: 'var(--text-secondary)' }}>Over-issuance beyond order quantity needs Production Manager approval; zero balance notifies the merchandiser.</span>
-        <ActionButton action="create" text="New Garment Issue" onClick={() => setDrawerOpen(true)} />
+        <span style={{ color: 'var(--text-secondary)' }}>Over-issuance beyond order quantity is allowed, and those sizes show in red; zero balance notifies the merchandiser.</span>
+        {canAdd && <ActionButton action="create" text="New Garment Issue" onClick={() => setDrawerOpen(true)} />}
       </Space>
       <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}
         scroll={{ x: 1290 }} pagination={getTablePagination({ pageSize: 10 }, 'issues')}

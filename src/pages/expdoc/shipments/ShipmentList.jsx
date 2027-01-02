@@ -183,6 +183,9 @@ const ShipmentList = () => {
           setViewId(null);
           navigate(`/export-docs/shipments/edit/${record.id}`);
         }}
+        // Reopened in the dialog: the page is read again behind it, as after a delete (same page, filters and
+        // order), so its row is current in place when the dialog closes
+        onReopened={() => fetchData()}
         canUpdate={canUpdate}
       />
     </div>

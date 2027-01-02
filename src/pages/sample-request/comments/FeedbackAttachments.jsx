@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { App, Upload, Button, Space, Typography } from 'antd';
 import { UploadOutlined, DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
 import { downloadStoredFile } from '../../../services/core/fileService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -26,8 +27,8 @@ const FeedbackAttachments = ({ stored = [], pending = [], setPending, readOnly =
   const handleDownload = useCallback(async (file) => {
     try {
       await downloadStoredFile(file);
-    } catch {
-      message.error(`Failed to download ${file.originalFilename || 'the attachment'}`);
+    } catch (e) {
+      toastUnlessHandled(message, e, `Failed to download ${file.originalFilename || 'the attachment'}`);
     }
   }, [message]);
 

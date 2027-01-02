@@ -9,10 +9,13 @@ const OVERRIDE_TAG = { REQUESTED: ['warning', 'Override requested'], AUTHORISED:
 
 /**
  * PO qty of one grid line (FR-13, VR-11/15): the offending cell turns red and says by how
- * much it exceeds the balance, with the override request beside it (§18.2).
+ * much it exceeds the balance, with the override request beside it (§18.2). An override
+ * smaller than the current excess no longer covers the line, so the cell is red again and
+ * offers a new request for the whole excess.
  */
-export const QtyCell = memo(function QtyCell({ line, balance, editable, override, canRequest, onChange, onRequest }) {
+export const QtyCell = memo(function QtyCell({ line, balance, editable, override: lineOverride, canRequest, onChange, onRequest }) {
   const excess = Number(line.poQty || 0) - balance;
+  const override = lineOverride && Number(lineOverride.excessQty) >= excess ? lineOverride : null;
   return (
     <div>
       <InputNumber

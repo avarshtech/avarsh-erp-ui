@@ -17,6 +17,7 @@ import {
   INVOICE_TYPES, INVOICE_TYPE_LABELS, INVOICE_TYPE_SERIES,
 } from '../../../utils/sampleRequestConstants';
 import { printSampleInvoice } from '../../../utils/sampleInvoicePdfGenerator';
+import { invoiceTotal } from '../../../utils/sampleInvoiceAmounts';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { hasPermission } from '../../../utils/permissions';
 import useCompanyProfile, { withExportingBranch } from './useCompanyProfile';
@@ -199,14 +200,16 @@ const SampleInvoiceForm = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, dispatchId, message]);
 
+  // The company profile's defaults for a new invoice. They are set directly, not through patch(): they are
+  // not the user's edits, so a brand-new invoice is not dirty, and Close or a type switch asks nothing.
   useEffect(() => {
     if (!loading && profile.exporterCountry && inv && !id) {
-      patch({ countryOfOrigin: profile.exporterCountry });
+      setInv((prev) => ({ ...prev, countryOfOrigin: profile.exporterCountry }));
     }
     // Exporter's Ref defaults to the IEC number and is saved with the invoice, so a
     // later change to the company profile does not rewrite it; the user may override it.
     if (!loading && profile.extra?.iecNumber && inv && !id && inv.exporterRef == null) {
-      patch({ exporterRef: profile.extra.iecNumber });
+      setInv((prev) => ({ ...prev, exporterRef: profile.extra.iecNumber }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, profile.exporterCountry]);
@@ -284,7 +287,7 @@ const SampleInvoiceForm = () => {
     }));
     setStep(0);
     fetchEligible(type)
-      .catch(() => message.error('Failed to load eligible SRs'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load eligible SRs'))
       .finally(() => setSelecting(false));
   }, [fetchEligible, message]);
 
@@ -316,8 +319,8 @@ const SampleInvoiceForm = () => {
     return {
       totalQty,
       ratesMissing,
-      declaredValue: ratesMissing ? null
-        : lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.rate) || 0), 0),
+      // The sum of the lines rounded half-up to 2 decimals, exactly as printed
+      declaredValue: ratesMissing ? null : invoiceTotal(lines),
     };
   }, [inv]);
 

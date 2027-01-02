@@ -6,6 +6,7 @@ import { FormSelect } from '../../../components/form';
 import { STAIN_TYPES } from '../../../utils/finishingConstants';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveSpotWash } from '../../../services/production/finishingService';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -55,7 +56,7 @@ const SpotWashDrawer = ({ open, orders, employees, onClose, onSaved }) => {
         </div>
         <div>
           <FieldLabel>Date</FieldLabel>
-          <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(form.date)} onChange={(d) => patch({ date: d.format('YYYY-MM-DD') })} />
+          <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(form.date)} onChange={(d) => patch({ date: d.format('YYYY-MM-DD') })} />
         </div>
         <div>
           <FieldLabel>Stain Type</FieldLabel>

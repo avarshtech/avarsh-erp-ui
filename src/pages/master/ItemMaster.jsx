@@ -1,13 +1,13 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Card, Table, Button, Input, InputNumber, Select, Tag, Space, Modal, Form, Row, Col,
-  Spin, App, Divider, Badge, Checkbox, Typography, Empty, Tooltip, Alert,
+  Spin, App, Divider, Badge, Checkbox, Typography, Tooltip, Alert,
   Drawer, Descriptions, Skeleton, ConfigProvider,
 } from 'antd';
 import {
   PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined,
   CloseOutlined, SaveOutlined, ExclamationCircleOutlined, EyeOutlined,
-  ClearOutlined, AppstoreOutlined, FileImageOutlined, CheckOutlined, LoadingOutlined,
+  ClearOutlined, AppstoreOutlined, FileImageOutlined, LoadingOutlined,
 } from '@ant-design/icons';
 import { ActionButton } from '../../components/buttons';
 import EmptyState from '../../components/EmptyState';
@@ -17,7 +17,7 @@ import {
 import useServerList from '../../hooks/useServerList';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
-import { COLOR_PALETTE, getColorHex } from '../../utils/colorConstants';
+import { getColorHex } from '../../utils/colorConstants';
 import { getPresetFactor, formatConversionLabel } from '../../utils/uomConversions';
 import PantoneColorInput from '../../components/PantoneColorInput';
 import PantoneColorSwatch from '../../components/PantoneColorSwatch';
@@ -28,6 +28,13 @@ import dayjs from 'dayjs';
 
 import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
+import UsageDetails from './UsageDetails';
+import { removeVariant } from './item/itemVariants';
+import { optionsByAttributeId, takesOptions } from './item/attributeOptions';
+import AttributeOptionSelect from './item/AttributeOptionSelect';
+import ExistingItemDialog from './item/ExistingItemDialog';
+import { typedDetails } from './item/existingItemChoice';
+import { toastUnlessHandled } from '../../utils/apiError';
 const { Text } = Typography;
 
 const MODULE_ID = 'items';
@@ -56,102 +63,6 @@ const withItemUoms = (typeUoms, item) => {
     .filter(([id]) => id != null && !options.some((u) => String(u.id) === String(id)))
     .forEach(([id, symbol, name]) => options.push({ id, symbol, name }));
   return options;
-};
-
-// Color Picker Component
-const ColorPicker = ({ value, onChange, placeholder }) => {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  
-  const filteredColors = useMemo(() => {
-    if (!search) return COLOR_PALETTE;
-    return COLOR_PALETTE.filter((c) =>
-      c.name.toLowerCase().includes(search.toLowerCase())
-    );
-  }, [search]);
-  
-  const selectedColor = COLOR_PALETTE.find(
-    (c) => c.name.toLowerCase() === (value || '').toLowerCase()
-  );
-
-  const handleSelect = (colorName) => {
-    onChange(colorName);
-    setOpen(false);
-    setSearch('');
-  };
-
-  return (
-    <Select
-      open={open}
-      onOpenChange={setOpen}
-      value={value || undefined}
-      placeholder={placeholder || 'Select Color'}
-      allowClear
-      onClear={() => onChange('')}
-      style={{ width: '100%' }}
-      popupRender={() => (
-        <div style={{ padding: 8 }}>
-          <Input name="searchColors"
-            placeholder="Search colors..."
-            prefix={<SearchOutlined />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ marginBottom: 8 }}
-          />
-          <div style={{ maxHeight: 200, overflowY: 'auto' }}>
-            {filteredColors.length > 0 ? (
-              filteredColors.map((color) => (
-                <div
-                  key={color.name}
-                  onClick={() => handleSelect(color.name)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '6px 8px',
-                    cursor: 'pointer',
-                    borderRadius: 4,
-                    background: value?.toLowerCase() === color.name.toLowerCase() ? '#e6f4ff' : 'transparent',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#f0f0f0'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = value?.toLowerCase() === color.name.toLowerCase() ? '#e6f4ff' : 'transparent'}
-                >
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      width: 20,
-                      height: 20,
-                      borderRadius: 4,
-                      background: color.hex,
-                      border: '1px solid rgba(0,0,0,0.15)',
-                    }}
-                  />
-                  <span>{color.name}</span>
-                </div>
-              ))
-            ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No colors found" />
-            )}
-          </div>
-        </div>
-      )}
-      options={selectedColor ? [{ value: selectedColor.name, label: (
-        <Space>
-          <span
-            style={{
-              display: 'inline-block',
-              width: 16,
-              height: 16,
-              borderRadius: 3,
-              background: selectedColor.hex,
-              border: '1px solid rgba(0,0,0,0.1)',
-            }}
-          />
-          {selectedColor.name}
-        </Space>
-      ) }] : []}
-    />
-  );
 };
 
 // Saved variants leave with a classifier change on an item being edited: they are marked inactive and
@@ -193,7 +104,9 @@ const ItemMaster = () => {
   } = list;
 
   // Filters (use global store for master lists)
-  const { categories: storeCategories, subCategories: storeSubCategories, itemTypes: storeItemTypes, invalidateCache } = useStore();
+  const { categories: storeCategories, subCategories: storeSubCategories, itemTypes: storeItemTypes, invalidateCache, attributes: storeAttributes } = useStore();
+  // The Dropdown and Multi-Select attributes' options, from the attribute list (the item types carry none) (U295)
+  const attributeOptions = useMemo(() => optionsByAttributeId(storeAttributes), [storeAttributes]);
   const [subcategories, setSubcategories] = useState([]);
   const [itemTypes, setItemTypes] = useState([]);
   const selectedCategory = listFilters.categoryId;
@@ -238,6 +151,11 @@ const ItemMaster = () => {
   const [selectedItemId, setSelectedItemId] = useState(null);
   // True while looking up whether an item already exists for the chosen classifier triple.
   const [existingLookupLoading, setExistingLookupLoading] = useState(false);
+  // { item, typed }: the item that already holds the new item's combination, until the user says what to do with it.
+  const [existingChoice, setExistingChoice] = useState(null);
+  const lookupSeq = useRef(0); // the latest lookup; an answer to an earlier one, or to a closed form, is dropped
+  // The existing item was opened only to add a variant to it: its own details stay locked.
+  const [addingVariant, setAddingVariant] = useState(false);
 
   const isEditMode = !!selectedItem;
 
@@ -245,7 +163,7 @@ const ItemMaster = () => {
   // and new variants change, and its used variants keep their name and attributes. An unused item can
   // change anything. The fields stay locked until the answer arrives, and if it never does.
   const [usage, setUsage] = useState(null);
-  const keyLocked = isEditMode && !(usage && !usage.inUse);
+  const keyLocked = isEditMode && (addingVariant || !(usage && !usage.inUse));
   const usedVariantIds = useMemo(() => new Set(usage?.usedVariantIds || []), [usage]);
   const isVariantLocked = (variant) => variant?.id != null && usedVariantIds.has(variant.id);
   const loadUsage = (itemId) => {
@@ -346,13 +264,6 @@ const ItemMaster = () => {
       });
 
       try {
-        // Delete old image first if replacing
-        if (old._existingImage?.fileId) {
-          await deleteFile(old._existingImage.fileId).catch((err) =>
-            console.error('Failed to delete old image:', err),
-          );
-        }
-
         const result = await uploadFile(file, {
           module: 'ITEM_VARIANT',
           entity: 'ITEM_VARIANT',
@@ -361,6 +272,12 @@ const ItemMaster = () => {
         });
 
         const uploaded = result?.data || result;
+        // The old image goes only once the new one is stored: deleted first, a failed upload lost it (U297)
+        if (old._existingImage?.fileId) {
+          await deleteFile(old._existingImage.fileId).catch((err) =>
+            console.error('Failed to delete old image:', err),
+          );
+        }
         setVariants((prev) => {
           const updated = [...prev];
           updated[variantIndex] = {
@@ -376,7 +293,7 @@ const ItemMaster = () => {
         message.success('Image uploaded successfully');
       } catch (err) {
         console.error('Failed to upload variant image:', err);
-        message.error('Image upload failed. Please try again.');
+        toastUnlessHandled(message, err, 'Image upload failed. Please try again.');
         // Revert the preview
         URL.revokeObjectURL(previewUrl);
         setVariants((prev) => {
@@ -445,7 +362,7 @@ const ItemMaster = () => {
         message.success('Image removed successfully');
       } catch (err) {
         console.error('Failed to delete variant image:', err);
-        message.error('Failed to remove image. Please try again.');
+        toastUnlessHandled(message, err, 'Failed to remove image. Please try again.');
         // Revert — re-download will be needed but at least restore the metadata
         setVariants((prev) => {
           const updated = [...prev];
@@ -486,13 +403,13 @@ const ItemMaster = () => {
     const results = await Promise.all(
       variantsWithIds.map(async (v) => {
         try {
-          const files = await getFilesByEntity('ITEM_VARIANT', v.id);
+          const files = await getFilesByEntity('ITEM_VARIANT', v.id, { silent: true });
           const imageFile = (files || []).find((f) =>
             ['IMAGE', 'PHOTO'].includes(f.fileCategory),
           );
           if (!imageFile) return null;
 
-          const blob = await downloadFileAsBlob(imageFile.fileId);
+          const blob = await downloadFileAsBlob(imageFile.fileId, { silent: true });
           const previewUrl = URL.createObjectURL(blob);
           return { variantId: v.id, imageFile, previewUrl };
         } catch (err) {
@@ -586,7 +503,7 @@ const ItemMaster = () => {
       return data;
     } catch (error) {
       console.error('Failed to fetch item metadata:', error);
-      message.error('Failed to load form data');
+      toastUnlessHandled(message, error, 'Failed to load form data');
       return [];
     } finally {
       setMetaDataLoading(false);
@@ -622,80 +539,14 @@ const ItemMaster = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSubcategory, storeItemTypes]);
 
-  // Load an existing item into the form. The server allows one item per
-  // Category + Sub-Category + Item Type, so picking an occupied triple switches
-  // the form into edit mode instead of failing the save with a duplicate error.
-  const doApplySelectedItem = (item) => {
-    if (!item) return;
-
-    setSelectedItem(item);
-    setSelectedItemId(item.id);
-    loadUsage(item.id);
-    form.setFieldsValue({
-      categoryId: item.categoryId?.toString(),
-      subCategoryId: item.subCategoryId?.toString(),
-      itemTypeId: item.itemTypeId?.toString(),
-      uomId: item.uomId?.toString(),
-      secondaryUomId: item.secondaryUomId?.toString() || undefined,
-      uomConversionFactor: item.uomConversionFactor != null ? Number(item.uomConversionFactor) : undefined,
-      hsnCode: item.hsnCode || '',
-      description: item.description || '',
-      defaultAllowance: item.defaultAllowance != null ? Number(item.defaultAllowance) : undefined,
-      isActive: item.isActive ?? true,
-    });
-
-    // Populate cascading dropdowns
-    const categoryId = parseInt(item.categoryId);
-    const subCategoryId = parseInt(item.subCategoryId);
-    const itemTypeId = parseInt(item.itemTypeId);
-
-    const category = metaData.find((c) => c.id === categoryId);
-    if (category) {
-      setFormSubcategories(category.subCategories || []);
-      const subcategory = category.subCategories?.find((sc) => sc.id === subCategoryId);
-      if (subcategory) {
-        setFormItemTypes(subcategory.itemTypes || []);
-        const itemType = subcategory.itemTypes?.find((it) => it.id === itemTypeId);
-        if (itemType) {
-          setFormAttributes(itemType.attributes || []);
-          setFormUomOptions(withItemUoms(itemType.uoms, item));
-
-          // Load variants
-          if (item.variants && Array.isArray(item.variants) && item.variants.length > 0) {
-            const loadedVariants = item.variants.map((variant) => {
-              const variantObj = {
-                id: variant.id,
-                itemId: variant.itemId,
-                variantName: variant.variantName || '',
-                variantCode: variant.variantCode || '',
-                isActive: variant.isActive ?? true,
-              };
-              if (variant.attributes && typeof variant.attributes === 'object') {
-                (itemType.attributes || []).forEach((attr) => {
-                  variantObj[attr.id] = resolveAttributeValue(variant.attributes, attr);
-                });
-              }
-              return variantObj;
-            });
-            setVariants(loadedVariants);
-            const firstActiveIdx = loadedVariants.findIndex((v) => v.isActive !== false);
-            setActiveVariantIndex(firstActiveIdx >= 0 ? firstActiveIdx : 0);
-          } else {
-            setVariants([{ isActive: true, variantName: '' }]);
-            setActiveVariantIndex(0);
-          }
-        }
-      }
-    }
-
-    setUnsavedChanges(false);
-  };
-
-  // Look up the single item allowed for a Category + Sub-Category + Item Type triple.
-  // Found -> load it for editing; not found -> stay in create mode.
+  // The server allows one item per Category + Sub-Category + Item Type. When the new item's three already have
+  // one, ask what the user meant (ExistingItemDialog); nothing is loaded into the form until they choose.
   const lookupExistingItem = useCallback(
     async ({ categoryId, subCategoryId, itemTypeId }) => {
       if (!categoryId || !subCategoryId || !itemTypeId) return;
+      lookupSeq.current += 1;
+      const seq = lookupSeq.current;
+      const isCurrent = () => seq === lookupSeq.current && String(form.getFieldValue('itemTypeId')) === String(itemTypeId);
       setExistingLookupLoading(true);
       try {
         const res = await searchItems({
@@ -704,22 +555,17 @@ const ItemMaster = () => {
           itemTypeId: parseInt(itemTypeId),
           size: 1,
         });
-        const existing = (res?.data?.content || res?.data || res?.content || [])[0];
-        if (existing) {
-          const full = await getItemById(existing.id);
-          doApplySelectedItem(full?.data || full || existing);
-          message.info('An item already exists for this combination — loaded it for editing.');
-        }
+        const found = (res?.data?.content || res?.data || res?.content || [])[0];
+        if (!found || !isCurrent()) return;
+        const full = await getItemById(found.id);
+        if (isCurrent()) setExistingChoice({ item: full?.data || full || found, typed: typedDetails(form.getFieldsValue()) });
       } catch (error) {
         console.error('Existing item lookup failed:', error);
       } finally {
-        setExistingLookupLoading(false);
+        if (seq === lookupSeq.current) setExistingLookupLoading(false);
       }
     },
-    // doApplySelectedItem is a stable render-scoped closure over form + metaData;
-    // metaData is the only value that changes what it does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [metaData, form, message]
+    [form]
   );
 
   // Form Category Change Handler
@@ -802,7 +648,7 @@ const ItemMaster = () => {
           setActiveVariantIndex(0);
         }
         // The classifier triple is now complete. Only one item may exist per
-        // Category + Sub-Category + Item Type, so load the existing one for editing
+        // Category + Sub-Category + Item Type, so ask what to do with the existing one
         // rather than letting the user fill the form and hit a duplicate error on save.
         // An item being corrected stays itself; the server refuses a taken triple on save.
         if (!isEditMode) {
@@ -840,8 +686,8 @@ const ItemMaster = () => {
     fetchMetaData().then(() => setFormReady(true));
   };
 
-  // Open Edit Modal
-  const handleEdit = (item) => {
+  // Open Edit Modal; with addVariant, on a blank variant of the item and with its own details locked
+  const handleEdit = (item, { addVariant: onBlankVariant = false } = {}) => {
     if (!canView && !canUpdate) {
       message.warning('You do not have permission to view item details');
       return;
@@ -849,17 +695,35 @@ const ItemMaster = () => {
     setSelectedItem(item);
     setSelectedItemId(item.id);
     loadUsage(item.id);
+    setAddingVariant(onBlankVariant);
     setFormReady(false);
     setModalOpen(true);
     setUnsavedChanges(false);
     fetchMetaData().then((metaDataList) => {
       initializeEditForm(item, metaDataList);
+      // An item without variants already opens on a blank one
+      if (onBlankVariant && item.variants?.length > 0) {
+        setVariants((prev) => [...prev, { isActive: true, variantName: '' }]);
+        setActiveVariantIndex(item.variants.length);
+      }
       setFormReady(true);
       // Load variant images in background after form is rendered
       if (item.variants && Array.isArray(item.variants) && item.variants.length > 0) {
         loadVariantImages(item.variants);
       }
     });
+  };
+
+  // The user's answers to ExistingItemDialog
+  const openExisting = (options) => {
+    const { item } = existingChoice;
+    setExistingChoice(null);
+    handleEdit(item, options);
+  };
+  const keepNewItem = () => {
+    setExistingChoice(null);
+    form.setFieldValue('itemTypeId', undefined);
+    handleFormItemTypeChange(undefined);
   };
 
   // Open View Drawer
@@ -876,14 +740,14 @@ const ItemMaster = () => {
         // Phase 1: Fetch metadata for all variants to discover which have images
         variantsWithIds.forEach(async (v) => {
           try {
-            const files = await getFilesByEntity('ITEM_VARIANT', v.id);
+            const files = await getFilesByEntity('ITEM_VARIANT', v.id, { silent: true });
             const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
             if (!img) return; // No image — no spinner, no entry
 
             // Phase 2: Only now mark this variant as loading (it has an image)
             setDrawerVariantImages((prev) => ({ ...prev, [v.id]: 'loading' }));
 
-            const blob = await downloadFileAsBlob(img.fileId);
+            const blob = await downloadFileAsBlob(img.fileId, { silent: true });
             const url = URL.createObjectURL(blob);
             setDrawerVariantImages((prev) => ({ ...prev, [v.id]: url }));
           } catch {
@@ -977,6 +841,9 @@ const ItemMaster = () => {
   };
 
   const handleAfterClose = () => {
+    lookupSeq.current += 1;
+    setExistingLookupLoading(false);
+    setAddingVariant(false);
     // Clean up blob URLs to prevent memory leaks
     variants.forEach((v) => {
       if (v._imagePreviewUrl) URL.revokeObjectURL(v._imagePreviewUrl);
@@ -1080,28 +947,16 @@ const ItemMaster = () => {
       URL.revokeObjectURL(variantToDelete._imagePreviewUrl);
     }
 
-    if (variantToDelete.id) {
-      // Soft delete
-      setVariants((prev) => {
-        const updated = [...prev];
-        updated[indexToDelete] = { ...updated[indexToDelete], isActive: false };
-        return updated;
-      });
-    } else {
-      // Hard delete (new variant)
-      setVariants((prev) => prev.filter((_, idx) => idx !== indexToDelete));
-    }
+    // A saved variant is marked inactive, an unsaved one dropped; the next tab is found in the new list
+    const { variants: next, activeIndex } = removeVariant(variants, indexToDelete);
+    setVariants(next);
 
     setUnsavedChanges(true);
 
     setDuplicateVariantIndex(null);
 
-    // Find next active variant
-    const remainingActive = variants
-      .map((v, idx) => (idx !== indexToDelete && v.isActive !== false ? idx : -1))
-      .filter((idx) => idx !== -1);
-    if (remainingActive.length > 0) {
-      setActiveVariantIndex(remainingActive[0]);
+    if (activeIndex >= 0) {
+      setActiveVariantIndex(activeIndex);
     }
   };
 
@@ -1255,18 +1110,6 @@ const ItemMaster = () => {
       }
     }
 
-    // Validate variant name length: at least 5 characters (special chars allowed).
-    for (let i = 0; hasVariantSection && i < variants.length; i++) {
-      const variant = variants[i];
-      if (variant.isActive === false) continue;
-      const enteredName = (variant.variantName || '').trim();
-      if (enteredName.length < 5) {
-        message.error('Variant name must be at least 5 characters');
-        setActiveVariantIndex(i);
-        return;
-      }
-    }
-
     // Check for duplicate variants (attributes)
     const duplicateCheck = checkDuplicateVariants();
     if (duplicateCheck.isDuplicate) {
@@ -1415,14 +1258,25 @@ const ItemMaster = () => {
       reloadItems();
     };
     if (info?.inUse) {
-      const where = `It is used in ${info.usages.join(', ')}.`;
+      // The documents by the numbers their own lists show, so they can be found and dealt with first.
+      const where = (
+        <>
+          <div>It is used in:</div>
+          <UsageDetails details={info.details} />
+        </>
+      );
       if (record.isActive === false) {
-        modal.info({ title: `${record.itemCode} cannot be deleted`, content: `${where} It is already inactive.` });
+        modal.info({
+          title: `${record.itemCode} cannot be deleted`,
+          width: 560,
+          content: <>{where}<div>Delete or change those first. It is already inactive.</div></>,
+        });
         return;
       }
       modal.confirm({
         title: `${record.itemCode} cannot be deleted`,
-        content: `${where} Inactivate it instead?`,
+        width: 560,
+        content: <>{where}<div>Delete or change those first, or inactivate the item now.</div></>,
         okText: 'Inactivate',
         cancelText: 'Cancel',
         onOk: async () => {
@@ -1471,6 +1325,15 @@ const ItemMaster = () => {
 
     if (isColorAttribute) {
       return <PantoneColorInput value={value} onChange={handleChange} placeholder={`Enter ${attr.attributeName} code`} />;
+    }
+
+    // A Dropdown or Multi-Select is picked from its options (U295); one with none keeps the free text below
+    const options = attributeOptions.get(attr.id);
+    if (takesOptions(type) && options?.length) {
+      return (
+        <AttributeOptionSelect id={`variant-attribute-${attr.id}`} multiple={type === 'multiselect'} options={options}
+          value={value} onChange={handleChange} placeholder={`Select ${attr.attributeName}`} />
+      );
     }
 
     switch (type) {
@@ -1729,7 +1592,7 @@ const ItemMaster = () => {
 
       {/* Item Form Modal */}
       <Modal
-        title={isEditMode ? `Edit Item - ${selectedItem?.itemCode || ''}` : 'Add Item'}
+        title={isEditMode ? `${addingVariant ? 'Add Variant' : 'Edit Item'} - ${selectedItem?.itemCode || ''}` : 'Add Item'}
         open={modalOpen}
         onCancel={handleModalClose}
         afterClose={handleAfterClose}
@@ -1737,7 +1600,7 @@ const ItemMaster = () => {
         footer={
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              {isEditMode && canDelete && (
+              {isEditMode && canDelete && !addingVariant && (
                 <Tooltip title={usage?.inUse ? 'A used item cannot be deleted. Untick Active to inactivate it.' : undefined}>
                   <Button danger icon={<DeleteOutlined />} disabled={!usage || usage.inUse} onClick={() => handleDeleteRequest(selectedItem)}>
                     Delete
@@ -1843,13 +1706,29 @@ const ItemMaster = () => {
           </div>
         ) : (
           <Form form={form} layout="vertical" onFinish={handleSubmit} onValuesChange={() => setUnsavedChanges(true)}>
-            {isEditMode && usage?.inUse && (
+            {addingVariant && (
               <Alert
                 type="info"
                 showIcon
                 style={{ marginBottom: 16 }}
-                title={usage.failed ? 'Could not check where this item is used, so it is locked' : `This item is used in ${usage.usages.join(', ')}`}
-                description="Only new variants and Active can be changed, and variants already used keep their name and attributes. It cannot be deleted: untick Active to inactivate it."
+                title={`Adding a variant to ${selectedItem?.itemCode || 'the existing item'}`}
+                description="The item's own details are locked here. To change them, close this and edit the item from the list."
+              />
+            )}
+            {isEditMode && !addingVariant && usage?.inUse && (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 16 }}
+                title={usage.failed ? 'Could not check where this item is used, so it is locked' : 'This item is used in:'}
+                description={(
+                  <>
+                    <UsageDetails details={usage.details} />
+                    Only new variants and Active can be changed, and variants already used keep their name and
+                    attributes. To delete the item, delete or change those documents first; or untick Active to
+                    inactivate it.
+                  </>
+                )}
               />
             )}
             <Row gutter={16}>
@@ -1944,14 +1823,16 @@ const ItemMaster = () => {
                   name="secondaryUomId"
                   label="Secondary UOM"
                   tooltip="The lower unit this item is consumed in, used for BOM consumption"
-                  // Required when creating. Editing locks the field, so an older fabric saved without
-                  // one must still save — otherwise its variants could never be added to or changed.
+                  // Required when creating only. An older fabric saved without one must still save,
+                  // or its variants could never be added to or changed. Keyed on edit mode, not on
+                  // keyLocked: an unused item opens unlocked, and the rule then blocked its save with
+                  // an error on a field scrolled out of view.
                   rules={[
-                    { required: isFabricCategory && !keyLocked, message: 'Secondary UOM is required for fabric items' },
+                    { required: isFabricCategory && !isEditMode, message: 'Secondary UOM is required for fabric items' },
                   ]}
                 >
                     <Select
-                      placeholder={isFabricCategory ? 'Select Secondary UOM (required)' : 'Select Secondary UOM (optional)'}
+                      placeholder={isFabricCategory && !isEditMode ? 'Select Secondary UOM (required)' : 'Select Secondary UOM (optional)'}
                       allowClear={!isFabricCategory}
                       disabled={keyLocked || !form.getFieldValue('itemTypeId')}
                       onChange={handleUomPairChange}
@@ -2026,7 +1907,7 @@ const ItemMaster = () => {
                 below sets isActive explicitly rather than relying on handleAdd's setFieldsValue. */}
             {isEditMode && (
               <Form.Item name="isActive" label="Active" valuePropName="checked">
-                <Checkbox>Is Active</Checkbox>
+                <Checkbox disabled={addingVariant}>Is Active</Checkbox>
               </Form.Item>
             )}
 
@@ -2137,6 +2018,7 @@ const ItemMaster = () => {
                             value={variants[activeVariantIndex]?.variantName || ''}
                             placeholder="e.g. Single Jersey 180 GSM Navy"
                             maxLength={255}
+                            autoFocus={addingVariant}
                             onChange={(e) => updateVariantField(activeVariantIndex, 'variantName', e.target.value)}
                           />
                         </Form.Item>
@@ -2497,6 +2379,17 @@ const ItemMaster = () => {
           </>
         )}
       </Drawer>
+
+      <ExistingItemDialog
+        existing={existingChoice}
+        attributes={formAttributes}
+        canView={canView}
+        canUpdate={canUpdate}
+        onOpen={() => openExisting()}
+        onAddVariant={() => openExisting({ addVariant: true })}
+        onOtherType={() => { keepNewItem(); form.focusField('itemTypeId'); }}
+        onCancel={keepNewItem}
+      />
     </div>
   );
 };

@@ -8,6 +8,7 @@ import { getFabricQCById } from '../../../services/inventory/inventoryService';
 import FabricQCList from './FabricQCList';
 import TrimsQCList from './TrimsQCList';
 import QCViewModal from './QCViewModal';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * Quality Control landing page — segmented tab switcher between Fabric and Accessories.
@@ -43,7 +44,7 @@ const QualityControlPage = () => {
         setActiveSegment(qc.type === 'Accessories' ? 'Trims' : 'Fabric');
         setDeepLinkQc(qc);
       })
-      .catch(() => message.error('QC inspection not found'));
+      .catch((e) => toastUnlessHandled(message, e, 'QC inspection not found'));
     searchParams.delete('viewId');
     setSearchParams(searchParams, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

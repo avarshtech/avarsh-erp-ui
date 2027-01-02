@@ -13,7 +13,8 @@ export default function VoiceRecorder({ onRecorded, disabled }) {
   const rec = useWavRecorder({ maxSeconds: 300, onRecorded });
   const recording = rec.status === 'recording';
   const status = recording ? `${clock(rec.seconds)} / ${clock(rec.maxSeconds)}`
-    : rec.status === 'processing' ? 'Preparing the recording…' : 'Tap to start talking';
+    : rec.status === 'starting' ? 'Starting the microphone…'
+      : rec.status === 'processing' ? 'Preparing the recording…' : 'Tap to start talking';
 
   return (
     <Flex vertical align="center" gap={12} style={{ padding: '8px 0' }}>
@@ -22,7 +23,7 @@ export default function VoiceRecorder({ onRecorded, disabled }) {
         type="primary" danger={recording} shape="circle" style={{ width: 80, height: 80 }}
         icon={recording ? <BorderOutlined style={{ fontSize: 26 }} /> : <AudioOutlined style={{ fontSize: 30 }} />}
         aria-label={recording ? 'Stop recording' : 'Start recording'}
-        loading={rec.status === 'processing'} disabled={disabled}
+        loading={rec.status === 'processing' || rec.status === 'starting'} disabled={disabled}
         onClick={recording ? rec.stop : rec.start}
       />
       <Text strong aria-live="polite">{status}</Text>

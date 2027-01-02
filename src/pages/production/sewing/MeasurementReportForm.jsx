@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Space, Spin, Table, InputNumber, Input, Tag, DatePicker, Button, Upload, Alert } from 'antd';
+import { App, Card, ConfigProvider, Space, Spin, Table, InputNumber, Input, Tag, DatePicker, Button, Upload, Alert } from 'antd';
 import { FileExcelOutlined, PlusOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -8,7 +8,6 @@ import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useSewingMasters from '../../../hooks/useSewingMasters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
-import { searchEmployees } from '../../../services/hr/employeeService';
 import { uploadFile } from '../../../services/core/fileService';
 import { hasPermission } from '../../../utils/permissions';
 import { pointStatus, measurementResult } from '../../../utils/sewingCalc';
@@ -16,6 +15,11 @@ import {
   getMeasurement, saveMeasurement, getOrders, getMeasurementOpeningPoints,
 } from '../../../services/production/sewingService';
 import MeasurementChartUpload from './MeasurementChartUpload';
+import { SEWING, can } from '../shared/productionRights';
+import useInspectorPicker from './useInspectorPicker';
+import { rowKeyOf, withRowKey, withRowKeys, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -39,10 +43,11 @@ const MeasurementReportForm = () => {
   const { selectOrder, defaultOrderId } = useModuleSelection('sewing');
   const [report, setReport] = useState(null);
   const [orders, setOrders] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [chartOpen, setChartOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // A report is saved, new or edited, with one POST: without add it opens read-only
+  const readOnly = !can(SEWING, 'add');
 
   const stageOptions = options('MEASUREMENT_STAGE');
 
@@ -50,15 +55,13 @@ const MeasurementReportForm = () => {
     (async () => {
       setLoading(true);
       try {
-        const [record, ords, staff] = await Promise.all([
+        const [record, ords] = await Promise.all([
           isEdit ? getMeasurement(id) : Promise.resolve(null),
           getOrders(),
-          searchEmployees({ status: 'ACTIVE', size: 200 }),
         ]);
         setOrders(ords);
-        setEmployees(staff.content);
         const first = ords.find((o) => o.id === defaultOrderId(ords));
-        setReport(record || {
+        setReport(record ? { ...record, points: withRowKeys(record.points) } : {
           orderId: first?.id,
           stage: null,
           size: first?.sizes?.[0],
@@ -67,7 +70,7 @@ const MeasurementReportForm = () => {
           points: [],
           photos: [],
         });
-      } catch { message.error('Failed to load the report'); } finally { setLoading(false); }
+      } catch (e) { toastUnlessHandled(message, e, 'Failed to load the report'); } finally { setLoading(false); }
     })();
     // The remembered order only seeds a new record; it must not reload the
     // form when another screen in the module changes the selection mid-edit.
@@ -81,6 +84,7 @@ const MeasurementReportForm = () => {
   }, [report, stageOptions]);
 
   const order = useMemo(() => orders.find((o) => o.id === report?.orderId), [orders, report?.orderId]);
+  const inspectors = useInspectorPicker(report?.inspectorId, report?.inspector);
 
   const patch = useCallback((p) => setReport((prev) => ({ ...prev, ...p })), []);
   const setPoint = useCallback((idx, field, val) => {
@@ -91,16 +95,18 @@ const MeasurementReportForm = () => {
   const loadPoints = useCallback(async (orderId, size) => {
     if (!orderId || !size) return;
     try {
-      const points = await getMeasurementOpeningPoints(orderId, size);
+      const points = withRowKeys(await getMeasurementOpeningPoints(orderId, size));
       patch({ points });
       if (!points.length) message.warning('No measurement chart uploaded for this style yet');
-    } catch { message.error('Failed to load the measurement chart'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load the measurement chart'); }
   }, [patch, message]);
 
+  // The one place a size's chart is loaded: a new report's first size, and any size picked later (its
+  // points are cleared first). A saved report opens with its own points, so nothing is loaded over them.
   useEffect(() => {
-    if (isEdit || !report?.orderId || !report?.size || report.points.length) return;
+    if (!report?.orderId || !report?.size || report.points.length) return;
     loadPoints(report.orderId, report.size);
-  }, [isEdit, report?.orderId, report?.size, report?.points?.length, loadPoints]);
+  }, [report?.orderId, report?.size, report?.points?.length, loadPoints]);
 
   const summary = useMemo(() => measurementResult(report?.points || []), [report?.points]);
 
@@ -159,21 +165,23 @@ const MeasurementReportForm = () => {
         module: 'PRODUCTION', entity: 'SEW_MEASUREMENT_REPORT',
         entityId: report?.id, fileCategory: 'PHOTO',
       });
-      patch({ photos: [...(report.photos || []), { fileId: stored.id, fileName: stored.originalFilename || file.name }] });
+      // Appended to the report as it is when the upload lands: two uploads at once both keep their photo
+      const photo = { fileId: stored.id, fileName: stored.originalFilename || file.name };
+      setReport((prev) => ({ ...prev, photos: [...(prev.photos || []), photo] }));
     } catch { message.error(`Failed to upload ${file.name}`); }
     return false;
-  }, [report, patch, message]);
+  }, [report?.id, message]);
 
   const handleSave = async () => {
     if (!report.inspectorId) return message.warning('Select the inspector');
     if (!report.points.length) return message.warning('Load or add at least one measurement point');
     setSaving(true);
     try {
-      const saved = await saveMeasurement(report);
+      const saved = await saveMeasurement({ ...report, points: withoutRowKeys(report.points) });
       message.success(`${saved.reportNo} saved — overall ${saved.result.replace('_', ' ')}`);
       navigate('/production/sewing?tab=measurement');
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the report');
+      toastUnlessHandled(message, e, 'Failed to save the report');
     } finally { setSaving(false); }
   };
 
@@ -193,77 +201,79 @@ const MeasurementReportForm = () => {
               Upload Measurement Chart
             </Button>
           )}
-          <ActionButton action="save" text="Save Report" loading={saving} onClick={handleSave} />
+          {!readOnly && <ActionButton action="save" text="Save Report" loading={saving} onClick={handleSave} />}
         </Space>
       </PageHeader>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large" wrap align="end">
-          <div>
-            <FieldLabel>Order</FieldLabel>
-            <FormSelect value={report.orderId} style={{ width: 240 }} disabled={isEdit}
-              options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
-              onChange={(v) => {
-                const o = orders.find((x) => x.id === v);
-                selectOrder(o);
-                patch({ orderId: v, size: o?.sizes?.[0], points: [] });
-              }} />
-          </div>
-          <div>
-            <FieldLabel>Stage</FieldLabel>
-            <FormSelect value={report.stage} style={{ width: 180 }} options={stageOptions}
-              onChange={(v) => patch({ stage: v })} />
-          </div>
-          <div>
-            <FieldLabel>Size (from the order&apos;s size run)</FieldLabel>
-            <FormSelect value={report.size} style={{ width: 110 }}
-              options={(order?.sizes || []).map((s) => ({ value: s, label: s }))}
-              onChange={(v) => { patch({ size: v, points: [] }); loadPoints(report.orderId, v); }} />
-          </div>
-          <div>
-            <FieldLabel>Date</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(report.reportDate)}
-              onChange={(d) => patch({ reportDate: d.format('YYYY-MM-DD') })} />
-          </div>
-          <div>
-            <FieldLabel>Inspector (employee master)</FieldLabel>
-            <FormSelect value={report.inspectorId} style={{ width: 220 }} placeholder="Select inspector" showSearch
-              optionFilterProp="label"
-              options={employees.map((e) => ({ value: e.id, label: `${e.fullName} (${e.employeeNo})` }))}
-              onChange={(v) => patch({ inspectorId: v })} />
-          </div>
-          {summary.failCount > 0 && <Tag color="red" style={{ fontSize: 13 }}>{summary.failCount} point(s) out of tolerance — QA review</Tag>}
-        </Space>
-      </Card>
+      <ConfigProvider componentDisabled={readOnly}>
+        <Card style={{ marginBottom: 16 }}>
+          <Space size="large" wrap align="end">
+            <div>
+              <FieldLabel>Order</FieldLabel>
+              <FormSelect value={report.orderId} style={{ width: 240 }} disabled={isEdit || readOnly}
+                options={orders.map((o) => ({ value: o.id, label: `${o.orderNo} · ${o.styleNo}` }))}
+                onChange={(v) => {
+                  const o = orders.find((x) => x.id === v);
+                  selectOrder(o);
+                  patch({ orderId: v, size: o?.sizes?.[0], points: [] });
+                }} />
+            </div>
+            <div>
+              <FieldLabel>Stage</FieldLabel>
+              <FormSelect value={report.stage} style={{ width: 180 }} options={stageOptions}
+                onChange={(v) => patch({ stage: v })} />
+            </div>
+            <div>
+              <FieldLabel>Size (from the order&apos;s size run)</FieldLabel>
+              <FormSelect value={report.size} style={{ width: 110 }}
+                options={(order?.sizes || []).map((s) => ({ value: s, label: s }))}
+                onChange={(v) => patch({ size: v, points: [] })} />
+            </div>
+            <div>
+              <FieldLabel>Date</FieldLabel>
+              <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(report.reportDate)}
+                onChange={(d) => patch({ reportDate: d.format('YYYY-MM-DD') })} />
+            </div>
+            <div>
+              <FieldLabel>Inspector (employee master)</FieldLabel>
+              <FormSelect value={report.inspectorId} style={{ width: 220 }} placeholder="Select inspector"
+                options={inspectors.options} loading={inspectors.loading}
+                onSearch={inspectors.onSearch} onOpenChange={inspectors.onOpenChange}
+                onChange={(v) => { inspectors.remember(v); patch({ inspectorId: v ?? null }); }} />
+            </div>
+            {summary.failCount > 0 && <Tag color="red" style={{ fontSize: 13 }}>{summary.failCount} point(s) out of tolerance — QA review</Tag>}
+          </Space>
+        </Card>
 
-      <Card title={`Measurement Points — ${order?.styleNo || ''} · Size ${report.size || '—'}`}
-        extra={<Tag color={summary.result === 'APPROVED' ? 'green' : summary.result === 'NOT_APPROVED' ? 'red' : 'orange'}>
-          {summary.result.replace('_', ' ')}
-        </Tag>}>
-        {report.points.length === 0 && (
-          <Alert type="warning" showIcon style={{ marginBottom: 12 }}
-            title="No measurement chart for this style and size"
-            description="Upload the buyer's chart above, or add the points by hand below." />
-        )}
-        <Table rowKey={(r) => report.points.indexOf(r)} size="small" columns={columns}
-          dataSource={report.points} pagination={false} scroll={{ x: 920 }} />
-        <Button icon={<PlusOutlined />} size="small" style={{ marginTop: 12 }}
-          onClick={() => patch({ points: [...report.points, { point: '', spec: null, tolerance: 0.5, actual: null, remarks: '', manual: true }] })}>
-          Add Measurement Point
-        </Button>
-      </Card>
+        <Card title={`Measurement Points — ${order?.styleNo || ''} · Size ${report.size || '—'}`}
+          extra={<Tag color={summary.result === 'APPROVED' ? 'green' : summary.result === 'NOT_APPROVED' ? 'red' : 'orange'}>
+            {summary.result.replace('_', ' ')}
+          </Tag>}>
+          {report.points.length === 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+              title="No measurement chart for this style and size"
+              description="Upload the buyer's chart above, or add the points by hand below." />
+          )}
+          <Table rowKey={rowKeyOf} size="small" columns={columns}
+            dataSource={report.points} pagination={false} scroll={{ x: 920 }} />
+          <Button icon={<PlusOutlined />} size="small" style={{ marginTop: 12 }}
+            onClick={() => patch({ points: [...report.points, withRowKey({ point: '', spec: null, tolerance: 0.5, actual: null, remarks: '', manual: true })] })}>
+            Add Measurement Point
+          </Button>
+        </Card>
 
-      <Card title="Reference Images (measurement photos / defects)" size="small" style={{ marginTop: 16 }}>
-        <Upload
-          listType="picture-card"
-          accept="image/*"
-          fileList={(report.photos || []).map((p) => ({ uid: p.fileId, name: p.fileName, status: 'done' }))}
-          beforeUpload={handlePhoto}
-          onRemove={(file) => patch({ photos: report.photos.filter((p) => p.fileId !== file.uid) })}
-        >
-          <div><PlusOutlined /><div style={{ marginTop: 6 }}>Add Image</div></div>
-        </Upload>
-      </Card>
+        <Card title="Reference Images (measurement photos / defects)" size="small" style={{ marginTop: 16 }}>
+          <Upload
+            listType="picture-card"
+            accept="image/*"
+            fileList={(report.photos || []).map((p) => ({ uid: p.fileId, name: p.fileName, status: 'done' }))}
+            beforeUpload={handlePhoto}
+            onRemove={(file) => patch({ photos: report.photos.filter((p) => p.fileId !== file.uid) })}
+          >
+            <div><PlusOutlined /><div style={{ marginTop: 6 }}>Add Image</div></div>
+          </Upload>
+        </Card>
+      </ConfigProvider>
 
       <MeasurementChartUpload open={chartOpen} styleNo={order?.styleNo}
         onClose={() => setChartOpen(false)}

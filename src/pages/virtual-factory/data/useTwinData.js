@@ -18,7 +18,9 @@ const fresh = () => ({ raw: {}, sources: {}, written: {}, prev: null, seen: new 
  * load still in flight from the old branch is dropped instead of reading as a flood of events.
  */
 export const useTwinData = (rules) => {
-  const [state, setState] = useState({ raw: {}, sources: {}, clock: null, events: [], loading: true, version: 0 });
+  const [state, setState] = useState({
+    raw: {}, sources: {}, clock: null, events: [], loading: true, version: 0, error: null, progress: null,
+  });
   const store = useRef(fresh());
   const shift = useRef(null);
   const rulesRef = useRef(rules);
@@ -36,23 +38,34 @@ export const useTwinData = (rules) => {
       });
       return shift.current;
     };
-    const result = await loadSources(SOURCES.filter((s) => tiers.includes(s.tier)), { ...clock, shiftId });
-    const s = store.current;
-    if (s.epoch !== epoch) return;
-    Object.assign(s, mergeLoad(s, result, seq));
-    const snapshot = buildSnapshot(s.raw, clock, rulesRef.current, { sources: s.sources, demo: DEMO });
-    const events = diffSnapshots(s.prev, snapshot, rulesRef.current).filter((e) => !s.seen.has(e.id));
-    events.forEach((e) => s.seen.add(e.id));
-    s.prev = snapshot;
-    setState((prev) => ({
-      raw: s.raw, sources: s.sources, clock, loading: false, version: prev.version + 1,
-      events: events.length ? [...prev.events, ...events].slice(-KEEP_EVENTS) : prev.events,
-    }));
+    const sources = SOURCES.filter((s) => tiers.includes(s.tier));
+    // Until the floor has been drawn once, the spinner says how many sources have answered
+    const onSettled = () => setState((prev) => (prev.clock ? prev
+      : { ...prev, progress: { done: Math.min((prev.progress?.done || 0) + 1, SOURCES.length), total: SOURCES.length } }));
+    // Never rejects: a load that fails says so on the floor (Retry) instead of leaving it opening forever
+    try {
+      const result = await loadSources(sources, { ...clock, shiftId }, { onSettled });
+      const s = store.current;
+      if (s.epoch !== epoch) return;
+      Object.assign(s, mergeLoad(s, result, seq));
+      const snapshot = buildSnapshot(s.raw, clock, rulesRef.current, { sources: s.sources, demo: DEMO });
+      const events = diffSnapshots(s.prev, snapshot, rulesRef.current).filter((e) => !s.seen.has(e.id));
+      events.forEach((e) => s.seen.add(e.id));
+      s.prev = snapshot;
+      setState((prev) => ({
+        raw: s.raw, sources: s.sources, clock, loading: false, version: prev.version + 1, error: null, progress: null,
+        events: events.length ? [...prev.events, ...events].slice(-KEEP_EVENTS) : prev.events,
+      }));
+    } catch (error) {
+      if (store.current.epoch !== epoch) return;
+      setState((prev) => ({ ...prev, loading: false, progress: null, error: error?.message || 'The factory data could not be read' }));
+    }
   }, []);
 
   /** Forget everything (a branch switch): loads still in flight belong to the old epoch and are dropped. */
   const reset = useCallback(() => {
     store.current = { ...fresh(), epoch: store.current.epoch + 1 };
+    setState((prev) => (prev.clock ? prev : { ...prev, progress: null, error: null, loading: true }));
   }, []);
 
   return { ...state, load, reset };

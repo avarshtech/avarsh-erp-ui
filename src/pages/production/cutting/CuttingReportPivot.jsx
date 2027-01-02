@@ -5,6 +5,9 @@ import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import { CUTTING_BY_OPTIONS } from '../../../utils/cuttingConstants';
 import { addReportLay, listMarkersForPo, listLayAudits } from '../../../services/production/cuttingService';
+import { CUTTING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 /**
  * FR-05 pivot — rows are lays, columns are sizes. Recording a lay now starts
@@ -14,6 +17,7 @@ import { addReportLay, listMarkersForPo, listLayAudits } from '../../../services
 const CuttingReportPivot = ({ report, onLayAdded }) => {
   const { message } = App.useApp();
   const [modalOpen, setModalOpen] = useState(false);
+  const canAdd = can(CUTTING, 'add');
   const [draft, setDraft] = useState(null);
   const [markers, setMarkers] = useState([]);
   const [lays, setLays] = useState([]);
@@ -97,13 +101,13 @@ const CuttingReportPivot = ({ report, onLayAdded }) => {
       setModalOpen(false);
       onLayAdded();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to record the cut lay');
+      toastUnlessHandled(message, e, 'Failed to record the cut lay');
     }
   };
 
   return (
     <Card title="Size-wise Cutting (ratio-based per lay)"
-      extra={<Button icon={<PlusOutlined />} size="small" onClick={openModal}>Record Lay Cut</Button>}>
+      extra={canAdd ? <Button icon={<PlusOutlined />} size="small" onClick={openModal}>Record Lay Cut</Button> : null}>
       <Table rowKey="key" size="small" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 800 }}
         rowClassName={(r) => (r.frozen ? 'ant-table-row-selected' : '')} />
       <Modal
@@ -127,10 +131,10 @@ const CuttingReportPivot = ({ report, onLayAdded }) => {
                 options={markerLays.map((l) => ({ value: l.id, label: `${l.layRef} · ${dayjs(l.layDate).format('DD-MMM')}` }))}
                 onChange={(v) => {
                   const l = markerLays.find((x) => x.id === v);
-                  setDraft((d) => ({ ...d, layAuditId: v, layNo: l?.layNo, date: l?.date ?? d.date, plies: l?.plies ?? d.plies }));
+                  setDraft((d) => ({ ...d, layAuditId: v, layNo: l?.layNo, date: l?.layDate ?? d.date, plies: l?.plies ?? d.plies }));
                 }} />
               <span>Height<InputNumber size="small" min={1} value={draft.plies} style={{ width: 80, marginLeft: 6 }} onChange={(v) => setDraft((d) => ({ ...d, plies: v }))} /></span>
-              <DatePicker size="small" format="DD-MMM-YYYY" allowClear={false} value={dayjs(draft.date)} onChange={(d) => setDraft((x) => ({ ...x, date: d.format('YYYY-MM-DD') }))} />
+              <DatePicker size="small" format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(draft.date)} onChange={(d) => setDraft((x) => ({ ...x, date: d.format('YYYY-MM-DD') }))} />
               <FormSelect size="small" value={draft.cutBy} style={{ width: 120 }}
                 options={CUTTING_BY_OPTIONS.map((o) => ({ value: o, label: o }))} onChange={(v) => setDraft((d) => ({ ...d, cutBy: v }))} />
               {draft.cutBy === 'Contractor' && (

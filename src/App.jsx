@@ -16,6 +16,7 @@ import UpdateOverlay from './components/UpdateOverlay';
 import NotificationPermissionPrompt from './components/NotificationPermissionPrompt';
 import ProtectedRoute from './components/ProtectedRoute';
 import PermissionRoute from './components/PermissionRoute';
+import ErrorBoundary from './components/ErrorBoundary';
 const Login = lazyRoute(() => import('./pages/auth/Login'));
 const Dashboard = lazyRoute(() => import('./pages/Dashboard'));
 const OrderList = lazyRoute(() => import('./pages/orders/OrderList'));
@@ -59,6 +60,10 @@ const CuttingPoList = lazyRoute(() => import('./pages/po/cutting/CuttingPoList')
 const CuttingPoForm = lazyRoute(() => import('./pages/po/cutting/CuttingPoForm'));
 const WorkOrderList = lazyRoute(() => import('./pages/po/workorder/WorkOrderList'));
 const WorkOrderForm = lazyRoute(() => import('./pages/po/workorder/WorkOrderForm'));
+// Work Order Print and Trims Card (CR-WOP-001)
+const WoDocList = lazyRoute(() => import('./pages/po/workorderdocs/WoDocList'));
+const WoDocWorkspace = lazyRoute(() => import('./pages/po/workorderdocs/WoDocWorkspace'));
+const WoDocSettingsPage = lazyRoute(() => import('./pages/po/workorderdocs/WoDocSettingsPage'));
 const FinishingPoList = lazyRoute(() => import('./pages/po/finishing/FinishingPoList'));
 const FinishingPoGenerateWizard = lazyRoute(() => import('./pages/po/finishing/FinishingPoGenerateWizard'));
 const FinishingPoForm = lazyRoute(() => import('./pages/po/finishing/FinishingPoForm'));
@@ -111,6 +116,7 @@ const ReportListPage = lazyRoute(() => import('./pages/reports/ReportListPage'))
 const ReportBuilderPage = lazyRoute(() => import('./pages/reports/ReportBuilderPage'));
 const SavedReportsPage = lazyRoute(() => import('./pages/reports/SavedReportsPage'));
 const AiChatPage = lazyRoute(() => import('./pages/reports/AiChatPage'));
+const OrderPnlPage = lazyRoute(() => import('./pages/reports/OrderPnlPage'));
 // HR & Payroll (lazy-loaded)
 const HrDashboard = lazyRoute(() => import('./pages/hr/HrDashboard'));
 const EmployeeList = lazyRoute(() => import('./pages/hr/employee/EmployeeList'));
@@ -265,6 +271,9 @@ const ThemedApp = () => {
       <GlobalMessageEmitter />
       <UpdatePrompt />
       <UpdateOverlay />
+      {/* A render error in the login page, the layout or a provider below is caught here, in the
+          app's theme, instead of unmounting everything to a white page. */}
+      <ErrorBoundary>
       <StoreProvider>
         <BrowserRouter>
           <LiveActivityFeedProvider>
@@ -331,6 +340,9 @@ const ThemedApp = () => {
             <Route path="purchase-orders/work-order/list" element={<PermissionRoute module="work-order" operation="view"><Suspense fallback={<PageSkeleton />}><WorkOrderList /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/work-order/new" element={<PermissionRoute module="work-order" operation="add"><Suspense fallback={<PageSkeleton />}><WorkOrderForm /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/work-order/edit/:id" element={<PermissionRoute module="work-order" operation="update"><Suspense fallback={<PageSkeleton />}><WorkOrderForm /></Suspense></PermissionRoute>} />
+            <Route path="purchase-orders/work-order-docs/list" element={<PermissionRoute module="work-order-docs" operation="view"><Suspense fallback={<PageSkeleton />}><WoDocList /></Suspense></PermissionRoute>} />
+            <Route path="purchase-orders/work-order-docs/work-order/:workOrderId" element={<PermissionRoute module="work-order-docs" operation="view"><Suspense fallback={<PageSkeleton />}><WoDocWorkspace /></Suspense></PermissionRoute>} />
+            <Route path="purchase-orders/work-order-docs/settings" element={<PermissionRoute module="work-order-docs" operation="view"><Suspense fallback={<PageSkeleton />}><WoDocSettingsPage /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/finishing-po/list" element={<PermissionRoute module="finishing-po" operation="view"><Suspense fallback={<PageSkeleton />}><FinishingPoList /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/finishing-po/new" element={<PermissionRoute module="finishing-po" operation="add"><Suspense fallback={<PageSkeleton />}><FinishingPoGenerateWizard /></Suspense></PermissionRoute>} />
             <Route path="purchase-orders/finishing-po/edit/:id" element={<PermissionRoute module="finishing-po" operation="update"><Suspense fallback={<PageSkeleton />}><FinishingPoForm /></Suspense></PermissionRoute>} />
@@ -433,9 +445,7 @@ const ThemedApp = () => {
             <Route path="inventory/opening-stock/accessories/:id" element={<PermissionRoute module="opening-stock" operation="view"><Suspense fallback={<PageSkeleton />}><OpeningStockBatchForm batchType="ACCESSORIES" /></Suspense></PermissionRoute>} />
             <Route path="inventory/issue" element={<PermissionRoute module="inventory-issue" operation="view"><Suspense fallback={<PageSkeleton />}><MaterialIssuePage /></Suspense></PermissionRoute>} />
             <Route path="inventory/issue/fabric/new" element={<PermissionRoute module="inventory-issue" operation="add"><Suspense fallback={<PageSkeleton />}><FabricIssueForm /></Suspense></PermissionRoute>} />
-            <Route path="inventory/issue/fabric/:id" element={<PermissionRoute module="inventory-issue" operation="update"><Suspense fallback={<PageSkeleton />}><FabricIssueForm /></Suspense></PermissionRoute>} />
             <Route path="inventory/issue/accessories/new" element={<PermissionRoute module="inventory-issue" operation="add"><Suspense fallback={<PageSkeleton />}><AccessoriesIssueForm /></Suspense></PermissionRoute>} />
-            <Route path="inventory/issue/accessories/:id" element={<PermissionRoute module="inventory-issue" operation="update"><Suspense fallback={<PageSkeleton />}><AccessoriesIssueForm /></Suspense></PermissionRoute>} />
             {/* Sample issues: fabric and trims are separate documents against one SR; the first of either is the only Submitted → In Production trigger */}
             <Route path="inventory/issue/sample/fabric/new" element={<PermissionRoute module="inventory-issue" operation="add"><Suspense fallback={<PageSkeleton />}><SampleFabricIssueForm /></Suspense></PermissionRoute>} />
             <Route path="inventory/issue/sample/trims/new" element={<PermissionRoute module="inventory-issue" operation="add"><Suspense fallback={<PageSkeleton />}><SampleTrimsIssueForm /></Suspense></PermissionRoute>} />
@@ -543,6 +553,8 @@ const ThemedApp = () => {
             <Route path="reports/list" element={<PermissionRoute module="reports" operation="view"><Suspense fallback={<Spin />}><ReportListPage /></Suspense></PermissionRoute>} />
             <Route path="reports/builder/:id" element={<PermissionRoute module="reports" operation="view"><Suspense fallback={<Spin />}><ReportBuilderPage /></Suspense></PermissionRoute>} />
             <Route path="reports/saved" element={<PermissionRoute module="reports" operation="view"><Suspense fallback={<Spin />}><SavedReportsPage /></Suspense></PermissionRoute>} />
+            {/* The report runs on the costing key (API ReportSourceAccess order_profitability) */}
+            <Route path="reports/order-pnl" element={<PermissionRoute module="costing" operation="view"><Suspense fallback={<Spin />}><OrderPnlPage /></Suspense></PermissionRoute>} />
             <Route path="reports/ai-chat" element={<PermissionRoute module="ai-assistant" operation="view"><Suspense fallback={<Spin />}><AiChatPage /></Suspense></PermissionRoute>} />
           </Route>
 
@@ -552,16 +564,20 @@ const ThemedApp = () => {
         </LiveActivityFeedProvider>
       </BrowserRouter>
     </StoreProvider>
+      </ErrorBoundary>
       </AntdApp>
   </ConfigProvider>
   );
 };
 
 function App() {
+  // The outermost catch, for an error in the theme or the AntD providers themselves.
   return (
-    <ThemeProvider>
-      <ThemedApp />
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <ThemedApp />
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }
 

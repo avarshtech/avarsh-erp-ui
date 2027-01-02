@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   App, Card, Row, Col, Select, DatePicker, Input, Button, Space, Empty, Spin,
-  Descriptions, Modal, Typography,
+  Descriptions, Typography,
 } from 'antd';
 import { SaveOutlined, CheckCircleFilled, PrinterOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -15,11 +15,13 @@ import { generateReturnDcPdf } from '../../../utils/returnToSupplierPdfGenerator
 import { formatCurrency } from '../../../utils/formatters';
 import { RETURN_TYPE, RETURN_TYPE_LABEL } from '../../../utils/returnToSupplierConstants';
 import ReturnItemsTable from './ReturnItemsTable';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { Text } = Typography;
 
 const ReturnToSupplierForm = ({ returnType, onSaved }) => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
 
   const [loadingPOs, setLoadingPOs] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
@@ -46,7 +48,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
         const data = await listPOsWithPendingReturns(returnType);
         if (!cancelled) setPos(data);
       } catch (e) {
-        if (!cancelled) message.error(e?.response?.data?.message || 'Failed to load POs');
+        if (!cancelled) toastUnlessHandled(message, e, 'Failed to load POs');
       } finally {
         if (!cancelled) setLoadingPOs(false);
       }
@@ -65,7 +67,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
       const allKeys = data.map((row) => rowKey(row, returnType));
       setSelectedRowKeys(allKeys);
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to load rejected items');
+      toastUnlessHandled(message, e, 'Failed to load rejected items');
     } finally {
       setLoadingItems(false);
     }
@@ -106,7 +108,8 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
         items,
       });
 
-      Modal.confirm({
+      // From App.useApp(), so the dialog follows the app's theme (U246)
+      modal.confirm({
         title: 'Return Saved Successfully',
         icon: <CheckCircleFilled style={{ color: 'var(--color-success, #52c41a)' }} />,
         content: (
@@ -119,7 +122,10 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
         okText: 'Print Return DC',
         okButtonProps: { icon: <PrinterOutlined /> },
         cancelText: 'Close',
-        onOk: () => generateReturnDcPdf(result).catch(() => message.error('Failed to print Return DC')),
+        // A blocked pop-up is said, not left to look like nothing happened (U247)
+        onOk: () => generateReturnDcPdf(result)
+          .then((printed) => { if (printed === false) message.warning('Allow pop-ups to print the Return DC'); })
+          .catch((e) => toastUnlessHandled(message, e, 'Failed to print Return DC')),
       });
 
       // Reset form + bubble up for history refresh
@@ -129,7 +135,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
       setRemarks('');
       onSaved?.();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save return');
+      toastUnlessHandled(message, e, 'Failed to save return');
     } finally {
       setSaving(false);
     }
@@ -160,7 +166,7 @@ const ReturnToSupplierForm = ({ returnType, onSaved }) => {
             <DatePicker
               value={returnDate}
               onChange={(d) => setReturnDate(d || dayjs())}
-              format="DD-MMM-YYYY"
+              format={DATE_INPUT_FORMATS}
               allowClear={false}
               style={{ width: '100%' }}
             />

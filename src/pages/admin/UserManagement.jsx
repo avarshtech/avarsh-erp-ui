@@ -18,6 +18,7 @@ import StatusBadge from '../../components/StatusBadge';
 import PageHeader from '../../components/PageHeader';
 import EmptyState from '../../components/EmptyState';
 import { formatDate } from '../../utils/formatters';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { getTablePagination } from '../../utils/paginationConfig';
 import { MODAL_WIDTHS } from '../../utils/uiConstants';
 import { NEW_PASSWORD_RULES } from '../../utils/passwordPolicy';
@@ -51,6 +52,9 @@ const UserManagement = () => {
 
   const currentUser = getCurrentUser();
   const isAdmin = currentUser?.role ? isAdminRole(currentUser.role) : false;
+  const editingSelf = !!editingUser && !!currentUser
+    && ((!!editingUser.username && editingUser.username === currentUser.username)
+      || (editingUser.id != null && String(editingUser.id) === String(currentUser.id)));
   const { isMultiBranch, branches } = useBranch();
 
   const fetchUsers = useCallback(async () => {
@@ -60,8 +64,7 @@ const UserManagement = () => {
       const userData = Array.isArray(response) ? response : (response.content || response.data || []);
       setUsers(userData);
     } catch (error) {
-      console.error('Error fetching users:', error);
-      message.error('Failed to load users');
+      toastUnlessHandled(message, error, 'Failed to load users');
     } finally {
       setLoading(false);
     }
@@ -72,8 +75,8 @@ const UserManagement = () => {
       const response = await getRoles();
       const roleData = Array.isArray(response) ? response : (response.content || response.data || []);
       setRoles(roleData);
-    } catch (error) {
-      console.error('Error fetching roles:', error);
+    } catch {
+      // axiosInstance already toasts the server's message; the role list stays empty.
     }
   }, []);
 
@@ -181,7 +184,7 @@ const UserManagement = () => {
       setModalVisible(false);
       fetchUsers();
     } catch (error) {
-      message.error(error.errorMessage || 'Failed to save user');
+      toastUnlessHandled(message, error, 'Failed to save user');
     } finally {
       setSaving(false);
     }
@@ -217,7 +220,7 @@ const UserManagement = () => {
       message.success('User deleted successfully');
       fetchUsers();
     } catch (error) {
-      message.error(error.errorMessage || 'Failed to delete user');
+      toastUnlessHandled(message, error, 'Failed to delete user');
     } finally {
       setDeletingId(null);
     }
@@ -239,7 +242,7 @@ const UserManagement = () => {
       setResetPwdModalVisible(false);
       resetPwdForm.resetFields();
     } catch (error) {
-      message.error(error.errorMessage || error.response?.data?.message || 'Failed to reset password');
+      toastUnlessHandled(message, error, 'Failed to reset password');
     } finally {
       setResettingPwd(false);
     }
@@ -393,7 +396,12 @@ const UserManagement = () => {
           {!editingUser && (<Form.Item name="password" label="Password" rules={[{ required: true, message: 'Please enter password' }, ...NEW_PASSWORD_RULES]}><Input.Password placeholder="Enter password" /></Form.Item>)}
           <Row gutter={16}>
             <Col xs={24} sm={12}><Form.Item name="roleId" label="Role" rules={[{ required: true, message: 'Please select a role' }]}><Select placeholder="Select role" options={roles.map(r => ({ value: r.id, label: r.name }))} /></Form.Item></Col>
-            <Col xs={24} sm={12}><Form.Item name="isActive" label="Status" valuePropName="checked"><Switch checkedChildren="Active" unCheckedChildren="Inactive" /></Form.Item></Col>
+            <Col xs={24} sm={12}>
+              {/* Switching off your own account would sign you out for good: the server revokes your sessions at once. */}
+              <Form.Item name="isActive" label="Status" valuePropName="checked" extra={editingSelf ? 'You cannot deactivate your own account.' : undefined}>
+                <Switch checkedChildren="Active" unCheckedChildren="Inactive" disabled={editingSelf} />
+              </Form.Item>
+            </Col>
           </Row>
           {/* Branch scoping is only a thing once the company has more than one branch */}
           {isMultiBranch && (

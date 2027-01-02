@@ -17,10 +17,10 @@ import {
 import { formatNumber } from '../../../utils/formatters';
 import AdjustmentFilterCard from '../adjustment/AdjustmentFilterCard';
 import { TRANSFER_STATUS, TRANSFER_STATUS_CONFIG, getTransferStatusLabel } from './transferConstants';
+import { savedLineRowId, pickerRows } from './transferLines';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
-
-const errMsg = (e, fallback) => e?.response?.data?.message || e?.message || fallback;
 
 /** A count-sheet row becomes a transfer line: a roll for fabric, a variant aggregate for accessories. */
 const toLine = (row, qty) => ({
@@ -82,8 +82,9 @@ const StockTransferForm = () => {
       vehicleNumber: t.vehicleNumber,
       remarks: t.remarks,
     });
+    // Keyed as the stock list keys its rows, so a reopened draft's roll reads Update, not Add (U244)
     setLines((t.lines || []).map((l) => ({
-      key: l.id,
+      key: savedLineRowId(l),
       lineType: l.lineType,
       fabricStockId: l.fabricStockId,
       itemId: l.itemId,
@@ -103,7 +104,7 @@ const StockTransferForm = () => {
     if (isNew) return;
     getTransfer(id)
       .then(hydrate)
-      .catch((e) => { message.error(errMsg(e, 'Stock transfer not found')); navigate('/inventory/transfer'); })
+      .catch((e) => { toastUnlessHandled(message, e, 'Stock transfer not found'); navigate('/inventory/transfer'); })
       .finally(() => setBooting(false));
   }, [id, isNew, hydrate, message, navigate]);
 
@@ -116,7 +117,7 @@ const StockTransferForm = () => {
 
   useEffect(() => {
     if (!editable) return;
-    getAdjustmentMetaData().then(setMetaData).catch(() => message.error('Failed to load categories'));
+    getAdjustmentMetaData().then(setMetaData).catch((e) => toastUnlessHandled(message, e, 'Failed to load categories'));
   }, [editable, message]);
 
   const loadCandidates = useCallback(async (next) => {
@@ -126,7 +127,7 @@ const StockTransferForm = () => {
     try {
       setCandidates(await getTransferableItems({ ...next, branchId: fromBranchId }));
     } catch (e) {
-      message.error(errMsg(e, 'Failed to load stock'));
+      toastUnlessHandled(message, e, 'Failed to load stock');
     } finally {
       setCandidatesLoading(false);
     }
@@ -141,20 +142,21 @@ const StockTransferForm = () => {
     setIsDirty(true);
   };
 
-  const addLine = (row) => {
-    const qty = Number(pickQty[row.rowId] ?? row.inStockQty);
+  // `row` is a picker row (candidateRows): it carries the quantity typed for it, if any
+  const addLine = useCallback((row) => {
+    const qty = Number(row.pickQty ?? row.inStockQty);
     if (!(qty > 0)) { message.warning('Enter a quantity to transfer'); return; }
     if (qty > Number(row.inStockQty)) { message.warning(`Only ${formatNumber(row.inStockQty, 3)} ${row.uom || ''} available`); return; }
     setLines((prev) => [...prev.filter((l) => l.key !== row.rowId), toLine(row, qty)]);
     setIsDirty(true);
-  };
+  }, [message]);
 
-  const setLineQty = (key, qty) => {
+  const setLineQty = useCallback((key, qty) => {
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, qty } : l)));
     setIsDirty(true);
-  };
+  }, []);
 
-  const removeLine = (key) => { setLines((prev) => prev.filter((l) => l.key !== key)); setIsDirty(true); };
+  const removeLine = useCallback((key) => { setLines((prev) => prev.filter((l) => l.key !== key)); setIsDirty(true); }, []);
 
   const buildPayload = async () => {
     const v = await form.validateFields();
@@ -169,6 +171,8 @@ const StockTransferForm = () => {
       transporter: v.transporter,
       vehicleNumber: v.vehicleNumber,
       remarks: v.remarks,
+      // The version this draft was read at, so a save over someone else's edit can be refused (U245)
+      version: record?.version,
       lines: lines.map((l) => ({
         lineType: l.lineType, fabricStockId: l.fabricStockId, itemId: l.itemId, size: l.size, color: l.color, qty: l.qty,
       })),
@@ -179,14 +183,17 @@ const StockTransferForm = () => {
     setBusy('save');
     try {
       const payload = await buildPayload();
-      const saved = isNew ? await createTransfer(payload) : await updateTransfer(id, payload);
+      // Create or update by the record in hand, not the route: a second Save on a transfer just created
+      // updates it instead of posting a twin draft that could be dispatched too (U239)
+      const created = !record?.id;
+      const saved = created ? await createTransfer(payload) : await updateTransfer(record.id, payload);
       clearDirty();
       setIsDirty(false);
       message.success(`${saved.transferNo} saved`);
-      if (isNew) navigate(`/inventory/transfer/${saved.id}`, { replace: true });
-      else hydrate(saved);
+      hydrate(saved);
+      if (created) navigate(`/inventory/transfer/${saved.id}`, { replace: true });
     } catch (e) {
-      if (!e?.errorFields) message.error(errMsg(e, 'Save failed'));
+      if (!e?.errorFields) toastUnlessHandled(message, e, 'Save failed');
     } finally { setBusy(null); }
   };
 
@@ -200,7 +207,7 @@ const StockTransferForm = () => {
           hydrate(saved);
           message.success(`${saved.transferNo} ${done}`);
         } catch (e) {
-          message.error(errMsg(e, `${title} failed`));
+          toastUnlessHandled(message, e, `${title} failed`);
         } finally { setBusy(null); }
       },
     });
@@ -232,7 +239,7 @@ const StockTransferForm = () => {
           hydrate(saved);
           message.success(`${saved.transferNo} cancelled`);
         } catch (e) {
-          message.error(errMsg(e, 'Cancel failed'));
+          toastUnlessHandled(message, e, 'Cancel failed');
         } finally { setBusy(null); }
       },
     });
@@ -243,7 +250,12 @@ const StockTransferForm = () => {
   const toOptions = useMemo(() => branches.filter((b) => b.id !== fromBranchId).map((b) => ({ value: b.id, label: b.branchName })), [branches, fromBranchId]);
   const totalQty = useMemo(() => lines.reduce((s, l) => s + (Number(l.qty) || 0), 0), [lines]);
 
-  const candidateColumns = [
+  // The picker's rows carry their typed quantity and whether they are already on the transfer, so the
+  // columns below never change and a row untouched by an edit keeps its identity (U252)
+  const pickedKeys = useMemo(() => new Set(lines.map((l) => l.key)), [lines]);
+  const candidateRows = useMemo(() => pickerRows(candidates, pickQty, pickedKeys), [candidates, pickQty, pickedKeys]);
+
+  const candidateColumns = useMemo(() => [
     { title: 'Item', dataIndex: 'itemCode', width: 150, render: (v, r) => r.variantCode || v },
     { title: 'Description', dataIndex: 'itemName', width: 220, ellipsis: true },
     { title: 'Variant', dataIndex: 'variantLabel', width: 150, render: (v) => v || '—' },
@@ -255,21 +267,18 @@ const StockTransferForm = () => {
         <InputNumber
           aria-label={`Quantity for ${r.rollNumber || r.itemCode}`}
           min={0} max={Number(r.inStockQty)} precision={3} style={{ width: '100%' }}
-          value={pickQty[r.rowId] ?? Number(r.inStockQty)}
+          value={r.pickQty ?? Number(r.inStockQty)}
           onChange={(v) => setPickQty((p) => ({ ...p, [r.rowId]: v }))}
         />
       ),
     },
     {
       title: '', key: 'add', width: 90, align: 'center',
-      render: (_, r) => {
-        const picked = lines.some((l) => l.key === r.rowId);
-        return <ActionButton action="create" text={picked ? 'Update' : 'Add'} size="small" onClick={() => addLine(r)} />;
-      },
+      render: (_, r) => <ActionButton action="create" text={r.picked ? 'Update' : 'Add'} size="small" onClick={() => addLine(r)} />,
     },
-  ];
+  ], [addLine]);
 
-  const lineColumns = [
+  const lineColumns = useMemo(() => [
     { title: 'Type', dataIndex: 'lineType', width: 110, render: (t) => <Tag color={t === 'FABRIC' ? 'blue' : 'purple'}>{t === 'FABRIC' ? 'Fabric' : 'Accessories'}</Tag> },
     { title: 'Item', dataIndex: 'itemCode', width: 150 },
     { title: 'Description', dataIndex: 'description', width: 220, ellipsis: true },
@@ -287,7 +296,7 @@ const StockTransferForm = () => {
       ) : <Text strong>{formatNumber(q, 3)} {r.uom || ''}</Text>),
     },
     ...(editable ? [{ title: '', key: 'remove', width: 70, align: 'center', render: (_, r) => <ActionButton action="delete" size="small" onClick={() => removeLine(r.key)} /> }] : []),
-  ];
+  ], [editable, setLineQty, removeLine]);
 
   const title = isNew ? 'New Stock Transfer' : (
     <Space size={12} wrap>
@@ -378,7 +387,7 @@ const StockTransferForm = () => {
               size="small"
               loading={candidatesLoading}
               columns={candidateColumns}
-              dataSource={candidates}
+              dataSource={candidateRows}
               scroll={{ x: 1000 }}
               pagination={{ pageSize: 10, hideOnSinglePage: true }}
               locale={{ emptyText: filter.categoryId ? 'Nothing in stock for this filter' : 'Pick a category to list what this store holds' }}

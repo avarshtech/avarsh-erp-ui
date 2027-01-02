@@ -5,27 +5,29 @@ import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { formatNumber } from '../../../utils/formatters';
-import { listReceipts, getCutPos } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { pageReceipts, getCutPos } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 import FabricReceiptDrawer from './FabricReceiptDrawer';
+import { CUTTING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
-/** FR-01 — confirm which issued rolls physically arrived at the cutting floor. */
+const NO_FILTERS = {};
+
+/** FR-01 — confirm which issued rolls physically arrived at the cutting floor. Paged on the server. */
 const FabricReceiptList = () => {
   const { message } = App.useApp();
-  const [rows, setRows] = useState([]);
+  const list = useServerList(pageReceipts, NO_FILTERS, 'Failed to load fabric receipts');
   const [cutPos, setCutPos] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [drawer, setDrawer] = useState({ open: false, mode: 'create', record: null });
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [receipts, pos] = await Promise.all([listReceipts(), getCutPos()]);
-      setRows(receipts); setCutPos(pos);
-    } catch { message.error('Failed to load fabric receipts'); } finally { setLoading(false); }
+  const loadCutPos = useCallback(() => {
+    getCutPos().then(setCutPos).catch((e) => toastUnlessHandled(message, e, 'Failed to load Cut POs'));
   }, [message]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadCutPos(); }, [loadCutPos]);
 
   const columns = useMemo(() => [
     { title: 'Receipt #', dataIndex: 'receiptNo', width: 170, render: (v) => <code>{v}</code> },
@@ -48,28 +50,31 @@ const FabricReceiptList = () => {
       render: (_, r) => (
         <Space size={4}>
           <ActionButton action="view" size="small" onClick={() => setDrawer({ open: true, mode: 'view', record: r })} />
-          <Tooltip title="Correct which rolls arrived">
-            <ActionButton action="edit" size="small" onClick={() => setDrawer({ open: true, mode: 'edit', record: r })} />
-          </Tooltip>
+          {canUpdate && (
+            <Tooltip title="Correct which rolls arrived">
+              <ActionButton action="edit" size="small" onClick={() => setDrawer({ open: true, mode: 'edit', record: r })} />
+            </Tooltip>
+          )}
         </Space>
       ),
     },
-  ], []);
+  ], [canUpdate]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Rolls issued from stores must be confirmed here before relaxation can start.</span>
-        <ActionButton action="create" text="New Fabric Receipt" onClick={() => setDrawer({ open: true, mode: 'create', record: null })} />
+        {canAdd && <ActionButton action="create" text="New Fabric Receipt" onClick={() => setDrawer({ open: true, mode: 'create', record: null })} />}
       </Space>
       <Table
         rowKey="id"
         size="small"
         columns={columns}
-        dataSource={rows}
-        loading={loading}
+        dataSource={list.rows}
+        loading={list.loading}
+        onChange={list.onTableChange}
         scroll={{ x: 1110 }}
-        pagination={getTablePagination({ pageSize: 10 }, 'receipts')}
+        pagination={getTablePagination({ ...list.pagination, total: list.total }, 'receipts')}
         locale={{ emptyText: <EmptyState title="No fabric receipts" description="Confirm rolls received from stores to begin" /> }}
       />
       <FabricReceiptDrawer
@@ -78,7 +83,7 @@ const FabricReceiptList = () => {
         record={drawer.record}
         cutPos={cutPos}
         onClose={() => setDrawer({ open: false, mode: 'create', record: null })}
-        onSaved={() => { setDrawer({ open: false, mode: 'create', record: null }); load(); }}
+        onSaved={() => { setDrawer({ open: false, mode: 'create', record: null }); list.load(); loadCutPos(); }}
       />
     </Card>
   );

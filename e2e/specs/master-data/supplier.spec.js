@@ -27,7 +27,7 @@ import {
   antDrawerClose,
 } from '../../helpers/antd-helpers.js';
 import { ensureSessionActive, goToMasterEntity } from '../../helpers/navigation.js';
-import { supplierPayload } from '../../helpers/test-data.js';
+import { gstinOf, supplierPayload, uniquePan } from '../../helpers/test-data.js';
 
 const STAMP = () => Date.now().toString().slice(-6);
 // digits → letters so generated names pass the letters+spaces-only pattern
@@ -57,8 +57,9 @@ async function fillValidSupplier(modal, name) {
   await modal.locator('#city').fill('Mumbai');
   await modal.locator('#state').fill('Maharashtra');
   await modal.locator('#country').fill('India');
-  await modal.locator('#pan').fill('AABCE1234F');
-  await modal.locator('#gstin').fill('27AABCE1234F1Z5');
+  const pan = uniquePan();
+  await modal.locator('#pan').fill(pan);
+  await modal.locator('#gstin').fill(gstinOf(pan));
 }
 
 const checkbox = (modal, text) =>
@@ -222,7 +223,8 @@ test.describe.serial('Supplier — CRUD', () => {
       await expect(modal.locator('#bankAccountNumber')).toHaveValue('1234'); // digits only
 
       // format failures
-      await modal.locator('#name').fill('Bad Name 123');
+      // Digits and . & ' ( ) - , / are allowed in a legal name; '#' and '@' are not
+      await modal.locator('#name').fill('Bad Name #1 @x');
       await modal.locator('#email').fill('not-an-email');
       await modal.locator('#phone').fill('12345');
       await modal.locator('#pan').fill('ZZZZZ');
@@ -230,7 +232,7 @@ test.describe.serial('Supplier — CRUD', () => {
       await modal.locator('#ifscCode').fill('BADIFSC');
       await modal.getByRole('button', { name: /^Save$/ }).click();
 
-      await expect(page.getByText('Only letters and spaces allowed', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("Only letters, digits, spaces and . & ' ( ) - , / allowed", { exact: true }).first()).toBeVisible();
       await expect(page.getByText('Invalid email format', { exact: true })).toBeVisible();
       await expect(page.getByText('Phone must be 10 digits', { exact: true })).toBeVisible();
       await expect(page.getByText(/Invalid PAN format/)).toBeVisible();

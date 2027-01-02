@@ -26,9 +26,10 @@ const ENDPOINTS = {
  * @param {string} params.fileCategory - File category (IMAGE, DOCUMENT, PHOTO, etc.)
  * @param {string} [params.description] - Optional description
  * @param {Function} [onProgress] - Upload progress callback (percent: number)
+ * @param {Object} [config] - Request options; { silent: true } for a caller that reports a failure itself
  * @returns {Promise<Object>} FileStorageDTO
  */
-export const uploadFile = async (file, params, onProgress = null) => {
+export const uploadFile = async (file, params, onProgress = null, config = {}) => {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('module', params.module);
@@ -37,16 +38,17 @@ export const uploadFile = async (file, params, onProgress = null) => {
   formData.append('fileCategory', params.fileCategory);
   if (params.description) formData.append('description', params.description);
 
-  return upload(ENDPOINTS.UPLOAD, formData, onProgress);
+  return upload(ENDPOINTS.UPLOAD, formData, onProgress, config);
 };
 
 /**
  * Soft-delete a file by its UUID.
  * @param {string} fileId - File UUID
+ * @param {Object} [config] - Request options; { silent: true } for a caller that reports a failure itself
  * @returns {Promise<Object>} { success, message, fileId }
  */
-export const deleteFile = async (fileId) => {
-  const response = await axiosInstance.delete(`${ENDPOINTS.FILES}/${fileId}`);
+export const deleteFile = async (fileId, config = {}) => {
+  const response = await axiosInstance.delete(`${ENDPOINTS.FILES}/${fileId}`, config);
   return response.data;
 };
 
@@ -54,10 +56,12 @@ export const deleteFile = async (fileId) => {
  * Get all active files for a specific entity.
  * @param {string} entity - Entity enum (ITEM_VARIANT, PO, etc.)
  * @param {number} entityId - Entity instance ID
+ * @param {Object} [config] - Request options; a preview read that falls back to a
+ *   placeholder passes { silent: true } so a failure does not toast (review U199)
  * @returns {Promise<Array>} List of FileStorageDTO
  */
-export const getFilesByEntity = async (entity, entityId) => {
-  const response = await axiosInstance.get(`${ENDPOINTS.ENTITY}/${entity}/${entityId}`);
+export const getFilesByEntity = async (entity, entityId, config = {}) => {
+  const response = await axiosInstance.get(`${ENDPOINTS.ENTITY}/${entity}/${entityId}`, config);
   return response.data;
 };
 

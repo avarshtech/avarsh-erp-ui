@@ -41,6 +41,8 @@ export const BranchProvider = ({ children }) => {
   // True only after a fetch that succeeded: a transient failure must not read as
   // "the company has no branches" and wipe the user's remembered choice.
   const [loaded, setLoaded] = useState(false);
+  // The branch list could not be read: screens waiting for it go on with the branch last chosen
+  const [failed, setFailed] = useState(false);
   const [stored, setStored] = useState(readStored);
 
   // axiosInstance reads the same key to send X-Branch-Id, so this is the one place it is written.
@@ -89,10 +91,12 @@ export const BranchProvider = ({ children }) => {
       const list = Array.isArray(data) ? data : [];
       setBranches(list);
       setLoaded(true);
+      setFailed(false);
       reconcileStored(list);
     })
     .catch(() => {
       // axiosInstance already toasted; keep whatever list we had.
+      setFailed(true);
     }), [reconcileStored]);
 
   useEffect(() => { refresh(); }, [refresh]);
@@ -116,6 +120,7 @@ export const BranchProvider = ({ children }) => {
       branches,
       allowedBranches,
       loaded,
+      failed,
       isMultiBranch: branches.length > 1,
       defaultBranch,
       activeBranchId: activeBranch ? activeBranchId : null,
@@ -125,7 +130,7 @@ export const BranchProvider = ({ children }) => {
       setActiveBranch,
       refresh,
     };
-  }, [branches, loaded, stored, setActiveBranch, refresh]);
+  }, [branches, loaded, failed, stored, setActiveBranch, refresh]);
 
   return <BranchContext.Provider value={value}>{children}</BranchContext.Provider>;
 };

@@ -48,7 +48,9 @@ const StickerWorkspace = () => {
   const { ctx, error, loading, reloading, reload, retry } = useStickerContext(plId, scope, templateId);
   const settings = useLayoutSettings(ctx);
   const ask = useAskAnswers(ctx);
-  const { check, checking } = useStickerCheck(plId, { scope, ctx, printBarcodes: settings.printBarcodes, exporter });
+  const { check, checking } = useStickerCheck(plId, {
+    scope, ctx, printBarcodes: settings.printBarcodes, faceKeys: settings.faceKeys,
+  });
   const preview = useStickerPreview(plId, { ctx, scope, settings, exporter, ask: ask.askValues });
   // A reprint is only a reprint if THIS selection was printed before — printing
   // cartons 61–80 after 1–60 is a first print, so it neither needs the reprint

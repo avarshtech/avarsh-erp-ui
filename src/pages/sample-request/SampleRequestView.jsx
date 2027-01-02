@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Row, Col, Card, Typography, Tag, Skeleton, Spin, Modal, Input, Button, Alert } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -46,18 +46,28 @@ const SampleRequestView = ({ open, srId, onClose, onChanged, onOpenSr }) => {
   // The issue screen lives in Inventory and carries its own permission
   const canIssue = hasPermission('inventory-issue', 'add');
 
+  // Only the latest load may land: switching records within a round trip (or following a
+  // revision's parent link) must not let the earlier answer overwrite the later one.
+  const loadSeq = useRef(0);
   const load = useCallback(async (id) => {
     if (id == null) return;
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
-      setSr(await getSampleRequest(id));
+      const record = await getSampleRequest(id);
+      if (seq === loadSeq.current) setSr(record);
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       toastUnlessHandled(message, e, 'Failed to load sample request');
       onClose?.();
-    } finally { setLoading(false); }
+    } finally { if (seq === loadSeq.current) setLoading(false); }
   }, [message, onClose]);
 
-  useEffect(() => { if (open && srId != null) load(srId); }, [open, srId, load]);
+  useEffect(() => {
+    if (open && srId != null) load(srId);
+    // Closing (or moving to another record) retires whatever is still in flight
+    return () => { loadSeq.current += 1; };
+  }, [open, srId, load]);
 
   const refresh = useCallback(async () => {
     await load(srId);

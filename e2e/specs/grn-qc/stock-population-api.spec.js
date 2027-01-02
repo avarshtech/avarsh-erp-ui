@@ -30,14 +30,14 @@ test.afterAll(async () => { await api.dispose(); });
 
 const stamp = () => Date.now().toString().slice(-7);
 
-// The stock list `search` param matches item code/description, NOT grnNumber, so
-// fetch the page and filter by grnNumber in JS.
-async function fabricStockRows() {
-  const { data } = await api.get('/inventory/stock/fabric', { page: 0, size: 200 });
+// The registers' `search` finds a lot by its GRN number (Muse A2), so ask for this GRN's rows; the
+// match is a "contains", so the callers still keep the rows of exactly this GRN.
+async function fabricStockRows(grnNumber) {
+  const { data } = await api.get('/inventory/stock/fabric', { page: 0, size: 200, search: grnNumber });
   return data?.content || [];
 }
-async function accessoriesStockRows() {
-  const { data } = await api.get('/inventory/stock/accessories', { page: 0, size: 200 });
+async function accessoriesStockRows(grnNumber) {
+  const { data } = await api.get('/inventory/stock/accessories', { page: 0, size: 200, search: grnNumber });
   return data?.content || [];
 }
 
@@ -66,7 +66,7 @@ test.describe('Inventory — Stock Population from QC approval', () => {
     expect(closedGrn.status).toBe('Closed');
 
     // 4) a fabric stock row now exists for this GRN, with the received qty
-    const rows = await fabricStockRows();
+    const rows = await fabricStockRows(grn.grnNumber);
     const mine = rows.filter((r) => r.grnNumber === grn.grnNumber);
     expect(mine.length).toBeGreaterThan(0);
     const totalQty = mine.reduce((a, r) => a + Number(r.totalQty ?? r.receivedQty ?? 0), 0);
@@ -103,7 +103,7 @@ test.describe('Inventory — Stock Population from QC approval', () => {
     expect(closedGrn.status).toBe('Closed');
 
     // 4) an accessories stock row now exists for this GRN with the received qty
-    const rows = await accessoriesStockRows();
+    const rows = await accessoriesStockRows(grn.grnNumber);
     const mine = rows.filter((r) => r.grnNumber === grn.grnNumber);
     expect(mine.length).toBeGreaterThan(0);
     const totalQty = mine.reduce((a, r) => a + Number(r.totalQty ?? r.availableQty ?? r.receivedQty ?? 0), 0);
@@ -126,7 +126,7 @@ test.describe('Inventory — Stock Population from QC approval', () => {
     expect(approved.status).toBeLessThan(300);
     expect(approved.data.status).toBe('Conditional_Pass');
 
-    const rows = await fabricStockRows();
+    const rows = await fabricStockRows(grn.grnNumber);
     const mine = rows.filter((r) => r.grnNumber === grn.grnNumber);
     expect(mine.length).toBeGreaterThan(0);
   });

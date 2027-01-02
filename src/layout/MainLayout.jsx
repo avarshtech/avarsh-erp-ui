@@ -73,6 +73,7 @@ import NotificationCenter from "../components/NotificationCenter";
 import BranchSwitcher from "../components/branch/BranchSwitcher";
 import { useBranch } from "../context/BranchContext";
 import LiveActivityFeedWindow from "../components/LiveActivityFeed/LiveActivityFeedWindow";
+import FeedbackMount from "../components/feedback/FeedbackMount";
 import GenieProvider from "../components/genie/GenieProvider";
 import useNetworkStatus from "../hooks/useNetworkStatus";
 import useResponsive from "../hooks/useResponsive";
@@ -403,11 +404,12 @@ const MainLayoutInner = () => {
       key: "/purchase-orders",
       icon: <ShoppingOutlined />,
       label: "Purchase Orders",
-      moduleId: ["purchase-orders", "cutting-po", "work-order", "finishing-po", "cut-panel-po", "garment-process-po"],
+      moduleId: ["purchase-orders", "cutting-po", "work-order", "work-order-docs", "finishing-po", "cut-panel-po", "garment-process-po"],
       children: [
         { key: "/purchase-orders/supplier-po/list", label: "Supplier PO", moduleId: "purchase-orders" },
         { key: "/purchase-orders/cutting-po/list", label: "Cutting PO", moduleId: "cutting-po" },
         { key: "/purchase-orders/work-order/list", label: "Work Orders", moduleId: "work-order" },
+        { key: "/purchase-orders/work-order-docs/list", label: "WO Prints & Trims Cards", moduleId: "work-order-docs" },
         { key: "/purchase-orders/finishing-po/list", label: "Finishing PO", moduleId: "finishing-po" },
         { key: "/purchase-orders/cut-panel-po/list", label: "Cut Panel PO", moduleId: "cut-panel-po" },
         { key: "/purchase-orders/garment-process-po/list", label: "Garment Process PO", moduleId: "garment-process-po" },
@@ -529,6 +531,7 @@ const MainLayoutInner = () => {
       moduleId: "reports",
       children: [
         { key: "/reports/list", label: "All Reports", moduleId: "reports" },
+        { key: "/reports/order-pnl", label: "Order Profit & Loss", moduleId: "costing" },
         { key: "/reports/ai-chat", label: "AI Assistant", moduleId: "ai-assistant" },
         { key: "/reports/saved", label: "Saved Reports", moduleId: "reports" },
       ],
@@ -716,6 +719,8 @@ const MainLayoutInner = () => {
     if (path.startsWith('/bom/new') || path.startsWith('/bom/edit')) return ['/bom/list'];
     if (path.startsWith('/purchase-orders/supplier-po')) return ['/purchase-orders/supplier-po/list'];
     if (path.startsWith('/purchase-orders/cutting-po')) return ['/purchase-orders/cutting-po/list'];
+    // before work-order: the documents' paths start with it too
+    if (path.startsWith('/purchase-orders/work-order-docs')) return ['/purchase-orders/work-order-docs/list'];
     if (path.startsWith('/purchase-orders/work-order')) return ['/purchase-orders/work-order/list'];
     if (path.startsWith('/purchase-orders/finishing-po')) return ['/purchase-orders/finishing-po/list'];
     if (path.startsWith('/purchase-orders/cut-panel-po')) return ['/purchase-orders/cut-panel-po/list'];
@@ -1051,7 +1056,8 @@ const MainLayoutInner = () => {
                         {currentUser?.name || 'User'}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {currentUser?.roleName || 'User'}
+                        {/* The session carries the role's name as `role` (authService.buildUserSession) */}
+                        {currentUser?.role || 'User'}
                       </div>
                     </div>
                   )}
@@ -1072,13 +1078,14 @@ const MainLayoutInner = () => {
             {/* A render error used to unmount the whole tree and leave a white
                 page, indistinguishable from a slow load. Wrapping the routed
                 content keeps the shell and shows what went wrong. */}
-            <ErrorBoundary>
+            <ErrorBoundary resetKey={location.pathname}>
               <PreviewBanner />
               <Outlet />
             </ErrorBoundary>
           </Content>
         </Layout>
         <LiveActivityFeedWindow />
+        <FeedbackMount />
       </Layout>
       </GenieProvider>
     </SessionExpiryGuard>

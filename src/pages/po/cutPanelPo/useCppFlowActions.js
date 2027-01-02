@@ -21,9 +21,18 @@ const useCppFlowActions = ({ doc, rev, dirty, dispatch, clearDirty, runner }) =>
       saveDetails: (patch) => act('saveDetails', () => svc.updateCppDetails(doc, patch), 'Changes saved'),
       amend: ({ remark }) => act('amend', () => svc.amendCpp(doc, remark), 'Amendment opened'),
       saveRev: () => act('saveRev', () => svc.saveCppRevision(doc, rev), 'Amendment saved'),
-      submitRev: () => act('submitRev', async () => {
-        const saved = dirty ? await svc.saveCppRevision(doc, rev) : doc;
-        return svc.submitCppRevision(saved);
+      // The save is taken into the screen before the submit: a refused submit (a late date with no
+      // reason, say) then leaves the version that save produced, not a stale one the next save
+      // would be refused for as someone else's change (U133).
+      submitRev: () => run('submitRev', async () => {
+        let saved = doc;
+        if (dirty) {
+          saved = await svc.saveCppRevision(doc, rev);
+          dispatch({ type: 'SAVED', doc: saved });
+          clearDirty();
+        }
+        dispatch({ type: 'SAVED', doc: await svc.submitCppRevision(saved) });
+        clearDirty();
       }, 'Amendment submitted for approval'),
       dropRev: ({ remark }) => act('dropRev', () => svc.dropCppRevision(doc, remark), 'Amendment discarded — the live PO is unchanged'),
     };

@@ -57,9 +57,7 @@ const pickLayout = async (page, name) => {
     .filter({ hasText: name }).first().click();
 };
 
-// @dev-server: CI runs this file in its dev-server lane (e2e.yml). Its packing list is the API's now and
-// is made through REST, so nothing here imports /src any more; the file could join the preview lane.
-test.describe('Carton-sticker templates', { tag: '@dev-server' }, () => {
+test.describe('Carton-sticker templates', () => {
   test.beforeEach(async ({ page }) => {
     await ensureSessionActive(page);
   });

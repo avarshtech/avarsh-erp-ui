@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Table, Space } from 'antd';
+import { useMemo } from 'react';
+import { Card, Table, Space } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import { ActionButton } from '../../../components/buttons';
@@ -7,24 +7,19 @@ import EmptyState from '../../../components/EmptyState';
 import RecordLink from '../../../components/RecordLink';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { formatNumber } from '../../../utils/formatters';
-import { listLayAudits } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { pageLayAudits } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
+import { CUTTING, can } from '../shared/productionRights';
 
-/** FR-03 — spreading records: rolls used, plies, weight per lay and variance. */
+const NO_FILTERS = {};
+
+/** FR-03 — spreading records: rolls used, plies, weight per lay and variance. Paged on the server. */
 const LayAuditList = () => {
-  const { message } = App.useApp();
   const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setRows(await listLayAudits());
-    } catch { message.error('Failed to load lay audits'); } finally { setLoading(false); }
-  }, [message]);
-
-  useEffect(() => { load(); }, [load]);
+  const list = useServerList(pageLayAudits, NO_FILTERS, 'Failed to load lay audits');
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   const columns = useMemo(() => [
     {
@@ -55,18 +50,20 @@ const LayAuditList = () => {
     { title: 'Status', dataIndex: 'status', width: 110, render: (v) => <CuttingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => navigate(`/production/cutting/lay-audit/${r.id}`)} />,
+      // Without the right to change it, the record opens read-only
+      render: (_, r) => <ActionButton action={canUpdate ? 'edit' : 'view'} size="small" onClick={() => navigate(`/production/cutting/lay-audit/${r.id}`)} />,
     },
-  ], [navigate]);
+  ], [navigate, canUpdate]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <span style={{ color: 'var(--text-secondary)' }}>Positive variance = fabric shortage (red), negative = excess left on roll (green).</span>
-        <ActionButton action="create" text="New Lay Audit" onClick={() => navigate('/production/cutting/lay-audit/new')} />
+        {canAdd && <ActionButton action="create" text="New Lay Audit" onClick={() => navigate('/production/cutting/lay-audit/new')} />}
       </Space>
-      <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}
-        scroll={{ x: 1050 }} pagination={getTablePagination({ pageSize: 10 }, 'lays')}
+      <Table rowKey="id" size="small" columns={columns} dataSource={list.rows} loading={list.loading}
+        onChange={list.onTableChange}
+        scroll={{ x: 1050 }} pagination={getTablePagination({ ...list.pagination, total: list.total }, 'lays')}
         locale={{ emptyText: <EmptyState title="No lay audits" description="Record the first spread once fabric is relaxed" /> }} />
     </Card>
   );

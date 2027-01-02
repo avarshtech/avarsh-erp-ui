@@ -25,7 +25,9 @@ import {
   formatCurrency,
 } from '../../utils/costingConstants';
 import { getBuyers } from '../../services/master/buyerService';
-import { generateCostingPdf } from '../../utils/costingPdfGenerator';
+import { generateCostingPdf, PRINT_BLOCKED } from '../../utils/costingPdfGenerator';
+import { openPendingPrintWindow } from '../../utils/printDoc';
+import { toastUnlessHandled } from '../../utils/apiError';
 import CostingHistoryModal from './CostingHistoryModal';
 import { ActionButton, DeleteConfirm } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
@@ -96,8 +98,8 @@ const CostingList = () => {
       await deleteCostSheet(record.id);
       message.success(`${record.costingId} deleted successfully`);
       reload();
-    } catch {
-      message.error('Failed to delete cost sheet');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to delete cost sheet');
     } finally {
       setDeletingId(null);
     }
@@ -112,8 +114,8 @@ const CostingList = () => {
       message.success(`Duplicated as ${dup.costingId}`);
       if (onFirstPage) reload();
       else goToFirstPage();
-    } catch {
-      message.error('Failed to duplicate cost sheet');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to duplicate cost sheet');
     } finally {
       setDuplicatingId(null);
     }
@@ -125,16 +127,23 @@ const CostingList = () => {
   }, []);
 
   const handlePrint = useCallback(async (record) => {
+    // Opened inside the click: a window opened once the sheet has been fetched is blocked.
+    const printWindow = openPendingPrintWindow({ waiting: 'Preparing the cost sheet…' });
+    if (!printWindow) {
+      message.warning(PRINT_BLOCKED);
+      return;
+    }
     setPrintingId(record.id);
     try {
       const fullData = await getCostSheetById(record.id);
-      await generateCostingPdf(fullData);
-    } catch {
-      message.error('Failed to generate print document');
+      await generateCostingPdf(fullData, { printWindow });
+    } catch (e) {
+      printWindow.close();
+      toastUnlessHandled(message, e, 'Failed to generate print document');
     } finally {
       setPrintingId(null);
     }
-  }, []);
+  }, [message]);
 
   const filters = useMemo(() => [
     {
@@ -357,7 +366,9 @@ const CostingList = () => {
             onClick={() => handlePrint(record)}
             loading={printingId === record.id}
           />
-          {(record.status === COSTING_STATUS.APPROVED || record.status === COSTING_STATUS.FINAL) && (
+          {/* Every sheet with versions: a submit, approve, reject, revert or withdraw records one,
+              so only a draft never submitted has none. Rows carry their history entries. */}
+          {(record.status === COSTING_STATUS.APPROVED || record.status === COSTING_STATUS.FINAL || record.history?.length > 0) && (
             <ActionButton
               action="history"
               onClick={() => handleViewHistory(record)}
@@ -410,7 +421,8 @@ const CostingList = () => {
           onChange={list.onTableChange}
           pagination={getTablePagination({ ...list.pagination, total: list.total }, 'cost sheets')}
           locale={{
-            emptyText: (
+            // antd still draws the empty placeholder under the spinner when the rows are [] (not undefined)
+            emptyText: list.loading ? ' ' : (
               <EmptyState
                 title="No cost sheets found"
                 description="Try adjusting your filters or create a new cost sheet."

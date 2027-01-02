@@ -7,6 +7,9 @@
 import axiosInstance, { upload } from '../core/axiosInstance';
 import { inertBlob } from '../../utils/inertBlob';
 
+/** The AI consumption read waits up to 150 s on the server; the client waits a little longer. */
+const CONSUMPTION_AI_TIMEOUT_MS = 180000;
+
 const ENDPOINTS = {
   COST_SHEETS: '/cost-sheets',
   EXCHANGE_RATES: '/exchange-rates',
@@ -66,8 +69,10 @@ export const getCostSheetById = async (id) => {
  * @param {string} costingId - Costing ID string
  * @returns {Promise<Object>} CostSheetResponse
  */
-export const getCostSheetByCostingId = async (costingId) => {
+export const getCostSheetByCostingId = async (costingId, config = {}) => {
+  // `config` carries request options such as { silent: true } for a lookup the caller words itself
   const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/by-costing-id`, {
+    ...config,
     params: { costingId },
   });
   return response.data;
@@ -77,8 +82,9 @@ export const getCostSheetByCostingId = async (costingId) => {
  * Get the 5 most recently created (Approved status) cost sheets, for suggestion dropdowns.
  * GET /api/v1/cost-sheets/recent
  */
-export const getRecentCostSheets = async () => {
-  const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/recent`);
+export const getRecentCostSheets = async (config = {}) => {
+  // `config` carries request options such as { silent: true } for a suggestion read
+  const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/recent`, config);
   return response.data;
 };
 
@@ -288,7 +294,12 @@ export const calculateConsumption = async (measurementChart, techpack = null) =>
   const formData = new FormData();
   formData.append('measurementChart', measurementChart);
   if (techpack) formData.append('techpack', techpack);
-  return upload(`${ENDPOINTS.COST_SHEETS}/calculate-consumption`, formData);
+  // The server gives the AI up to 150 s for a chart plus a long tech pack; the default 60 s
+  // timeout gave up first and called a slow answer a network error. Same as the AI draft call.
+  const { data } = await axiosInstance.post(`${ENDPOINTS.COST_SHEETS}/calculate-consumption`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }, timeout: CONSUMPTION_AI_TIMEOUT_MS,
+  });
+  return data;
 };
 
 // ==================== ATTACHMENTS (Generic File Storage) ====================
@@ -321,8 +332,8 @@ export const uploadAttachmentsBatch = async (costSheetId, items, onProgress) => 
  * @param {number|string} costSheetId - Cost sheet ID
  * @returns {Promise<Array>} FileStorageDTO[]
  */
-export const getAttachments = async (costSheetId) => {
-  const response = await axiosInstance.get(`/files/entity/COST_SHEET/${costSheetId}`);
+export const getAttachments = async (costSheetId, config = {}) => {
+  const response = await axiosInstance.get(`/files/entity/COST_SHEET/${costSheetId}`, config);
   return response.data ?? [];
 };
 
@@ -332,10 +343,11 @@ export const getAttachments = async (costSheetId) => {
  * @param {string} fileId - File UUID
  * @returns {Promise<Blob>} File binary data
  */
-export const downloadAttachment = async (fileId) => {
+export const downloadAttachment = async (fileId, config = {}) => {
+  // A thumbnail read passes { silent: true }: it shows a placeholder when the file is gone
   const response = await axiosInstance.get(
     `/files/download/${fileId}`,
-    { responseType: 'blob' }
+    { ...config, responseType: 'blob' }
   );
   // The sheet previews this blob in a new window, in this app's origin (review U077).
   return inertBlob(response.data);
@@ -349,13 +361,6 @@ export const downloadAttachment = async (fileId) => {
  */
 export const deleteAttachment = async (fileId) => {
   await axiosInstance.delete(`/files/${fileId}`);
-};
-
-// ==================== SCENARIOS ====================
-
-export const getScenarios = async (costSheetId) => {
-  const response = await axiosInstance.get(`${ENDPOINTS.COST_SHEETS}/${costSheetId}/scenarios`);
-  return response.data ?? [];
 };
 
 // ==================== TEMPLATES ====================

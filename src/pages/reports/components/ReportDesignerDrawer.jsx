@@ -8,6 +8,7 @@ import {
 import { getRoles } from '../../../services/admin/roleService';
 import { getModuleLabel } from '../../../utils/reportConstants';
 import { isSuperuser } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import ReportColumnPicker from './ReportColumnPicker';
 
 const { TextArea } = Input;
@@ -45,7 +46,7 @@ const ReportDesignerDrawer = ({ open, onClose, onSaved, editingReport }) => {
     setLoading(true);
     getReportCatalog()
       .then((data) => setCatalog(data || []))
-      .catch(() => message.error('Failed to load the report catalog'))
+      .catch((err) => toastUnlessHandled(message, err, 'Failed to load the report catalog'))
       .finally(() => setLoading(false));
   }, [open, message]);
 
@@ -80,7 +81,7 @@ const ReportDesignerDrawer = ({ open, onClose, onSaved, editingReport }) => {
           isSortable: f.isSortable !== false,
         }])));
       })
-      .catch(() => message.error('Failed to load the report'));
+      .catch((err) => toastUnlessHandled(message, err, 'Failed to load the report'));
   }, [open, editingReport, form, message]);
 
   const handleSourceChange = useCallback((key) => {
@@ -113,7 +114,7 @@ const ReportDesignerDrawer = ({ open, onClose, onSaved, editingReport }) => {
       onSaved?.();
     } catch (err) {
       if (err.errorFields) return;
-      message.error(err.response?.data?.message || 'Failed to save the report');
+      toastUnlessHandled(message, err, 'Failed to save the report');
     } finally {
       setSubmitting(false);
     }

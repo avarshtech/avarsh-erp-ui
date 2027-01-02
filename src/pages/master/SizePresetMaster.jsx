@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Button, Input, Select, Switch, Form, Space, Tag, App,
   Typography, Tooltip,
@@ -13,6 +13,7 @@ import {
 } from '../../services/master/sizePresetService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -209,11 +210,16 @@ const REGION_COLORS = {
   'International':      'default',
 };
 
+/** The list's search: name, category, region or any of the sizes. */
+const matchesSearch = (p, query) => p.name?.toLowerCase().includes(query)
+  || p.category?.toLowerCase().includes(query)
+  || p.region?.toLowerCase().includes(query)
+  || p.sizes?.some((s) => s.toLowerCase().includes(query));
+
 const SizePresetMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { sizePresets, setData, addItem, updateItem, removeItem } = useStore();
 
-  const [filteredData, setFilteredData]     = useState([]);
   const [selectedId, setSelectedId]         = useState(null);
   const [isEditing, setIsEditing]           = useState(false);
   const [localLoading, setLocalLoading]     = useState(false);
@@ -239,9 +245,8 @@ const SizePresetMaster = ({ onDirtyChange }) => {
       const response = await getAllSizePresets();
       const data = Array.isArray(response?.data) ? response.data : [];
       setData('sizePresets', data);
-      setFilteredData(data);
-    } catch {
-      message.error('Failed to load size presets');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load size presets');
     } finally {
       setLocalLoading(false);
       fetchingRef.current = false;
@@ -250,12 +255,8 @@ const SizePresetMaster = ({ onDirtyChange }) => {
 
   useEffect(() => { fetchData(); }, []);
 
-  useEffect(() => {
-    if (sizePresets?.length > 0) setFilteredData(sizePresets);
-  }, [sizePresets]);
-
   // ── Table columns ────────────────────────────────────────────────
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Preset Name',
       dataIndex: 'name',
@@ -317,7 +318,7 @@ const SizePresetMaster = ({ onDirtyChange }) => {
         ? <Tag color="default">Inactive</Tag>
         : <Tag color="green">Active</Tag>,
     },
-  ];
+  ], []);
 
   // ── Handlers ─────────────────────────────────────────────────────
   const handleAdd = () => {
@@ -425,18 +426,6 @@ const SizePresetMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(
-      (sizePresets || []).filter(p =>
-        p.name?.toLowerCase().includes(lower) ||
-        p.category?.toLowerCase().includes(lower) ||
-        p.region?.toLowerCase().includes(lower) ||
-        p.sizes?.some(s => s.toLowerCase().includes(lower))
-      )
-    );
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   // ── Render ───────────────────────────────────────────────────────
@@ -446,15 +435,16 @@ const SizePresetMaster = ({ onDirtyChange }) => {
       title="Size Presets"
       subtitle="Order Entry, Costing"
       addLabel="Add Preset"
-      data={filteredData}
+      data={sizePresets || []}
       columns={columns}
       loading={localLoading}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search presets, sizes, region…"
       renderForm={() => (
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Card, Table, Space } from 'antd';
+import { useMemo } from 'react';
+import { Card, Table, Space } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import { ActionButton } from '../../../components/buttons';
@@ -7,25 +7,20 @@ import EmptyState from '../../../components/EmptyState';
 import RecordLink from '../../../components/RecordLink';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
-import { listTmbChecks } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { pageTmbChecks } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
+import { CUTTING, can } from '../shared/productionRights';
 
-/** FR-04 — Top-Middle-Bottom quality checks per lay. */
+const NO_FILTERS = {};
+
+/** FR-04 — Top-Middle-Bottom quality checks per lay. Paged on the server. */
 const TmbCheckList = () => {
-  const { message } = App.useApp();
   const navigate = useNavigate();
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
   const { threshold } = useCuttingMasters();
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setRows(await listTmbChecks());
-    } catch { message.error('Failed to load TMB checks'); } finally { setLoading(false); }
-  }, [message]);
-
-  useEffect(() => { load(); }, [load]);
+  const list = useServerList(pageTmbChecks, NO_FILTERS, 'Failed to load TMB checks');
+  const canAdd = can(CUTTING, 'add');
+  const canUpdate = can(CUTTING, 'update');
 
   const columns = useMemo(() => [
     {
@@ -45,9 +40,10 @@ const TmbCheckList = () => {
     { title: 'Status', dataIndex: 'status', width: 110, render: (v) => <CuttingStatusTag status={v} /> },
     {
       title: 'Actions', key: 'act', width: 90, fixed: 'right', align: 'center',
-      render: (_, r) => <ActionButton action="edit" size="small" onClick={() => navigate(`/production/cutting/tmb/${r.id}`)} />,
+      // Without the right to change it, the record opens read-only
+      render: (_, r) => <ActionButton action={canUpdate ? 'edit' : 'view'} size="small" onClick={() => navigate(`/production/cutting/tmb/${r.id}`)} />,
     },
-  ], [navigate]);
+  ], [navigate, canUpdate]);
 
   return (
     <Card>
@@ -55,10 +51,11 @@ const TmbCheckList = () => {
         <span style={{ color: 'var(--text-secondary)' }}>
           Top / Middle / Bottom panel measurements must agree within ±{threshold('TMB_TOLERANCE_CM', 0.5)} cm. Bundling stays blocked until the lay's TMB check passes.
         </span>
-        <ActionButton action="create" text="New TMB Check" onClick={() => navigate('/production/cutting/tmb/new')} />
+        {canAdd && <ActionButton action="create" text="New TMB Check" onClick={() => navigate('/production/cutting/tmb/new')} />}
       </Space>
-      <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={loading}
-        scroll={{ x: 950 }} pagination={getTablePagination({ pageSize: 10 }, 'checks')}
+      <Table rowKey="id" size="small" columns={columns} dataSource={list.rows} loading={list.loading}
+        onChange={list.onTableChange}
+        scroll={{ x: 950 }} pagination={getTablePagination({ ...list.pagination, total: list.total }, 'checks')}
         locale={{ emptyText: <EmptyState title="No TMB checks" description="Record a check after cutting a lay" /> }} />
     </Card>
   );

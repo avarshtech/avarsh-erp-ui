@@ -6,6 +6,7 @@
  */
 import dayjs from 'dayjs';
 import { cellId, gprCell, REQUIREMENT_SOURCE } from './jobWorkAllocation';
+import { requirementIndex } from './jobWorkRequirementIndex';
 import { poValue, isKeyedBilling } from './jobWorkPoCalc';
 import { GPO_EXCESS_CAP_PCT, jobWorkUomLabel } from './jobWorkConstants';
 import { REQUIREMENT_STATUS as R } from './requirementStatus';
@@ -25,8 +26,9 @@ export const gpoLineLabel = (l) => `${l.gprNo} ${l.color} ${l.size}`;
 export const gpoLiveCell = (line, state) => {
   const req = state?.[line.gprId];
   if (!req) return null;
-  const cell = req.usage.cells.find((c) => c.cellId === cellId(REQUIREMENT_SOURCE.GPR, line.gprId, line.gprLineKey, gprCell(line.color, line.size)));
-  const reqLine = req.doc.lines.find((l) => l.key === line.gprLineKey);
+  const ix = requirementIndex(req);
+  const cell = ix.cells.get(cellId(REQUIREMENT_SOURCE.GPR, line.gprId, line.gprLineKey, gprCell(line.color, line.size)));
+  const reqLine = ix.lines.get(line.gprLineKey);
   return cell && reqLine ? { ...cell, seqNo: reqLine.seqNo, processLabel: gprLineLabel(reqLine) } : null;
 };
 

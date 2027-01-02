@@ -9,8 +9,11 @@ import {
 } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { searchBoms, deleteBom } from '../../services/bom/bomService';
-import { BOM_STATUS, getStatusLabel, EDITABLE_STATUSES } from '../../utils/bomConstants';
+import {
+  BOM_STATUS, getStatusLabel, EDITABLE_STATUSES, purchaseTotalsByUom, formatPurchaseTotals, savedLinePurchase,
+} from '../../utils/bomConstants';
 import { hasPermission } from '../../utils/permissions';
+import { toastUnlessHandled } from '../../utils/apiError';
 import PermissionGuard from '../../components/PermissionGuard';
 import BOMView from './BOMView';
 
@@ -64,8 +67,8 @@ const BOMList = () => {
       await deleteBom(record.id);
       message.success(`${record.orderNo} deleted successfully`);
       reload();
-    } catch {
-      message.error('Failed to delete BOM');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to delete BOM');
     } finally {
       setDeletingId(null);
     }
@@ -138,8 +141,12 @@ const BOMList = () => {
       key: 'totalPurchaseQty',
       width: 130,
       align: 'right',
-      // Summed from the lines, so the server cannot sort by it (it answered a 500 before API 7120044)
-      render: (qty) => qty ? <Text strong>{Number(qty).toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text> : '-',
+      // Summed from the lines, so the server cannot sort by it (it answered a 500 before API 7120044).
+      // Totalled per unit (1,250 M · 6,180 PCS): the server's figure adds every line's unit together.
+      render: (_, record) => {
+        const text = formatPurchaseTotals(purchaseTotalsByUom((record.lines || []).map(savedLinePurchase)));
+        return text ? <Text strong>{text}</Text> : '-';
+      },
     },
     {
       title: 'Status',
@@ -172,7 +179,7 @@ const BOMList = () => {
             <ActionButton
               action="edit"
               size="small"
-              onClick={() => navigate(`/bom/edit/${record.id}`, { state: { bomData: record } })}
+              onClick={() => navigate(`/bom/edit/${record.id}`)}
             />
           )}
           {record.status === BOM_STATUS.DRAFT && canDelete && (
@@ -232,7 +239,8 @@ const BOMList = () => {
           onChange={list.onTableChange}
           pagination={getTablePagination({ ...list.pagination, total: list.total }, 'BOMs')}
           locale={{
-            emptyText: (
+            // antd still draws the empty placeholder under the spinner when the rows are [] (not undefined)
+            emptyText: list.loading ? ' ' : (
               <EmptyState
                 title="No BOMs found"
                 description="Create a new Bill of Materials to get started."
@@ -249,11 +257,6 @@ const BOMList = () => {
         onClose={() => {
           setViewModalVisible(false);
           setViewingBom(null);
-        }}
-        onStatusChange={() => {
-          setViewModalVisible(false);
-          setViewingBom(null);
-          reload();
         }}
       />
     </div>

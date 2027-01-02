@@ -72,3 +72,17 @@ export const poTotals = (lineItems, isIgstApplicable) => {
     grandTotal: parseFloat(grandTotal.toFixed(2)),
   };
 };
+
+/**
+ * A saved PO's line (as the API returns it) in the shape poTotals reads: its quantity, unit price
+ * and total GST rate. An inter-state PO's rate is its IGST; a local one's is CGST plus SGST.
+ * The PO view totals a saved PO this way, so its figures are the form's, the stored header's and
+ * the print's (unrounded line tax, rounded once), not a sum of each line's rounded tax.
+ */
+export const poSavedLine = (item, isIgst) => ({
+  qty: item.quantity,
+  unitPrice: item.unitPrice,
+  gstPercent: isIgst
+    ? parseFloat(item.igstPercent ?? item.igst ?? 0) || 0
+    : (parseFloat(item.sgstPercent ?? item.sgst ?? 0) || 0) + (parseFloat(item.cgstPercent ?? item.cgst ?? 0) || 0),
+});

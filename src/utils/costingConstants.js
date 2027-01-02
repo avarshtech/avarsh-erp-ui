@@ -33,22 +33,8 @@ export const getStatusLabel = (status) => {
   return STATUS_LABELS[status] || status;
 };
 
-export const STATUS_TRANSITIONS = {
-  [COSTING_STATUS.DRAFT]: [COSTING_STATUS.FINAL],
-  [COSTING_STATUS.FINAL]: [COSTING_STATUS.APPROVED, COSTING_STATUS.DRAFT, COSTING_STATUS.REJECTED],
-  [COSTING_STATUS.APPROVED]: [],
-  [COSTING_STATUS.REJECTED]: [COSTING_STATUS.DRAFT],
-};
-
 export const EDITABLE_STATUSES = [COSTING_STATUS.DRAFT, COSTING_STATUS.REJECTED];
 export const DELETABLE_STATUSES = [COSTING_STATUS.DRAFT, COSTING_STATUS.REJECTED];
-
-export const STATUS_COLORS = {
-  [COSTING_STATUS.DRAFT]: 'default',
-  [COSTING_STATUS.FINAL]: 'blue',
-  [COSTING_STATUS.APPROVED]: 'green',
-  [COSTING_STATUS.REJECTED]: 'red',
-};
 
 // ==================== COSTING TYPES ====================
 
@@ -97,80 +83,6 @@ export const FABRIC_CLASSIFICATIONS = [
   { value: 'Knits', label: 'Knits' },
 ];
 
-export const FABRIC_TYPES = [
-  { value: '100% Cotton', label: '100% Cotton' },
-  { value: '100% Polyester', label: '100% Polyester' },
-  { value: 'Cotton/Polyester Blend', label: 'Cotton/Polyester Blend' },
-  { value: '100% Linen', label: '100% Linen' },
-  { value: 'Cotton/Linen Blend', label: 'Cotton/Linen Blend' },
-  { value: '100% Viscose', label: '100% Viscose' },
-  { value: 'Cotton/Spandex', label: 'Cotton/Spandex' },
-  { value: 'Polyester/Spandex', label: 'Polyester/Spandex' },
-  { value: 'Cotton/Nylon', label: 'Cotton/Nylon' },
-  { value: 'Tencel', label: 'Tencel' },
-  { value: 'Silk', label: 'Silk' },
-  { value: 'Denim', label: 'Denim' },
-  { value: 'Modal', label: 'Modal' },
-  { value: 'Bamboo', label: 'Bamboo' },
-  { value: 'Recycled Polyester', label: 'Recycled Polyester' },
-  { value: 'Organic Cotton', label: 'Organic Cotton' },
-  { value: 'CVC (Chief Value Cotton)', label: 'CVC (Chief Value Cotton)' },
-  { value: 'TC Blend', label: 'TC Blend' },
-];
-
-// ==================== TRIMS / ACCESSORIES ====================
-
-export const LOCAL_TRIM_ITEMS = [
-  { value: 'Main Label', label: 'Main Label' },
-  { value: 'Size Label', label: 'Size Label' },
-  { value: 'Care Label', label: 'Care Label' },
-  { value: 'Woven Label', label: 'Woven Label' },
-  { value: 'Woven Tape', label: 'Woven Tape' },
-  { value: 'Polybag', label: 'Polybag' },
-  { value: 'Barcode', label: 'Barcode' },
-  { value: 'Hangtag', label: 'Hangtag' },
-  { value: 'Thread', label: 'Thread' },
-  { value: 'Others', label: 'Others' },
-];
-
-export const IMPORTED_TRIM_ITEMS = [
-  { value: 'Metal Tag', label: 'Metal Tag' },
-  { value: 'Plastic Button', label: 'Plastic Button' },
-  { value: 'Hangtag Loop', label: 'Hangtag Loop' },
-  { value: 'Zipper', label: 'Zipper' },
-  { value: 'Snap Button', label: 'Snap Button' },
-  { value: 'Metal Button', label: 'Metal Button' },
-  { value: 'Others', label: 'Others' },
-];
-
-// ==================== MANUFACTURING PROCESSES ====================
-
-export const MANUFACTURING_PROCESSES = [
-  { value: 'CMT', label: 'CMT (Cut-Make-Trim)' },
-  { value: 'Cutting', label: 'Cutting' },
-  { value: 'Sewing', label: 'Sewing' },
-  { value: 'Trimming/Checking', label: 'Trimming/Checking' },
-  { value: 'Ironing/Packing', label: 'Ironing/Packing' },
-  { value: 'Washing', label: 'Washing' },
-  { value: 'Garment Dyeing', label: 'Garment Dyeing' },
-  { value: 'Panel Printing', label: 'Panel Printing' },
-  { value: 'Panel Embroidery', label: 'Panel Embroidery' },
-  { value: 'Other Process', label: 'Other Process' },
-];
-
-// ==================== OVERHEAD CATEGORIES ====================
-
-export const OVERHEAD_CATEGORIES = [
-  { value: 'Sampling', label: 'Sampling' },
-  { value: 'Documentation', label: 'Documentation' },
-  { value: 'Courier', label: 'Courier' },
-  { value: 'Transport', label: 'Transport' },
-  { value: 'Bank Charges', label: 'Bank Charges' },
-  { value: 'Testing Charges', label: 'Testing Charges' },
-  { value: 'Administrative Cost', label: 'Administrative Cost' },
-  { value: 'Other Charges', label: 'Other Charges' },
-];
-
 // ==================== CURRENCIES ====================
 
 export const CURRENCIES = [
@@ -209,20 +121,6 @@ export const ATTACHMENT_CATEGORIES = [
   { value: 'MEASUREMENT_CHART', label: 'Measurement Chart', accept: '.pdf,.jpg,.jpeg,.png,.xls,.xlsx', icon: 'file-search' },
   { value: 'OTHER', label: 'Other Uploads', accept: '.pdf,.doc,.docx,.jpg,.jpeg,.png,.xls,.xlsx', icon: 'folder-open' },
 ];
-
-// ==================== COSTING ID GENERATOR ====================
-
-let costingCounter = 1004; // Starting after seed data
-
-export const generateCostingId = () => {
-  const now = new Date();
-  const month = now.getMonth();
-  const year = now.getFullYear() % 100;
-  const fyStart = month >= 3 ? year : year - 1;
-  const fyEnd = fyStart + 1;
-  const num = String(costingCounter++).padStart(4, '0');
-  return `CST/${String(fyStart).padStart(2, '0')}-${String(fyEnd).padStart(2, '0')}/${num}`;
-};
 
 // ==================== FORMULA HELPERS ====================
 

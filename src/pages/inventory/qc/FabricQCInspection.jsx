@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { App, Form, Card, Row, Col, Select, DatePicker, Space, Input, Tag, Skeleton, Alert } from 'antd';
 import { SaveOutlined, SendOutlined, BranchesOutlined, InfoCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -18,7 +18,7 @@ import {
 import { validateFabricQC } from '../../../utils/qcValidation';
 import { QC_STATUS, ROLL_RESULT, getInventoryStatusLabel } from '../../../utils/inventoryConstants';
 import { QC_STATUS_CONFIG } from '../../../utils/statusConfig';
-import { formatNumber } from '../../../utils/formatters';
+import { formatCount, formatNumber } from '../../../utils/formatters';
 import StatusTag from '../../../components/StatusTag';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import FabricQCParameters from './FabricQCParameters';
@@ -26,6 +26,12 @@ import FabricQCRollInspectionTable from './FabricQCRollInspectionTable';
 import FabricQCDefectAnalysis from './FabricQCDefectAnalysis';
 import FabricQCResultPanel from './FabricQCResultPanel';
 import useInspectedLines, { lineOption } from './useInspectedLines';
+import { toastUnlessHandled } from '../../../utils/apiError';
+
+// The roll's specification (the PO variant's width and GSM) is `width` / `gsm` to the API and
+// `stdWidth` / `stdGsm` on this screen; sending the screen's names saved nothing (U216).
+const rollFromSaved = (r) => ({ ...r, stdWidth: r.stdWidth ?? r.width ?? null, stdGsm: r.stdGsm ?? r.gsm ?? null });
+const rollToSave = (r) => ({ ...r, width: r.stdWidth ?? r.width ?? null, gsm: r.stdGsm ?? r.gsm ?? null });
 
 /**
  * Fabric QC Inspection — card-grouped single-scroll layout.
@@ -70,13 +76,18 @@ const FabricQCInspection = () => {
   const [parameters, setParameters] = useState([]);
   const [poReceipts, setPoReceipts] = useState({});
 
+  // True while the rolls on screen are the loaded QC's own: the GRN line they came from is set by
+  // the load too, and rebuilding them from the GRN blanked every recorded result (U215). A GRN or
+  // line the user picks clears it.
+  const keepLoadedRolls = useRef(false);
+
   const readOnly =
     !isNew && qcData?.status && qcData.status !== QC_STATUS.DRAFT && qcData.status !== QC_STATUS.REFERRED_BACK;
 
   // ─── Load reference data ───────────────────────────────────────────────────
   useEffect(() => {
-    getSubmittedGRNsForQC('Fabric').then(setGrns).catch(() => message.error('Failed to load GRNs'));
-    getActiveDefectTypes().then(setDefectTypes).catch(() => message.error('Failed to load defect types'));
+    getSubmittedGRNsForQC('Fabric').then(setGrns).catch((e) => toastUnlessHandled(message, e, 'Failed to load GRNs'));
+    getActiveDefectTypes().then(setDefectTypes).catch((e) => toastUnlessHandled(message, e, 'Failed to load defect types'));
   }, [message]);
 
   // ─── Load existing QC record (edit / view) ────────────────────────────────
@@ -92,7 +103,8 @@ const FabricQCInspection = () => {
         const fullGrn = await getFabricGRN(data.grnId).catch(() => null);
         setSelectedGRN(fullGrn || { id: data.grnId, grnNumber: data.grnNumber });
         setPoLineItemId(data.poLineItemId);
-        setRolls(data.rolls || []);
+        keepLoadedRolls.current = true;
+        setRolls((data.rolls || []).map(rollFromSaved));
         setDefects(data.defects || []);
         setParameters(Array.isArray(data.parameters) ? data.parameters : []);
         form.setFieldsValue({
@@ -103,7 +115,7 @@ const FabricQCInspection = () => {
           remarks: data.remarks || '',
         });
       })
-      .catch(() => message.error('Failed to load QC inspection'))
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load QC inspection'))
       .finally(() => setLoading(false));
   }, [id, isNew, form, message]);
 
@@ -120,6 +132,7 @@ const FabricQCInspection = () => {
 
   // ─── Materialise rolls when line item changes ─────────────────────────────
   useEffect(() => {
+    if (keepLoadedRolls.current) return;
     if (!selectedGRN || !poLineItemId) { setRolls([]); return; }
     const grn = grns.find((g) => g.id === selectedGRN.id) || selectedGRN;
     const lineItems = grn?.lineItems || [];
@@ -150,6 +163,7 @@ const FabricQCInspection = () => {
   // ─── Handlers ──────────────────────────────────────────────────────────────
   const handleGRNChange = useCallback((grnId) => {
     const grn = grns.find((g) => g.id === grnId);
+    keepLoadedRolls.current = false;
     setSelectedGRN(grn || null);
     setPoLineItemId(null);
     setRolls([]);
@@ -167,6 +181,11 @@ const FabricQCInspection = () => {
       return next;
     });
     setIsDirty(true);
+  }, []);
+
+  const handleLineChange = useCallback((lineId) => {
+    keepLoadedRolls.current = false;
+    setPoLineItemId(lineId);
   }, []);
 
   const handleRollChange = useCallback((idx, field, value) => {
@@ -258,11 +277,14 @@ const FabricQCInspection = () => {
       grnId: selectedGRN?.id,
       grnNumber: selectedGRN?.grnNumber,
       poLineItemId,
+      // The QC list shows and searches this; the API keeps it as sent, so it was blank (U232). Its column holds 255.
+      fabricDescription: (selectedLineItem?.variantName || selectedLineItem?.description || qcData?.fabricDescription || '')
+        .slice(0, 255) || null,
       inspectionDate: values.inspectionDate ? dayjs(values.inspectionDate).format('YYYY-MM-DD') : null,
       inspector: values.inspector || '',
       remarks: values.remarks || '',
       parameters,
-      rolls,
+      rolls: rolls.map(rollToSave),
       defects,
       overallResult,
       rollCount: rolls.length,
@@ -289,8 +311,8 @@ const FabricQCInspection = () => {
       message.success('Draft saved');
       clearDirty();
       navigate('/inventory/qc');
-    } catch {
-      message.error('Failed to save draft');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to save draft');
       setSavingDraft(false);
     }
   };
@@ -309,8 +331,8 @@ const FabricQCInspection = () => {
       message.success('QC submitted for approval');
       clearDirty();
       navigate('/inventory/qc');
-    } catch {
-      message.error('Failed to submit QC');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to submit QC');
       setSubmittingForm(false);
     }
   };
@@ -417,7 +439,7 @@ const FabricQCInspection = () => {
                           placeholder={selectedGRN ? 'Select line item' : 'Pick a GRN first'}
                           disabled={!selectedGRN || readOnly}
                           options={lineItemOptions}
-                          onChange={setPoLineItemId}
+                          onChange={handleLineChange}
                         />
                       </Form.Item>
                     </Col>
@@ -475,12 +497,12 @@ const FabricQCInspection = () => {
                     title={
                       supplyNotice.kind === 'extra' ? (
                         <span>
-                          Supplier sent <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> extra over the requested PO quantity — {formatNumber(supplyNotice.diff)} {supplyNotice.uom} above the ordered {formatNumber(supplyNotice.qtyOrdered)} {supplyNotice.uom}.
+                          Supplier sent <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> extra over the requested PO quantity — {formatCount(supplyNotice.diff)} {supplyNotice.uom} above the ordered {formatCount(supplyNotice.qtyOrdered)} {supplyNotice.uom}.
                           {supplyNotice.allowance != null && <> Item allowance: <strong>{formatNumber(supplyNotice.allowance, 2)}%</strong>.</>}
                         </span>
                       ) : (
                         <span>
-                          Supplier short by <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> from the requested PO quantity — received {formatNumber(supplyNotice.qtyReceived)} {supplyNotice.uom} of ordered {formatNumber(supplyNotice.qtyOrdered)} {supplyNotice.uom} ({formatNumber(supplyNotice.diff)} {supplyNotice.uom} short).
+                          Supplier short by <strong>{formatNumber(supplyNotice.pct, 2)}%</strong> from the requested PO quantity — received {formatCount(supplyNotice.qtyReceived)} {supplyNotice.uom} of ordered {formatCount(supplyNotice.qtyOrdered)} {supplyNotice.uom} ({formatCount(supplyNotice.diff)} {supplyNotice.uom} short).
                           {supplyNotice.allowance != null && <> Item allowance: <strong>{formatNumber(supplyNotice.allowance, 2)}%</strong>.</>}
                         </span>
                       )

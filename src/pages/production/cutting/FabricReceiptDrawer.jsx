@@ -5,6 +5,9 @@ import { FormSelect } from '../../../components/form';
 import { formatNumber } from '../../../utils/formatters';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { createReceipt, updateReceipt, getPendingRolls, getCutPoFabrics } from '../../../services/production/cuttingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
+import { receiptRoll, rollFabric } from './receiptRolls';
 
 /**
  * FR-01 drawer, in three modes.
@@ -83,7 +86,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
         const withRolls = list.filter((f) => f.pendingRolls > 0);
         chooseFabric(withRolls.length === 1 ? withRolls[0].itemCode : undefined, pending);
       })
-      .catch(() => { if (current) message.error('Failed to load issued rolls'); })
+      .catch((e) => { if (current) toastUnlessHandled(message, e, 'Failed to load issued rolls'); })
       .finally(() => { if (current) setLoadingRolls(false); });
     return () => { current = false; };
   }, [open, onExisting, cutPoId, message, chooseFabric]);
@@ -103,7 +106,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
   const columns = useMemo(() => {
     const base = [
       { title: 'Roll #', dataIndex: 'rollNo', width: 140, render: (v) => <code>{v}</code> },
-      { title: 'Fabric', dataIndex: 'fabricType', width: 180, ellipsis: true },
+      { title: 'Fabric', key: 'fabric', width: 180, ellipsis: true, render: (_, r) => rollFabric(r) },
       {
         title: 'Issued Qty', dataIndex: 'weight', width: 120, align: 'right',
         render: (v, r) => `${formatNumber(v, 3)} ${r.uom || ''}`,
@@ -133,18 +136,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
         fabricName: isEdit ? record.fabricName : fabric?.itemName,
         fabricType: isEdit ? record.fabricType : null,
         receivedBy: values.receivedBy,
-        rolls: visibleRolls.map((r) => ({
-          id: r.id,
-          materialIssueItemId: r.materialIssueItemId,
-          fabricStockId: r.fabricStockId,
-          rollNo: r.rollNo,
-          fabricType: r.fabricType,
-          color: r.color,
-          shadeLot: r.shadeLot,
-          weight: r.weight,
-          uom: r.uom,
-          received: selectedKeys.includes(r.rollNo),
-        })),
+        rolls: visibleRolls.map((r) => receiptRoll(r, selectedKeys.includes(r.rollNo))),
       };
       if (isEdit) await updateReceipt(record.id, { ...payload, version: record.version });
       else await createReceipt(payload);
@@ -154,7 +146,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
       onSaved();
     } catch (e) {
       if (e?.errorFields) return; // validation shown inline
-      message.error(e?.response?.data?.message || 'Failed to save receipt');
+      toastUnlessHandled(message, e, 'Failed to save receipt');
     } finally { setSaving(false); }
   };
 
@@ -199,7 +191,7 @@ const FabricReceiptDrawer = ({ open, mode = 'create', record, cutPos, onClose, o
             </Form.Item>
           )}
           <Form.Item name="receiptDate" label="Date" rules={[{ required: true }]}>
-            <DatePicker format="DD-MMM-YYYY" />
+            <DatePicker format={DATE_INPUT_FORMATS} />
           </Form.Item>
           <Form.Item name="receivedBy" label="Received By">
             <Input placeholder="Storekeeper name" style={{ width: 190 }} />

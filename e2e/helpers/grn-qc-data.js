@@ -322,7 +322,10 @@ export function fabricQcPayload(grn, poLineItemId, options = {}) {
       .reduce((s, d) => s + (d.count || 0), 0);
     const defectsOk = rollDefects <= DEFECT_THRESHOLD;
 
-    if (widthOk && gsmOk && defectsOk) rollsPassed++;
+    // The API takes the verdict from the inspector's call on each roll (RollResult) and refuses an undecided one.
+    const i = rolls.indexOf(r);
+    r.result = options.rollOverrides?.[i]?.result ?? (widthOk && gsmOk && defectsOk ? 'PASS' : 'FAIL');
+    if (r.result === 'PASS') rollsPassed++;
     else rollsFailed++;
   });
 

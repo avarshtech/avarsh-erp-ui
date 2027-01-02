@@ -1,5 +1,8 @@
 import { amountInWords } from './amountInWords';
 import { esc, cell, openPrintWindow } from './printDoc';
+import {
+  formatInvoiceLineAmount, formatInvoiceRate, formatInvoiceTotal, invoiceTotal,
+} from './sampleInvoiceAmounts';
 import { SAMPLE_DECLARATION_BAND, INVOICE_TYPES } from './sampleRequestConstants';
 
 /**
@@ -21,7 +24,9 @@ export const buildSampleInvoiceHtml = (inv, profile) => {
     ? (profile.extra?.declarationTextSample || '')
     : (profile.extra?.declarationText || '');
   const totalQty = (inv.lines || []).reduce((s, l) => s + (Number(l.quantity) || 0), 0);
-  const totalValue = (inv.lines || []).reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.rate) || 0), 0);
+  // Each line rounded half-up to 2 decimals and the total their sum, in decimal (as the system
+  // records the declared value), so the printed lines add up to the printed total
+  const totalValue = invoiceTotal(inv.lines);
   const uom = inv.lines?.[0]?.uom || 'PCS';
 
   const lineRows = (inv.lines || []).map((l, i) => `
@@ -34,8 +39,8 @@ export const buildSampleInvoiceHtml = (inv, profile) => {
         ${l.srNo ? `<br/><span style="font-size:8.5px;color:#555;">${esc(l.srNo)} · Style ${esc(l.styleNo || '')}</span>` : '<br/><span style="font-size:8.5px;color:#555;">manual line</span>'}
       </td>
       <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;">${Number(l.quantity) || 0}</td>
-      <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;">${l.rate != null ? Number(l.rate).toFixed(2) : ''}</td>
-      <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;">${((Number(l.quantity) || 0) * (Number(l.rate) || 0)).toFixed(2)}</td>
+      <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;">${formatInvoiceRate(l.rate)}</td>
+      <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;">${formatInvoiceLineAmount(l.quantity, l.rate)}</td>
     </tr>`).join('');
 
   return `<!DOCTYPE html>
@@ -106,7 +111,7 @@ export const buildSampleInvoiceHtml = (inv, profile) => {
       <td colspan="4" style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;font-weight:700;">Total</td>
       <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;font-weight:700;">${totalQty} ${esc(uom)}</td>
       <td style="border:1px solid #333;"></td>
-      <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;font-weight:700;">${totalValue.toFixed(2)}</td>
+      <td style="border:1px solid #333;padding:4px 6px;font-size:10px;text-align:right;font-weight:700;">${formatInvoiceTotal(inv.lines)}</td>
     </tr>
     <tr>
       <td colspan="7" style="border:1px solid #333;padding:4px 6px;font-size:10px;font-weight:700;">

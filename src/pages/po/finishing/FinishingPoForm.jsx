@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { App, Card, Form, Tabs, Space, Tag, Typography, Input, Descriptions, Spin } from 'antd';
 import dayjs from 'dayjs';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -6,6 +6,8 @@ import PageHeader from '../../../components/PageHeader';
 import { ActionButton } from '../../../components/buttons';
 import { FormDatePicker, FormInputNumber, FormSelect, FormSection } from '../../../components/form';
 import useBusyAction from '../../../hooks/useBusyAction';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { listPath } from '../../../utils/listMemory';
 import SizeColorMatrix from '../SizeColorMatrix';
 import MaterialStockPanel from '../components/MaterialStockPanel';
 import ReferBackNotice from '../components/ReferBackNotice';
@@ -18,6 +20,7 @@ import {
 } from '../../../services/po/production/productionLookupService';
 
 const { Text } = Typography;
+const LIST = '/purchase-orders/finishing-po/list';
 
 const FinishingPoForm = () => {
   const { id } = useParams();
@@ -39,16 +42,14 @@ const FinishingPoForm = () => {
   const { setBusy, busyProps } = useBusyAction();
 
   useEffect(() => {
+    // A late answer for another PO (the route moved on) is dropped (U155)
+    let alive = true;
     getFinishingPo(id).then(async (record) => {
-      if (!record) { message.error('Finishing PO not found'); return navigate('/purchase-orders/finishing-po/list'); }
+      if (!alive) return undefined;
+      if (!record) { message.error('Finishing PO not found'); return navigate(listPath(LIST)); }
       setPo(record);
-      // Only the units of the branch this PO is made at (it follows its work order)
-      getProcessingUnits('UNIT', record.branchId).then(setUnits);
-      setItems(record.items || []);
-      setPpStatus(await getPpApprovalStatus(record.orderId));
-      if ((record.processes || []).some((p) => p.processName === FINISHING_PROCESS.PACKING)) {
-        setStock(await getStockByBom(record, 'packing', { plannedQty: record.totalPlannedQty, branchId: record.branchId }));
-      }
+      // The PO's own values go in before the lookups below: one of them failing must not leave the form
+      // empty, or the next Save would clear the rate, dates and remarks (U183)
       setInitialValues({
         plannedStartDate: record.plannedStartDate ? dayjs(record.plannedStartDate) : null,
         plannedEndDate: record.plannedEndDate ? dayjs(record.plannedEndDate) : null,
@@ -56,15 +57,41 @@ const FinishingPoForm = () => {
         vendorRate: record.vendorRate, vendorDeliveryDate: record.vendorDeliveryDate ? dayjs(record.vendorDeliveryDate) : null,
         remarks: record.remarks,
       });
-    }).finally(() => setBooting(false));
+      // Only the units of the branch this PO is made at (it follows its work order)
+      getProcessingUnits('UNIT', record.branchId).then((list) => { if (alive) setUnits(list); }).catch(() => {});
+      setItems(record.items || []);
+      // Each lookup on its own: the interceptor says why one failed, and the form stays usable without it
+      const pp = await getPpApprovalStatus(record.orderId).catch(() => null);
+      if (!alive) return undefined;
+      setPpStatus(pp);
+      if ((record.processes || []).some((p) => p.processName === FINISHING_PROCESS.PACKING)) {
+        const rows = await getStockByBom(record, 'packing', { plannedQty: record.totalPlannedQty, branchId: record.branchId }).catch(() => null);
+        if (!alive) return undefined;
+        if (rows) setStock(rows);
+      }
+      return undefined;
+    }).catch((e) => {
+      // The PO itself could not be read, so there is nothing to edit: back to the list (U183)
+      if (!alive) return;
+      toastUnlessHandled(message, e, 'Could not load the Finishing PO');
+      navigate(listPath(LIST));
+    }).finally(() => { if (alive) setBooting(false); });
+    return () => { alive = false; };
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The PO's one Rate/Pc on every matrix row (its items carry no rate of their own), so the row
+  // costs and the total are the PO's value (U131). The server keeps no per-row rate.
+  const vendorRate = Form.useWatch('vendorRate', form);
+  const matrixItems = useMemo(() => items.map((i) => ({ ...i, ratePerPiece: Number(vendorRate) || 0 })), [items, vendorRate]);
 
   // Editing Planned Qty re-derives the BOM-based packing requirement.
   const onItemsChange = (newItems) => {
     setItems(newItems);
     const total = newItems.reduce((s, i) => s + (i.plannedQty || 0), 0);
     if (po && (po.processes || []).some((p) => p.processName === FINISHING_PROCESS.PACKING)) {
-      getStockByBom(po, 'packing', { plannedQty: total, branchId: po.branchId }).then(setStock);
+      getStockByBom(po, 'packing', { plannedQty: total, branchId: po.branchId })
+        .then(setStock)
+        .catch(() => { /* the interceptor has said why; the panel keeps its rows */ });
     }
   };
 
@@ -89,12 +116,14 @@ const FinishingPoForm = () => {
         items, totalPlannedQty: items.reduce((s, i) => s + (i.plannedQty || 0), 0),
       };
       const saved = await updateFinishingPo(id, payload);
+      // A retry after a failed submit sends the version this save answered (U142)
+      setPo((p) => ({ ...p, version: saved.version }));
       // Submitted by its own command, with the version the save answered
       if (submit) await changeFinishingPoStatus(saved.id, PO_ACTION.SUBMIT, { version: saved.version });
       message.success(`${saved.finishingPoNo} ${submit ? 'submitted' : 'saved'}`);
-      navigate('/purchase-orders/finishing-po/list');
+      navigate(listPath(LIST));
     } catch (e) {
-      message.error(e.message || 'Save failed');
+      toastUnlessHandled(message, e, 'Save failed');
     } finally { setBusy(null); }
   };
 
@@ -138,7 +167,7 @@ const FinishingPoForm = () => {
       </>
     ) },
     { key: 'matrix', label: 'Size-Color Matrix', children: (
-      <SizeColorMatrix items={items} onChange={onItemsChange} editable={false} allowanceEditable={false} plannedQtyEditable />
+      <SizeColorMatrix items={matrixItems} onChange={onItemsChange} editable={false} allowanceEditable={false} plannedQtyEditable />
     ) },
     ...(hasPacking ? [{ key: 'packing', label: 'Packing Stock', children: (
       <MaterialStockPanel rows={stock} materialType="packing" onShortageChange={setHasShortage} />
@@ -155,7 +184,7 @@ const FinishingPoForm = () => {
 
   return (
     <div className="animate-fade-in-up">
-      <PageHeader title={`Edit ${po.finishingPoNo}`} backPath="/purchase-orders/finishing-po/list">
+      <PageHeader title={`Edit ${po.finishingPoNo}`} backPath={LIST}>
         <ActionButton action="save" variant="draft" text="Save Draft" {...busyProps('draft')} onClick={() => save(false)} />
         <ActionButton action="send" text="Save & Submit" {...busyProps('submit', !ppApproved)}
           tooltip={!ppApproved ? 'PP Sample not yet approved for this order' : undefined} onClick={() => save(true)} />

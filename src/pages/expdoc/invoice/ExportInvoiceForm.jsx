@@ -6,6 +6,7 @@ import StatusTag from '../../../components/StatusTag';
 import { ActionButton } from '../../../components/buttons';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import {
   EXPDOC_MODULE, INVOICE_STATUS, INVOICE_STATUS_LABELS, LINE_GRAIN_LABELS, DOC_TYPE,
 } from '../../../utils/expDocConstants';
@@ -14,7 +15,7 @@ import { invoiceFxStatus } from '../../../utils/expDocInvoiceTerms';
 import {
   getInvoice, updateInvoice, regenerateInvoiceLines, acknowledgeInvoiceWarning,
   changeInvoiceStatus, reviseInvoice, getShipment, listIncoterms, markInvoiceExported,
-  changeInvoiceTemplate, findNewerTemplateRevision,
+  changeInvoiceTemplate, findNewerTemplateRevision, overrideInvoiceFx, invoiceEdits,
 } from '../../../services/expdoc/expDocService';
 import ChangeTemplateModal from '../shared/ChangeTemplateModal';
 import PlValidationPanel from '../packing-list/PlValidationPanel';
@@ -36,6 +37,16 @@ const STEPS = [
   { key: 'financials', title: 'Financials', content: 'FX, charges, IGST' },
   { key: 'declarations', title: 'Declarations', content: 'Bank and texts' },
 ];
+
+/** "PKL/26-27/1021 was revised (now R1, a draft)": what moved under a draft since its lines were built. */
+const staleText = (ref) => {
+  if (ref.reason === 'CANCELLED') return `${ref.plNo} was cancelled`;
+  if (ref.reason === 'REVISED') {
+    const now = ref.newestRevision == null ? '' : ` (now R${ref.newestRevision}${ref.newestStatus === 'DRAFT' ? ', a draft' : ''})`;
+    return `${ref.plNo} was revised${now}`;
+  }
+  return `${ref.plNo} has been edited`;
+};
 
 /**
  * Export invoice — a five-step wizard on the SampleInvoiceForm model: one state
@@ -127,7 +138,7 @@ const ExportInvoiceForm = () => {
       if (successMsg) message.success(successMsg);
       return next;
     } catch (e) {
-      message.error(e.message || 'The change could not be saved');
+      toastUnlessHandled(message, e, 'The change could not be saved');
       return null;
     } finally {
       setSaving(false);
@@ -144,21 +155,57 @@ const ExportInvoiceForm = () => {
   }, []);
 
   const changeTemplate = useCallback(async (templateId, reason) => {
-    const next = await run(() => changeInvoiceTemplate(inv.id, templateId, reason), 'Template changed — lines rebuilt');
+    const next = await run(() => changeInvoiceTemplate(inv, templateId, reason), 'Template changed — lines rebuilt');
     if (next) setTemplateOpen(false);
   }, [inv, run]);
 
+  /**
+   * Sends the edits: the header, then the rates with their reason, then the HS codes. A step the
+   * server refused leaves the steps before it saved: the form shows the invoice as it now stands
+   * and keeps the edits still to send.
+   */
+  const saveWith = useCallback(async (rateReason) => {
+    setSaving(true);
+    try {
+      const next = await updateInvoice(inv, draft, { rateReason });
+      setInv(next);
+      setDraft(null);
+      setDirty(false);
+      message.success('Saved');
+    } catch (e) {
+      if (e.invoice) setInv(e.invoice);
+      toastUnlessHandled(message, e, 'The change could not be saved');
+    } finally {
+      setSaving(false);
+    }
+  }, [inv, draft, message]);
+
   const save = useCallback(() => {
     if (!draft) return Promise.resolve(null);
-    return run(() => updateInvoice(inv.id, { ...draft, version: inv.version }), 'Saved');
-  }, [draft, inv, run]);
+    // A rate typed over the order's price is an override: it is saved with a reason
+    if (invoiceEdits(inv, draft).rates.length) {
+      setReasonCfg({
+        key: 'rates',
+        title: 'Save the changed rates?',
+        label: 'Reason for the rate change',
+        context: {
+          title: 'A rate set here replaces the order\'s price on this invoice',
+          message: 'The rate and this reason are recorded. Clearing a rate takes the order\'s price again.',
+        },
+        okText: 'Save',
+        onSubmit: (reason) => saveWith(reason),
+      });
+      return Promise.resolve(null);
+    }
+    return saveWith();
+  }, [draft, inv, saveWith]);
 
   const handleRegenerate = useCallback(() => {
     modal.confirm({
       title: 'Regenerate lines from the packing list?',
       content: 'Lines are rebuilt from the packing lists as they stand now. Rates you have overridden are kept.',
       okText: 'Regenerate',
-      onOk: () => run(() => regenerateInvoiceLines(inv.id), 'Lines regenerated'),
+      onOk: () => run(() => regenerateInvoiceLines(inv), 'Lines regenerated'),
     });
   }, [inv, modal, run]);
 
@@ -173,7 +220,7 @@ const ExportInvoiceForm = () => {
       },
       okText: 'Change grain',
       onSubmit: (reason) => run(
-        () => regenerateInvoiceLines(inv.id, { grain: { mode }, reason }),
+        () => regenerateInvoiceLines(inv, { grain: { mode }, reason }),
         'Line grain changed',
       ),
     });
@@ -191,7 +238,7 @@ const ExportInvoiceForm = () => {
       okText: 'Apply rate',
       numberField: { label: 'New rate', initial: working?.fxRate },
       onSubmit: (reason, value) => run(
-        () => updateInvoice(inv.id, { version: inv.version, fxRate: value, fxOverrideReason: reason }),
+        () => overrideInvoiceFx(inv, value, reason),
         'Exchange rate overridden',
       ),
     });
@@ -205,14 +252,14 @@ const ExportInvoiceForm = () => {
       context: { title: finding.code, message: finding.message },
       okText: 'Acknowledge',
       onSubmit: (reason) => run(
-        () => acknowledgeInvoiceWarning(inv.id, finding.targetKey, reason),
+        () => acknowledgeInvoiceWarning(inv, finding, reason),
         'Warning acknowledged',
       ),
     });
   }, [inv, run]);
 
   const move = useCallback((next, opts = {}) => run(
-    () => changeInvoiceStatus(inv.id, next, opts),
+    () => changeInvoiceStatus(inv, next, opts),
     next === INVOICE_STATUS.FINAL ? 'Final — invoice number allocated' : `Moved to ${INVOICE_STATUS_LABELS[next]}`,
   ), [inv, run]);
 
@@ -262,7 +309,7 @@ const ExportInvoiceForm = () => {
             },
             okText: 'Create revision',
             onSubmit: async (reason) => {
-              const next = await run(() => reviseInvoice(inv.id, reason), 'Revision created');
+              const next = await run(() => reviseInvoice(inv, reason), 'Revision created');
               if (next) navigate(`/export-docs/invoices/edit/${next.id}`);
             },
           })}
@@ -299,7 +346,7 @@ const ExportInvoiceForm = () => {
             <ActionButton
               action="send"
               text="Mark released"
-              onClick={() => run(() => markInvoiceExported(working.id), 'Invoice released')}
+              onClick={() => run(() => markInvoiceExported(inv), 'Invoice released')}
             />
           </span>
         </Tooltip>,
@@ -358,7 +405,7 @@ const ExportInvoiceForm = () => {
           showIcon
           style={{ marginBottom: 16 }}
           title="A packing list under this invoice has changed"
-          description={`${working.staleRefs.map((r) => r.plNo).join(', ')} has been edited since these lines were generated. Regenerate before finalising.`}
+          description={`${working.staleRefs.map(staleText).join('; ')} since these lines were generated. This draft must be regenerated before it can be finalised.`}
           action={!locked && (
             <ActionButton action="refresh" text="Regenerate" size="small" onClick={handleRegenerate} />
           )}

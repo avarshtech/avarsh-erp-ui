@@ -2,7 +2,7 @@
 // they behave today (2026-10-12).
 //   npx vitest run src/pages/costing/sheet/model/rowFactory.test.js
 import { describe, test, expect } from 'vitest';
-import { blankRow, bomLineUomFields, hydrateRows, masterRecordPatch, nextKey, recalcRow, variantPatch, variantUomFields } from './rowFactory';
+import { blankRow, bomLineUomFields, hydrateRows, importedRowUomFields, masterRecordPatch, nextKey, recalcRow, variantPatch, variantUomFields } from './rowFactory';
 
 describe('recalcRow: the one place a row\'s amount is derived', () => {
   test('fabric net cost, local trim price and imported trim price (USD)', () => {
@@ -82,5 +82,20 @@ describe('what a pick writes onto a row', () => {
     expect(masterRecordPatch('manufacturing', option, {})).toEqual({ processId: 7, process: 'Stitching', cost: 35 });
     expect(masterRecordPatch('manufacturing', option, { cost: 20 })).toEqual({ processId: 7, process: 'Stitching' });
     expect(masterRecordPatch('overhead', { value: 2, label: 'Testing', defaultCost: 0 }, {})).toEqual({ overheadId: 2, description: 'Testing' });
+  });
+});
+
+describe('importedRowUomFields (BOM import, U084)', () => {
+  const line = { uom: 'GMS', purchaseUom: 'KG', uomConversionFactor: 1000 };
+  const variant = { uomId: 1, uomSymbol: 'KG', secondaryUomId: 2, secondaryUomSymbol: 'GMS', uomConversionFactor: '1000' };
+
+  test('takes the unit ids from the line\'s variant when its units are the line\'s', () => {
+    expect(importedRowUomFields(line, variant))
+      .toEqual({ uom: 'GMS', uomId: 2, primaryUom: 'KG', primaryUomId: 1, secondaryUomId: 2, uomConversionFactor: 1000 });
+  });
+
+  test('keeps the BOM line\'s own units when the variant is unknown or its units differ', () => {
+    expect(importedRowUomFields(line, null)).toEqual({ uom: 'GMS', primaryUom: 'KG', uomConversionFactor: 1000 });
+    expect(importedRowUomFields({ ...line, uom: 'MTR' }, variant)).toEqual({ uom: 'MTR', primaryUom: 'KG', uomConversionFactor: 1000 });
   });
 });

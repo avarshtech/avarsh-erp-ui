@@ -20,20 +20,28 @@ export const getEsiSummary = async (unitId, month, year) => {
   return response.data;
 };
 
-/** EPFO ECR text file for upload to the member portal. */
+/**
+ * EPFO ECR text file for upload to the member portal.
+ *
+ * `silent`: a refusal comes back as a Blob, which the interceptor cannot read, so
+ * its toast was a generic status text shown before the screen's real reason. The
+ * caller reads the Blob and reports the failure itself.
+ */
 export const downloadEcrFile = async (unitId, month, year) => {
   const response = await axiosInstance.get(`${BASE_URL}/pf/ecr`, {
     params: { unitId, month, year },
     responseType: 'blob',
+    silent: true,
   });
   return response.data;
 };
 
-/** ESIC monthly contribution file. */
+/** ESIC monthly contribution file. `silent` for the same reason as the ECR file. */
 export const downloadEsiFile = async (unitId, month, year) => {
   const response = await axiosInstance.get(`${BASE_URL}/esi/contribution-file`, {
     params: { unitId, month, year },
     responseType: 'blob',
+    silent: true,
   });
   return response.data;
 };

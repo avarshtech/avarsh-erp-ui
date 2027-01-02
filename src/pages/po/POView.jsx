@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Modal,
   Tag,
@@ -30,13 +30,9 @@ import {
   CloseCircleOutlined,
   StopOutlined,
   RollbackOutlined,
-  SendOutlined,
-  ClockCircleOutlined,
-  FileTextOutlined,
   ExclamationCircleOutlined,
   UserOutlined,
   SettingOutlined,
-  InboxOutlined,
   PaperClipOutlined,
   DeleteOutlined,
   DownloadOutlined,
@@ -55,7 +51,6 @@ import dayjs from 'dayjs';
 import {
   getPurchaseOrderById,
   createActivity,
-  cancelEwayBill,
   updateStageCompletion,
   addStagesToLineItem,
   reorderStages,
@@ -79,8 +74,11 @@ import {
   hasPermission,
   getCurrentUser,
 } from '../../utils/permissions';
-import { PO_STATUS, LINE_ITEM_STATUS, getStatusLabel, getLineItemStatusLabel, BOM_UNLOCK_STATUSES, EWAY_BILL_CANCEL_REASONS, getEffectiveDeliveryDate } from '../../utils/poStatusConstants';
+import { PO_STATUS, LINE_ITEM_STATUS, getStatusLabel, getLineItemStatusLabel, BOM_UNLOCK_STATUSES, getEffectiveDeliveryDate } from '../../utils/poStatusConstants';
 import { generatePOPdf } from '../../utils/poPdfGenerator';
+import { openPendingPrintWindow } from '../../utils/printDoc';
+import { toastUnlessHandled } from '../../utils/apiError';
+import { poTotals, poSavedLine } from '../../utils/poAmounts';
 import { uploadFile, deleteFile, getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
 import { ActionButton } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
@@ -90,6 +88,7 @@ import useBusyAction from '../../hooks/useBusyAction';
 import { PO_STATUS_CONFIG } from '../../utils/statusConfig';
 import POVersionHistory from './POVersionHistory';
 import FabricStagesDialog from './FabricStagesDialog';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -100,7 +99,7 @@ const { TextArea } = Input;
  * Using a Modal-inside-Modal is the Ant Design recommended pattern when
  * the overlay needs interactive form inputs.
  */
-const StageCompleteModal = ({ open, onCancel, poDate, deliveryDate, isUpdating, onComplete, message }) => {
+const StageCompleteModal = ({ open, onCancel, poDate, isUpdating, onComplete, message }) => {
   const [date, setDate] = useState(null);
   const [notes, setNotes] = useState('');
 
@@ -142,17 +141,17 @@ const StageCompleteModal = ({ open, onCancel, poDate, deliveryDate, isUpdating, 
           Actual Completion Date <span style={{ color: 'var(--error-color)' }}>*</span>
         </Text>
         <DatePicker
-          format="DD-MMM-YYYY"
+          format={DATE_INPUT_FORMATS}
           style={{ width: '100%' }}
           value={date}
           getPopupContainer={(trigger) => trigger.parentElement}
+          // A stage is recorded as it happened: any day from the PO date up to today. A late finish
+          // (after the delivery date) is a real date to record; a future one is not (U171).
           disabledDate={(current) => {
             if (!current) return false;
             const poStart = poDate ? dayjs(poDate).startOf('day') : null;
-            const poEnd = deliveryDate ? dayjs(deliveryDate).endOf('day') : null;
             if (poStart && current.isBefore(poStart, 'day')) return true;
-            if (poEnd && current.isAfter(poEnd, 'day')) return true;
-            return false;
+            return current.isAfter(dayjs(), 'day');
           }}
           onChange={setDate}
         />
@@ -172,16 +171,16 @@ const StageCompleteModal = ({ open, onCancel, poDate, deliveryDate, isUpdating, 
   );
 };
 
-// Status config — keys are DB enum values (kept for activity rendering and hero header bg/text)
+// The hero header's tint per status (keys are DB enum values). Status tags use PO_STATUS_CONFIG.
 const STATUS_CONFIG = {
-  [PO_STATUS.DRAFT]: { color: 'default', icon: <FileTextOutlined />, bg: '#f5f5f5', text: '#8c8c8c' },
-  [PO_STATUS.PENDING_APPROVAL]: { color: 'gold', icon: <ClockCircleOutlined />, bg: '#fffbe6', text: '#d48806' },
-  [PO_STATUS.SENT_TO_SUPPLIER]: { color: 'magenta', icon: <SendOutlined />, bg: '#fff0f6', text: '#eb2f96' },
-  [PO_STATUS.PARTIALLY_RECEIVED]: { color: 'purple', icon: <InboxOutlined />, bg: '#f9f0ff', text: 'var(--btn-duplicate-color)' },
-  [PO_STATUS.COMPLETED]: { color: 'green', icon: <CheckCircleOutlined />, bg: '#f6ffed', text: 'var(--success-color)' },
-  [PO_STATUS.REJECTED]: { color: 'red', icon: <CloseCircleOutlined />, bg: '#fff2f0', text: 'var(--error-color)' },
-  [PO_STATUS.CANCELLED]: { color: 'volcano', icon: <StopOutlined />, bg: '#fff7e6', text: '#fa541c' },
-  [PO_STATUS.REFERRED_BACK]: { color: 'orange', icon: <RollbackOutlined />, bg: '#fff7e6', text: 'var(--warning-color)' },
+  [PO_STATUS.DRAFT]: { bg: '#f5f5f5', text: '#8c8c8c' },
+  [PO_STATUS.PENDING_APPROVAL]: { bg: '#fffbe6', text: '#d48806' },
+  [PO_STATUS.SENT_TO_SUPPLIER]: { bg: '#fff0f6', text: '#eb2f96' },
+  [PO_STATUS.PARTIALLY_RECEIVED]: { bg: '#f9f0ff', text: 'var(--btn-duplicate-color)' },
+  [PO_STATUS.COMPLETED]: { bg: '#f6ffed', text: 'var(--success-color)' },
+  [PO_STATUS.REJECTED]: { bg: '#fff2f0', text: 'var(--error-color)' },
+  [PO_STATUS.CANCELLED]: { bg: '#fff7e6', text: '#fa541c' },
+  [PO_STATUS.REFERRED_BACK]: { bg: '#fff7e6', text: 'var(--warning-color)' },
 };
 
 const REJECTION_CATEGORIES = [
@@ -193,12 +192,23 @@ const REJECTION_CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
+/**
+ * The structured entries the app itself writes as user entries (attachments, stages, the delivery-date
+ * revision). Any other structured shape (a status change, a line or PO completion) is drawn only for a
+ * system entry: a note typed into the activity box is never system-generated, so text that merely
+ * parses as one shows as the text it is (U173).
+ */
+const USER_ENTRY_TYPES = new Set(['file_upload', 'file_delete', 'stage_complete', 'stage_revert', 'stages_added', 'delivery_date_revised']);
+
 /** Map a PO payload's activity rows into the shape the timeline renders. */
 const mapActivities = (data) =>
   (data?.activities || data?.notes || []).map((activity) => ({
     id: activity.id,
     text: activity.comment || activity.text || '',
     isSystemGenerated: activity.isSystemGenerated || false,
+    // The flag as the API sends it back (PoActivityLogDTO serialises it as `systemGenerated`); it decides
+    // whether a structured entry may be drawn as a status change (U173)
+    systemGenerated: activity.systemGenerated ?? activity.isSystemGenerated ?? false,
     status: activity.status ?? null,
     timestamp: activity.createdAt || activity.timestamp || '',
     user: activity.userName || activity.name || (activity.isSystemGenerated ? 'System' : 'User'),
@@ -226,18 +236,25 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   const [actionReason, setActionReason] = useState('');
   const [rejectionCategory, setRejectionCategory] = useState(null);
   const [printLoading, setPrintLoading] = useState(false);
-  const [ewayBillCancelLoading, setEwayBillCancelLoading] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [stageUpdating, setStageUpdating] = useState(null); // 'lineItemId-stageIndex'
   const [addStagesDialog, setAddStagesDialog] = useState({ open: false, lineItem: null });
   const [completeStageModal, setCompleteStageModal] = useState({ open: false, lineItemId: null, stageIndex: null });
   const [reviseDeliveryOpen, setReviseDeliveryOpen] = useState(false);
+  // The PO a notification's action was last offered on (U371)
+  const pendingActionShownFor = useRef(null);
+  // Each load is numbered. A later load, or closing the view, makes an earlier one stale, so a slow
+  // answer for one PO never lands in the view opened for another (U208).
+  const loadSeq = useRef(0);
 
   useEffect(() => {
     if (open && poData?.id) {
       loadPODetails(poData.id);
     }
     if (!open) {
+      loadSeq.current += 1;
+      pendingActionShownFor.current = null;
+      setLoading(false);
       setPo(null);
       setNotes([]);
       setNewNote('');
@@ -255,38 +272,49 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
     }
   }, [open, poData?.id]);
 
-  const loadLineItemImages = useCallback(async (lineItems) => {
+  const loadLineItemImages = useCallback(async (lineItems, seq) => {
     const variantIds = [...new Set(
       (lineItems || []).map((li) => li.variantId).filter(Boolean)
     )];
     variantIds.forEach(async (variantId) => {
       try {
-        const files = await getFilesByEntity('ITEM_VARIANT', variantId);
+        const files = await getFilesByEntity('ITEM_VARIANT', variantId, { silent: true });
         const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
-        if (!img) return;
+        if (!img || seq !== loadSeq.current) return;
         setLineItemImages((prev) => ({ ...prev, [variantId]: 'loading' }));
-        const blob = await downloadFileAsBlob(img.fileId);
+        const blob = await downloadFileAsBlob(img.fileId, { silent: true });
         const url = URL.createObjectURL(blob);
+        // An image that arrives after the view closed or moved on is released, not shown or kept
+        if (seq !== loadSeq.current) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         setLineItemImages((prev) => ({ ...prev, [variantId]: url }));
       } catch { /* Non-critical */ }
     });
   }, []);
 
   const loadPODetails = async (poId) => {
+    const seq = ++loadSeq.current;
+    // Another PO opened over this one: its details go at once, so nothing on screen acts on it
+    setPo((prev) => (prev && prev.id !== poId ? null : prev));
     setLoading(true);
     try {
       const data = await getPurchaseOrderById(poId);
+      if (seq !== loadSeq.current) return;
       setPo(data);
-      loadLineItemImages(data.lineItems || []);
+      loadLineItemImages(data.lineItems || [], seq);
       setNotes(mapActivities(data));
+      let files = [];
       try {
-        const files = await getFilesByEntity('PO', poId);
-        setPoFiles(files || []);
-      } catch { setPoFiles([]); }
-    } catch {
-      message.error('Failed to load PO details');
+        files = await getFilesByEntity('PO', poId, { silent: true });
+      } catch { files = []; }
+      if (seq !== loadSeq.current) return;
+      setPoFiles(files || []);
+    } catch (e) {
+      if (seq === loadSeq.current) toastUnlessHandled(message, e, 'Failed to load PO details');
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
@@ -311,9 +339,20 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       }]);
       setNewNote('');
       message.success('Note added');
-    } catch { message.error('Failed to add note'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to add note'); }
     finally { setAddingNote(false); }
   };
+
+  // The activity entry written after an action that has already succeeded (an upload, a stage
+  // change). Its failure is toasted by the API and is never reported as the action's own.
+  const appendActivity = useCallback(async (comment, userName) => {
+    try {
+      const actRes = await createActivity(po.id, { comment, status: po.status ?? null, isSystemGenerated: false, name: userName });
+      setNotes((prev) => [...prev, { id: actRes.id, text: actRes.comment || comment, isSystemGenerated: false, status: actRes.status ?? null, timestamp: actRes.createdAt || new Date().toISOString(), user: actRes.userName || actRes.name || userName, edited: false }]);
+    } catch {
+      // Already shown by the API's error toast; the action itself stands.
+    }
+  }, [po]);
 
   // ========================
   // File Handlers
@@ -354,11 +393,9 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       const userName = currentUser?.name || '';
       const result = await uploadFile(file, { module: 'PURCHASE_ORDER', entity: 'PO', entityId: po.id, fileCategory: 'DOCUMENT' }, (percent) => setUploadProgress(percent));
       setPoFiles((prev) => [...prev, result]);
-      const actComment = JSON.stringify({ type: 'file_upload', fileName: result.originalFilename || file.name, fileId: result.fileId, by: userName });
-      const actRes = await createActivity(po.id, { comment: actComment, status: po.status ?? null, isSystemGenerated: false, name: userName });
-      setNotes((prev) => [...prev, { id: actRes.id, text: actRes.comment || actComment, isSystemGenerated: false, status: actRes.status ?? null, timestamp: actRes.createdAt || new Date().toISOString(), user: actRes.userName || actRes.name || userName, edited: false }]);
+      await appendActivity(JSON.stringify({ type: 'file_upload', fileName: result.originalFilename || file.name, fileId: result.fileId, by: userName }), userName);
       message.success(`"${result.originalFilename || file.name}" uploaded`);
-    } catch { message.error('Failed to upload file'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to upload file'); }
     finally { setUploadingFile(false); setUploadProgress(0); }
   };
 
@@ -386,7 +423,7 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       const a = document.createElement('a');
       a.href = url; a.download = fileRecord.originalFilename || 'download'; a.click();
       URL.revokeObjectURL(url);
-    } catch { message.error('Failed to download file'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to download file'); }
     finally { setDownloadingFileId(null); }
   };
 
@@ -399,11 +436,9 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       const fileName = fileRecord.originalFilename || 'file';
       await deleteFile(fileRecord.fileId);
       setPoFiles((prev) => prev.filter((f) => f.fileId !== fileRecord.fileId));
-      const actComment = JSON.stringify({ type: 'file_delete', fileName, by: userName });
-      const actRes = await createActivity(po.id, { comment: actComment, status: po.status ?? null, isSystemGenerated: false, name: userName });
-      setNotes((prev) => [...prev, { id: actRes.id, text: actRes.comment || actComment, isSystemGenerated: false, status: actRes.status ?? null, timestamp: actRes.createdAt || new Date().toISOString(), user: actRes.userName || actRes.name || userName, edited: false }]);
+      await appendActivity(JSON.stringify({ type: 'file_delete', fileName, by: userName }), userName);
       message.success(`"${fileName}" removed`);
-    } catch { message.error('Failed to delete file'); }
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to delete file'); }
     finally { setDeletingFileId(null); }
   };
 
@@ -419,14 +454,17 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
 
   const availableActions = po ? statusActions.filter((a) => a.fromStatus.includes(po.status) && a.canPerform()) : [];
 
-  // Handle pending action from push notification deep link
+  // Handle pending action from a notification deep link: once, and only on the PO it was sent for,
+  // so a later refresh of this PO (a stage marked, a date revised) does not open the confirm again (U371)
   useEffect(() => {
-    if (!pendingAction || !po || activeAction) return;
+    if (!pendingAction || !po || po.id !== poData?.id || activeAction) return;
+    if (pendingActionShownFor.current === po.id) return;
+    pendingActionShownFor.current = po.id;
     const action = availableActions.find((a) => a.key === pendingAction);
     if (action) {
       handleStatusAction(action);
     }
-  }, [po, pendingAction]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [po, pendingAction, poData?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleStatusAction = (action) => {
     if (action.requiresReason) {
@@ -502,7 +540,8 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
       if (onStatusChange) onStatusChange();
       onClose();
     } catch (err) {
-      message.error(err?.response?.data?.message || `Failed to ${action.label.toLowerCase()} purchase order`);
+      // The API's toast (or its conflict dialog) already names the failure
+      toastUnlessHandled(message, err, `Failed to ${action.label.toLowerCase()} purchase order`);
     }
     finally { setActiveAction(null); }
   };
@@ -559,29 +598,15 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
         actualDate: actualDate || null,
         by: userName,
       });
-      const actRes = await createActivity(po.id, {
-        comment: activityComment,
-        status: po.status ?? null,
-        isSystemGenerated: false,
-        name: userName,
-      });
-      setNotes((prev) => [...prev, {
-        id: actRes.id,
-        text: actRes.comment || activityComment,
-        isSystemGenerated: false,
-        status: actRes.status ?? null,
-        timestamp: actRes.createdAt || new Date().toISOString(),
-        user: actRes.userName || actRes.name || userName,
-        edited: false,
-      }]);
+      await appendActivity(activityComment, userName);
 
       message.success(completed ? 'Stage marked as completed' : 'Stage completion reverted');
-    } catch {
-      message.error('Failed to update stage');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to update stage');
     } finally {
       setStageUpdating(null);
     }
-  }, [message, po]);
+  }, [message, po, appendActivity]);
 
   // ========================
   // Add Stages to line item
@@ -616,45 +641,16 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
         stageNames: newStages.map((s) => s.stageName).join(', '),
         by: userName,
       });
-      const actRes = await createActivity(po.id, {
-        comment: activityComment,
-        status: po.status ?? null,
-        isSystemGenerated: false,
-        name: userName,
-      });
-      setNotes((prev) => [...prev, {
-        id: actRes.id,
-        text: actRes.comment || activityComment,
-        isSystemGenerated: false,
-        status: actRes.status ?? null,
-        timestamp: actRes.createdAt || new Date().toISOString(),
-        user: actRes.userName || actRes.name || userName,
-        edited: false,
-      }]);
+      await appendActivity(activityComment, userName);
 
       message.success(`${newStages.length} stage(s) added successfully`);
-    } catch {
-      message.error('Failed to add stages');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to add stages');
     } finally {
       setStageUpdating(null);
       setAddStagesDialog({ open: false, lineItem: null });
     }
-  }, [message, po, addStagesDialog.lineItem]);
-
-  // ========================
-  // E-way Bill
-  // ========================
-  const handleCancelEwayBill = async (cancelReasonCode, cancelRemarks) => {
-    if (!po?.ewayBillNo) return;
-    setEwayBillCancelLoading(true);
-    try {
-      await cancelEwayBill({ poId: po.id, ewayBillNo: po.ewayBillNo, cancelReasonCode, cancelRemarks });
-      message.success('E-way Bill cancelled successfully');
-      setPo((prev) => ({ ...prev, ewayBillStatus: 'CANCELLED' }));
-      if (onRefresh) onRefresh();
-    } catch { message.error('Failed to cancel E-way Bill'); }
-    finally { setEwayBillCancelLoading(false); }
-  };
+  }, [message, addStagesDialog.lineItem, appendActivity]);
 
   // ========================
   // Computed values
@@ -665,27 +661,13 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
     return po.lineItems.some((li) => parseFloat(li.igst || li.igstPercent || 0) > 0);
   }, [po]);
 
+  // The form's arithmetic (poTotals: each tax adds the lines' unrounded tax and rounds once), which is
+  // what the API stores in the header and the print shows. Summing each line's rounded tax could be a
+  // paisa off (U210). The per-rate breakup below still adds the lines' own tax values.
   const totals = useMemo(() => {
     if (!po) return { subtotal: 0, sgst: 0, cgst: 0, igst: 0, grandTotal: 0 };
-    const items = po.lineItems || [];
-    const subtotal = items.reduce((sum, item) => sum + (parseFloat(item.quantity || 0)) * (parseFloat(item.unitPrice) || 0), 0);
-    let sgst = 0, cgst = 0, igst = 0;
-    const hasStoredValues = items.some((item) => item.sgstValue != null || item.cgstValue != null || item.igstValue != null);
-    if (hasStoredValues) {
-      items.forEach((item) => { sgst += parseFloat(item.sgstValue || 0); cgst += parseFloat(item.cgstValue || 0); igst += parseFloat(item.igstValue || 0); });
-    } else {
-      items.forEach((item) => {
-        const base = (parseFloat(item.quantity || 0)) * (parseFloat(item.unitPrice) || 0);
-        let gstPercent = 0;
-        if (isIgstApplicable) gstPercent = parseFloat(item.igstPercent ?? item.igst ?? 0) || 0;
-        else gstPercent = (parseFloat(item.sgstPercent ?? item.sgst ?? 0) || 0) + (parseFloat(item.cgstPercent ?? item.cgst ?? 0) || 0);
-        const gstAmount = (base * gstPercent) / 100;
-        if (isIgstApplicable) igst += gstAmount;
-        else { sgst += gstAmount / 2; cgst += gstAmount / 2; }
-      });
-    }
-    const grandTotal = po.grandTotal || (subtotal + sgst + cgst + igst);
-    return { subtotal: parseFloat(subtotal.toFixed(2)), sgst: parseFloat(sgst.toFixed(2)), cgst: parseFloat(cgst.toFixed(2)), igst: parseFloat(igst.toFixed(2)), grandTotal: parseFloat(grandTotal.toFixed(2)) };
+    const computed = poTotals((po.lineItems || []).map((item) => poSavedLine(item, isIgstApplicable)), isIgstApplicable);
+    return { ...computed, grandTotal: po.grandTotal ? parseFloat(Number(po.grandTotal).toFixed(2)) : computed.grandTotal };
   }, [po, isIgstApplicable]);
 
   const gstBreakup = useMemo(() => {
@@ -725,15 +707,16 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   const renderActivityComment = (note) => {
     try {
       const data = JSON.parse(note.text);
+      if (!note.systemGenerated && !USER_ENTRY_TYPES.has(data?.type)) {
+        return <Text style={{ flex: 1 }}>{note.text}</Text>;
+      }
       if (data?.type === 'status_change') {
-        const fromCfg = STATUS_CONFIG[data.from] || { color: 'default' };
-        const toCfg = STATUS_CONFIG[data.to] || { color: 'default' };
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Tag color={fromCfg.color} icon={fromCfg.icon} style={{ margin: 0 }}>{getStatusLabel(data.from)}</Tag>
+              <StatusTag status={data.from} config={PO_STATUS_CONFIG} getLabel={getStatusLabel} style={{ margin: 0 }} />
               <span style={{ fontSize: 18, color: 'var(--text-secondary, #888)', lineHeight: 1 }}>→</span>
-              <Tag color={toCfg.color} icon={toCfg.icon} style={{ margin: 0 }}>{getStatusLabel(data.to)}</Tag>
+              <StatusTag status={data.to} config={PO_STATUS_CONFIG} getLabel={getStatusLabel} style={{ margin: 0 }} />
               <Text type="secondary" style={{ fontSize: 12 }}>by {data.by}</Text>
             </div>
             {data.rejectionCategoryLabel && (
@@ -853,6 +836,13 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   // Print handler
   // ========================
   const handlePrint = async () => {
+    // Opened inside the click, before anything is awaited: a browser lets a click open a window, not
+    // what follows it, so a print after the images and the supplier load used to do nothing (U175)
+    const printWindow = openPendingPrintWindow({ waiting: 'Preparing the purchase order…' });
+    if (!printWindow) {
+      message.warning('Your browser blocked the print window. Allow pop-ups for this site, then print again.');
+      return;
+    }
     setPrintLoading(true);
     try {
       const variantImages = {};
@@ -867,8 +857,11 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
             } catch { /* skip */ }
           })
       );
-      await generatePOPdf(po, { variantImages });
-    } catch { message.error('Failed to generate PO PDF'); }
+      await generatePOPdf(po, { variantImages, printWindow });
+    } catch (e) {
+      printWindow.close();
+      toastUnlessHandled(message, e, 'Failed to generate PO PDF');
+    }
     finally { setPrintLoading(false); }
   };
 
@@ -934,17 +927,6 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
               </Text>
               {record.variantCode && (
                 <Text type="secondary" style={{ fontSize: 11, fontFamily: 'monospace' }}>{record.variantCode}</Text>
-              )}
-              {/* The variant is what was actually ordered — show it above the free-text description. */}
-              {(record.variantName || record.variantCode) && (
-                <div style={{ marginTop: 2 }}>
-                  {record.variantName && (
-                    <Text style={{ fontSize: 12, display: 'block', lineHeight: 1.3 }}>{record.variantName}</Text>
-                  )}
-                  {record.variantCode && (
-                    <Text type="secondary" style={{ fontSize: 11, fontFamily: 'monospace' }}>{record.variantCode}</Text>
-                  )}
-                </div>
               )}
               {record.description && (
                 <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2, wordBreak: 'break-word' }}>{record.description}</Text>
@@ -1215,7 +1197,7 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
   // ========================
   // Render
   // ========================
-  const statusCfg = STATUS_CONFIG[po?.status] || { color: 'default', bg: '#f5f5f5', text: '#8c8c8c' };
+  const statusCfg = STATUS_CONFIG[po?.status] || { bg: '#f5f5f5', text: '#8c8c8c' };
 
   return (
     <>
@@ -1511,38 +1493,6 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
                 </div>
               </div>
 
-              {/* E-way Bill */}
-              {po?.ewayBillNo && (
-                <Card size="small" style={{ marginBottom: 20, borderRadius: 12 }} styles={{ body: { padding: '14px 20px' } }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                    <FileTextOutlined style={{ color: 'var(--primary-color)' }} />
-                    <Text strong style={{ fontSize: 14 }}>E-way Bill</Text>
-                    <Tag color={po.ewayBillStatus === 'ACTIVE' ? 'success' : po.ewayBillStatus === 'CANCELLED' ? 'error' : 'default'}>{po.ewayBillStatus || 'ACTIVE'}</Tag>
-                  </div>
-                  <Row gutter={[24, 12]}>
-                    <Col xs={12} sm={6}><Text type="secondary" style={{ fontSize: 11, display: 'block' }}>E-way Bill No</Text><Text strong style={{ fontFamily: 'monospace' }}>{po.ewayBillNo}</Text></Col>
-                    <Col xs={12} sm={6}><Text type="secondary" style={{ fontSize: 11, display: 'block' }}>Generated</Text><Text strong>{formatDate(po.ewayBillDate)}</Text></Col>
-                    <Col xs={12} sm={6}><Text type="secondary" style={{ fontSize: 11, display: 'block' }}>Valid Until</Text><Text strong>{formatDate(po.ewayBillValidUpto)}</Text></Col>
-                    {po.ewayBillStatus === 'ACTIVE' && (
-                      <Col xs={12} sm={6} style={{ display: 'flex', alignItems: 'flex-end' }}>
-                        <Popconfirm
-                          title="Cancel E-way Bill"
-                          description={<div style={{ maxWidth: 300 }}>
-                            <Select placeholder="Select cancel reason" style={{ width: '100%', marginBottom: 8 }} options={EWAY_BILL_CANCEL_REASONS} onChange={(val) => { document.getElementById('ewb-cancel-reason-code').value = val; }} />
-                            <Input.TextArea id="ewb-cancel-remarks" placeholder="Cancel remarks..." rows={2} />
-                            <input type="hidden" id="ewb-cancel-reason-code" />
-                          </div>}
-                          onConfirm={() => { const code = document.getElementById('ewb-cancel-reason-code')?.value; const remarks = document.getElementById('ewb-cancel-remarks')?.value; if (!code) { message.warning('Please select a cancel reason'); return; } handleCancelEwayBill(Number(code), remarks || ''); }}
-                          okText="Cancel E-way Bill" okButtonProps={{ danger: true, loading: ewayBillCancelLoading }}
-                        >
-                          <ActionButton action="cancel" text="Cancel E-way Bill" size="small" danger loading={ewayBillCancelLoading} />
-                        </Popconfirm>
-                      </Col>
-                    )}
-                  </Row>
-                </Card>
-              )}
-
               {/* Activity & Attachments — Tabbed */}
               {(notes.length > 0 || po?.status !== PO_STATUS.DRAFT) && (
                 <Tabs
@@ -1561,8 +1511,8 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
                               style={{ paddingTop: 8, maxHeight: 320, overflowY: 'auto' }}
                               items={notes.map((note) => ({
                                 color: note.isSystemGenerated ? 'blue' : 'green',
-                                dot: note.isSystemGenerated ? <SettingOutlined style={{ fontSize: 14 }} /> : <UserOutlined style={{ fontSize: 14 }} />,
-                                children: (
+                                icon: note.isSystemGenerated ? <SettingOutlined style={{ fontSize: 14 }} /> : <UserOutlined style={{ fontSize: 14 }} />,
+                                content: (
                                   <div>
                                     <div style={{ marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                       <Text type="secondary" style={{ fontSize: 11 }}>{dayjs(note.timestamp).format('DD MMM YYYY, HH:mm')}</Text>
@@ -1844,7 +1794,6 @@ const POView = ({ open, onClose, poData, pendingAction, onStatusChange, onRefres
         open={completeStageModal.open}
         onCancel={() => setCompleteStageModal({ open: false, lineItemId: null, stageIndex: null })}
         poDate={po?.poDate}
-        deliveryDate={effectiveDeliveryDate}
         isUpdating={!!stageUpdating}
         message={message}
         onComplete={(dateVal, notesVal) => {

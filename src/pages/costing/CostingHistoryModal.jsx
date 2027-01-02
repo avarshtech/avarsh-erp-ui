@@ -29,6 +29,7 @@ import { useTheme } from '../../context/ThemeContext';
 import StatusTag from '../../components/StatusTag';
 import { COSTING_STATUS_CONFIG } from '../../utils/statusConfig';
 import { getStatusLabel } from '../../utils/costingConstants';
+import { diffSnapshots, countChanges } from './costingHistoryDiff';
 
 const { Text, Title } = Typography;
 
@@ -43,6 +44,7 @@ const GENERAL_FIELDS = [
   { key: 'currency', label: 'Costing Currency', type: 'text' },
   { key: 'quoteCurrency', label: 'Quote Currency', type: 'text' },
   { key: 'actualRate', label: 'Actual Rate', type: 'number' },
+  { key: 'importRate', label: 'Import Rate', type: 'number' },
   { key: 'todaysRate', label: "Today's Rate", type: 'number' },
   { key: 'sizes', label: 'Sizes', type: 'array' },
 ];
@@ -61,78 +63,19 @@ const SUMMARY_FIELDS = [
   { key: 'finalPriceUsd', label: 'Final Price (USD)', type: 'currency_usd', highlight: true },
 ];
 
-const FABRIC_COMPARE_FIELDS = ['fabricType', 'classification', 'description', 'consumption', 'uom', 'fabricPrice', 'fabricWidthStd', 'fabricWidthVendor', 'vendorName', 'allowancePct', 'netCost'];
-const LOCAL_TRIM_COMPARE_FIELDS = ['item', 'code', 'size', 'consumption', 'uom', 'cost', 'price'];
-const IMPORTED_TRIM_COMPARE_FIELDS = ['item', 'code', 'size', 'consumption', 'uom', 'costUsd', 'priceUsd'];
-const MFG_COMPARE_FIELDS = ['process', 'cost', 'comments'];
-const OVERHEAD_COMPARE_FIELDS = ['description', 'cost', 'comments'];
-
 const FABRIC_FIELD_LABELS = {
   fabricType: 'Fabric Type', classification: 'Classification', description: 'Description',
-  consumption: 'Consumption', uom: 'UOM', fabricPrice: 'Price', fabricWidthStd: 'Width (Std)',
+  consumption: 'Consumption', uomSymbol: 'UOM', fabricPrice: 'Price', fabricWidthStd: 'Width (Std)',
   fabricWidthVendor: 'Width (Vendor)', vendorName: 'Supplier', allowancePct: 'Allowance %', netCost: 'Net Cost',
 };
 const LOCAL_TRIM_FIELD_LABELS = {
-  item: 'Item', code: 'Code', size: 'Size', consumption: 'Consumption', uom: 'UOM', cost: 'Cost', price: 'Price',
+  item: 'Item', code: 'Code', size: 'Size', consumption: 'Consumption', uomSymbol: 'UOM', cost: 'Cost', price: 'Price',
 };
 const IMPORTED_TRIM_FIELD_LABELS = {
-  item: 'Item', code: 'Code', size: 'Size', consumption: 'Consumption', uom: 'UOM', costUsd: 'Cost (USD)', priceUsd: 'Price (USD)',
+  item: 'Item', code: 'Code', size: 'Size', consumption: 'Consumption', uomSymbol: 'UOM', costUsd: 'Cost (USD)', priceUsd: 'Price (USD)',
 };
 const MFG_FIELD_LABELS = { process: 'Process', cost: 'Cost', comments: 'Comments' };
 const OVERHEAD_FIELD_LABELS = { description: 'Description', cost: 'Cost', comments: 'Comments' };
-
-// ==================== DIFF FUNCTIONS ====================
-
-const computeScalarDiff = (prevSnap, currSnap, fields) => {
-  return fields.map((field) => {
-    const prev = prevSnap?.[field.key];
-    const curr = currSnap?.[field.key];
-    let changed = false;
-    if (field.type === 'currency' || field.type === 'currency_usd' || field.type === 'quoteCurrency' || field.type === 'number' || field.type === 'percent') {
-      changed = Number(prev || 0) !== Number(curr || 0);
-    } else if (field.type === 'array' || Array.isArray(prev) || Array.isArray(curr)) {
-      changed = JSON.stringify(prev || []) !== JSON.stringify(curr || []);
-    } else {
-      changed = String(prev || '') !== String(curr || '');
-    }
-    return { ...field, prev, curr, changed };
-  });
-};
-
-const computeRowDiff = (prevRows = [], currRows = [], matchKey = 'key', compareFields) => {
-  const prevMap = new Map(prevRows.map((r) => [r[matchKey], r]));
-  const currMap = new Map(currRows.map((r) => [r[matchKey], r]));
-
-  const matched = [];
-  const added = [];
-  const removed = [];
-
-  currRows.forEach((currRow) => {
-    const prevRow = prevMap.get(currRow[matchKey]);
-    if (prevRow) {
-      const changedFields = compareFields.filter((f) => {
-        const pv = prevRow[f];
-        const cv = currRow[f];
-        if (typeof pv === 'number' || typeof cv === 'number') {
-          return Number(pv || 0) !== Number(cv || 0);
-        }
-        return String(pv || '') !== String(cv || '');
-      });
-      matched.push({ key: currRow[matchKey], prev: prevRow, curr: currRow, changedFields });
-    } else {
-      added.push(currRow);
-    }
-  });
-
-  prevRows.forEach((prevRow) => {
-    if (!currMap.has(prevRow[matchKey])) {
-      removed.push(prevRow);
-    }
-  });
-
-  const hasChanges = added.length > 0 || removed.length > 0 || matched.some((m) => m.changedFields.length > 0);
-  return { matched, added, removed, hasChanges };
-};
 
 // ==================== COMPONENT ====================
 
@@ -143,24 +86,27 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
   const [selectedVersion, setSelectedVersion] = useState(null);
 
   useEffect(() => {
-    if (open && recordId) {
-      loadHistory();
-    }
+    if (!open || !recordId) return undefined;
+    // A late answer for the sheet opened before this one is dropped
+    let ignore = false;
+    loadHistory(() => ignore);
+    return () => { ignore = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, recordId]);
 
-  const loadHistory = async () => {
+  const loadHistory = async (stale) => {
     setLoading(true);
     try {
       const data = await getCostSheetHistory(recordId);
+      if (stale()) return;
       setHistory(data);
       if (data.length > 0) {
         setSelectedVersion(data[data.length - 1]);
       }
     } catch {
-      setHistory([]);
+      if (!stale()) setHistory([]);
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   };
 
@@ -182,37 +128,16 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
   // Memoized diff results
   const diffResults = useMemo(() => {
     if (!currentSnap || !previousSnap) return null;
-    return {
-      general: computeScalarDiff(previousSnap, currentSnap, GENERAL_FIELDS),
-      summary: computeScalarDiff(previousSnap, currentSnap, SUMMARY_FIELDS),
-      fabric: computeRowDiff(previousSnap.fabricRows, currentSnap.fabricRows, 'key', FABRIC_COMPARE_FIELDS),
-      localTrims: computeRowDiff(previousSnap.localTrims, currentSnap.localTrims, 'key', LOCAL_TRIM_COMPARE_FIELDS),
-      importedTrims: computeRowDiff(previousSnap.importedTrims, currentSnap.importedTrims, 'key', IMPORTED_TRIM_COMPARE_FIELDS),
-      manufacturing: computeRowDiff(previousSnap.manufacturingRows, currentSnap.manufacturingRows, 'key', MFG_COMPARE_FIELDS),
-      overhead: computeRowDiff(previousSnap.overheadRows, currentSnap.overheadRows, 'key', OVERHEAD_COMPARE_FIELDS),
-    };
+    return diffSnapshots(previousSnap, currentSnap, GENERAL_FIELDS, SUMMARY_FIELDS);
   }, [currentSnap, previousSnap]);
 
   // Change count per version for timeline badges
   const versionChangeCounts = useMemo(() => {
     const counts = {};
     history.forEach((entry, idx) => {
-      if (idx === 0) {
-        counts[entry.version] = -1; // Initial version sentinel
-      } else {
-        const prev = history[idx - 1].snapshot;
-        const curr = entry.snapshot;
-        const scalarChanges = [...GENERAL_FIELDS, ...SUMMARY_FIELDS].filter((f) => {
-          const pv = prev?.[f.key];
-          const cv = curr?.[f.key];
-          if (f.type === 'array' || Array.isArray(pv)) return JSON.stringify(pv || []) !== JSON.stringify(cv || []);
-          if (f.type === 'currency' || f.type === 'number' || f.type === 'percent' || f.type === 'currency_usd' || f.type === 'quoteCurrency') return Number(pv || 0) !== Number(cv || 0);
-          return String(pv || '') !== String(cv || '');
-        }).length;
-        const rowSections = ['fabricRows', 'localTrims', 'importedTrims', 'manufacturingRows', 'overheadRows'];
-        const rowChanges = rowSections.filter((s) => JSON.stringify(prev?.[s] || []) !== JSON.stringify(curr?.[s] || [])).length;
-        counts[entry.version] = scalarChanges + rowChanges;
-      }
+      counts[entry.version] = idx === 0
+        ? -1 // Initial version sentinel
+        : countChanges(history[idx - 1].snapshot, entry.snapshot, GENERAL_FIELDS, SUMMARY_FIELDS);
     });
     return counts;
   }, [history]);
@@ -265,7 +190,7 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
     if (['consumption'].includes(fieldKey) && typeof val === 'number') {
       return val.toFixed(4);
     }
-    if (['actualRate', 'todaysRate'].includes(fieldKey) && typeof val === 'number') {
+    if (['actualRate', 'importRate', 'todaysRate'].includes(fieldKey) && typeof val === 'number') {
       return val.toFixed(2);
     }
     return String(val);
@@ -540,9 +465,15 @@ const CostingHistoryModal = ({ open, onClose, costingId, recordId }) => {
 
                 return {
                   color: isSelected ? 'var(--warning-color)' : (statusEntry.color === 'default' ? 'gray' : statusEntry.color || 'blue'),
-                  children: (
+                  content: (
                     <div
                       onClick={() => setSelectedVersion(entry)}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedVersion(entry); }
+                      }}
                       style={{
                         cursor: 'pointer',
                         padding: '8px 12px',

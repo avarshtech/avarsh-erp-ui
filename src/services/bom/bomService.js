@@ -7,6 +7,15 @@ export const searchBoms = async (params = {}) => {
   return response.data;
 };
 
+/**
+ * The generic template a new BOM opens with: Fabric, then Trims components, in order.
+ * @returns {Promise<Array<{code: string, section: 'FABRIC'|'TRIMS', seq: number, name: string}>>}
+ */
+export const getTemplateComponents = async (config = {}) => {
+  const response = await axiosInstance.get(`${BASE_URL}/template-components`, config);
+  return response.data;
+};
+
 export const getBomById = async (id) => {
   const response = await axiosInstance.get(`${BASE_URL}/${id}`);
   return response.data;
@@ -49,20 +58,17 @@ export const reopenBom = async (id, version) => {
   return response.data;
 };
 
-/** CREATED is the release, DRAFT the reopen: a BOM's status moves only by those two commands. */
-export const changeBomStatus = async (id, status, version) => {
-  if (status === 'CREATED') return releaseBom(id, version);
-  if (status === 'DRAFT') return reopenBom(id, version);
-  throw new Error(`A BOM is released or reopened, not moved to ${status}`);
-};
-
 /**
- * Get BOM by order number. Used by PO module for Regular/Combined POs.
+ * Get BOM by order number. Used by PO module for Regular/Combined POs, and by the BOM form to
+ * find an order's existing BOM.
  * @param {string} orderNo - Order number to look up
+ * @param {object} [config] - extra axios request config, e.g. { silent: true }
  * @returns {Promise<Object>} BomDTO with lines
  */
-export const getBomByOrderNo = async (orderNo) => {
-  const response = await axiosInstance.get(`${BASE_URL}/by-order-no`, { params: { orderNo } });
+export const getBomByOrderNo = async (orderNo, config = {}) => {
+  // `config` is merged into the request, e.g. { silent: true } for a lookup whose 404 (no BOM
+  // for this order) is an expected answer rather than an error to toast.
+  const response = await axiosInstance.get(`${BASE_URL}/by-order-no`, { ...config, params: { orderNo } });
   return response.data;
 };
 
@@ -70,8 +76,9 @@ export const getBomByOrderNo = async (orderNo) => {
  * Get the 5 most recently created (CREATED status) BOMs, for suggestion dropdowns.
  * @returns {Promise<Array>} BomRecentDTO[]
  */
-export const getRecentBoms = async () => {
-  const response = await axiosInstance.get(`${BASE_URL}/recent`);
+export const getRecentBoms = async (config = {}) => {
+  // `config` carries request options such as { silent: true } for a suggestion read
+  const response = await axiosInstance.get(`${BASE_URL}/recent`, config);
   return response.data;
 };
 

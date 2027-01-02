@@ -2,9 +2,20 @@ import { useState, useEffect } from 'react';
 import { App, Modal, Table, Tag, Typography, Space, Empty, Spin, Alert } from 'antd';
 import { ImportOutlined } from '@ant-design/icons';
 import { getBomsByStyleId } from '../../services/costing/costingService';
-import { bomLineUomFields } from './sheet/model/rowFactory';
+import { getVariantsByIds } from '../../services/master/variantService';
+import { importedRowUomFields } from './sheet/model/rowFactory';
+import { unwrapList } from './sheet/model/masterOptions';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
+
+// The selected BOM's lines (static, so built once)
+const LINE_COLUMNS = [
+  { title: 'Item', dataIndex: 'itemName', ellipsis: true, render: (v, r) => r.variantName || v },
+  { title: 'Category', dataIndex: 'categoryName', width: 120, render: (v) => <Tag>{v || '-'}</Tag> },
+  { title: 'Consumption', dataIndex: 'consumptionPerGarment', width: 120, render: (v, r) => v ? `${Number(v).toFixed(4)} ${r.uom || ''}` : '-' },
+  { title: 'Code', dataIndex: 'itemCode', width: 100, render: (v, r) => r.variantCode || v },
+];
 
 const BomImportModal = ({ open, onClose, onApply, styleId }) => {
   const { message } = App.useApp();
@@ -13,18 +24,42 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
   const [selectedBom, setSelectedBom] = useState(null);
 
   useEffect(() => {
-    if (open && styleId) {
-      setLoading(true);
-      setSelectedBom(null);
-      getBomsByStyleId(styleId)
-        .then((data) => setBoms(data || []))
-        .catch(() => message.error('Failed to load BOMs'))
-        .finally(() => setLoading(false));
-    }
-  }, [open, styleId]);
+    if (!open || !styleId) return undefined;
+    // A late answer for an earlier style is dropped, and a failed load lists no BOMs: the
+    // previous style's stayed listed and importable.
+    let ignore = false;
+    setLoading(true);
+    setSelectedBom(null);
+    getBomsByStyleId(styleId)
+      .then((data) => { if (!ignore) setBoms(data || []); })
+      .catch((e) => {
+        if (ignore) return;
+        setBoms([]);
+        toastUnlessHandled(message, e, 'Failed to load BOMs');
+      })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
+  }, [open, styleId, message]);
 
-  const handleApply = () => {
+  const [applying, setApplying] = useState(false);
+
+  // The lines' variants, for the unit ids a saved row needs; without them it is priced as the
+  // BOM says but imported with its units only.
+  const variantsOf = async (lines) => {
+    const ids = [...new Set((lines || []).map((l) => l.variantId).filter((v) => v != null))];
+    if (!ids.length) return {};
+    try {
+      return Object.fromEntries(unwrapList(await getVariantsByIds(ids)).map((v) => [v.id, v]));
+    } catch {
+      return {};
+    }
+  };
+
+  const handleApply = async () => {
     if (!selectedBom) return;
+    setApplying(true);
+    const variants = await variantsOf(selectedBom.lines);
+    setApplying(false);
     const fabricRows = [];
     const localTrims = [];
     const importedTrims = [];
@@ -41,8 +76,9 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
         variantName: line.variantName || '',
         description: line.variantName || line.itemName || '',
         consumption: line.consumptionPerGarment || 0,
-        // Consumption in the BOM's unit, priced per its purchase unit: the factor travels with it
-        ...bomLineUomFields(line),
+        // Consumption in the BOM's unit, priced per its purchase unit: the factor travels with it,
+        // and the unit ids come from the line's variant
+        ...importedRowUomFields(line, variants[line.variantId]),
         sizes: '',
         comments: line.remarks || '',
       };
@@ -68,13 +104,6 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
     onClose();
   };
 
-  const columns = [
-    { title: 'Item', dataIndex: 'itemName', ellipsis: true, render: (v, r) => r.variantName || v },
-    { title: 'Category', dataIndex: 'categoryName', width: 120, render: (v) => <Tag>{v || '-'}</Tag> },
-    { title: 'Consumption', dataIndex: 'consumptionPerGarment', width: 120, render: (v, r) => v ? `${Number(v).toFixed(4)} ${r.uom || ''}` : '-' },
-    { title: 'Code', dataIndex: 'itemCode', width: 100, render: (v, r) => r.variantCode || v },
-  ];
-
   return (
     <Modal
       title={<Space><ImportOutlined /> Import from BOM</Space>}
@@ -82,7 +111,7 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
       onCancel={onClose}
       onOk={handleApply}
       okText="Import Selected BOM"
-      okButtonProps={{ disabled: !selectedBom }}
+      okButtonProps={{ disabled: !selectedBom, loading: applying }}
       width={720}
       centered
       destroyOnHidden
@@ -101,6 +130,12 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
                 color={selectedBom?.id === bom.id ? 'blue' : 'default'}
                 style={{ cursor: 'pointer', padding: '4px 12px', fontSize: 13 }}
                 onClick={() => setSelectedBom(bom)}
+                role="button"
+                tabIndex={0}
+                aria-pressed={selectedBom?.id === bom.id}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedBom(bom); }
+                }}
               >
                 {bom.orderNo || `BOM #${bom.id}`} — {bom.lineCount || 0} lines
               </Tag>
@@ -113,7 +148,7 @@ const BomImportModal = ({ open, onClose, onApply, styleId }) => {
               </Text>
               <Table
                 dataSource={selectedBom.lines || []}
-                columns={columns}
+                columns={LINE_COLUMNS}
                 pagination={false}
                 size="small"
                 rowKey="id"

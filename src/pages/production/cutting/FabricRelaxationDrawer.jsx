@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { App, Drawer, Form, Button, Space, DatePicker, InputNumber, Alert, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
-import { saveRelaxation } from '../../../services/production/cuttingService';
+import useServerPicker from '../../../hooks/useServerPicker';
+import {
+  saveRelaxation, listReceipts, listRelaxations, PICKER_SIZE,
+} from '../../../services/production/cuttingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
@@ -31,8 +34,12 @@ const savedMessage = (saved, isNew) => {
  * BOM fabric, and the type sets the minimum hours. Opened read-only it is the
  * record of what was done, which is what the lay audit is signed against.
  */
-const FabricRelaxationDrawer = ({ open, record, receipts, readOnly = false, onClose, onSaved }) => {
+const receiptLabel = (r) => `${r.receiptNo}${r.fabricName ? ` · ${r.fabricName}` : ''} (${r.receivedRollCount} rolls)`;
+const fetchReceipts = (search) => listReceipts({ search, size: PICKER_SIZE });
+
+const FabricRelaxationDrawer = ({ open, record, readOnly = false, onClose, onSaved }) => {
   const { message } = App.useApp();
+  const picker = useServerPicker(fetchReceipts);
   const { fabricTypes, fabricTypeByName } = useCuttingMasters();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
@@ -68,6 +75,26 @@ const FabricRelaxationDrawer = ({ open, record, receipts, readOnly = false, onCl
     );
   }, [durationMins, endedEarly]);
 
+  // An open record shows its own receipt; a new cycle picks from the receipts the server finds.
+  const receiptOptions = useMemo(() => (record
+    ? [{ value: record.receiptId, label: record.receipt ? receiptLabel(record.receipt) : record.receiptNo }]
+    : picker.rows.map((r) => ({ value: r.id, label: receiptLabel(r) }))), [record, picker.rows]);
+
+  // One relaxation per fabric receipt: a receipt that already has one is refused as soon as it is picked.
+  const pickReceipt = useCallback(async (receiptId) => {
+    form.setFieldValue('fabricType', picker.rows.find((r) => r.id === receiptId)?.fabricType);
+    if (!receiptId) return;
+    try {
+      const [taken] = await listRelaxations({ receiptId, size: 1 });
+      if (taken && form.getFieldValue('receiptId') === receiptId) {
+        form.setFieldsValue({ receiptId: undefined, fabricType: undefined });
+        message.warning(`${taken.receiptNo || 'This receipt'} already has relaxation ${taken.relaxationNo}`);
+      }
+    } catch {
+      // The save refuses a second cycle on the receipt all the same.
+    }
+  }, [form, picker.rows, message]);
+
   const handleSave = async () => {
     try {
       const values = await form.validateFields();
@@ -86,6 +113,7 @@ const FabricRelaxationDrawer = ({ open, record, receipts, readOnly = false, onCl
       const { text, released } = savedMessage(saved, !record);
       if (released) message.success(text);
       else message.info(text);
+      picker.refresh(); // the receipt just started is no longer free
       onSaved();
     } catch (e) {
       if (e?.errorFields) return;
@@ -112,12 +140,10 @@ const FabricRelaxationDrawer = ({ open, record, receipts, readOnly = false, onCl
       <Form form={form} layout="vertical" disabled={readOnly}>
         <Form.Item name="receiptId" label="Fabric Receipt #" rules={[{ required: true, message: 'Select receipt' }]}>
           <FormSelect placeholder="Select confirmed receipt" disabled={Boolean(record)}
-            notFoundContent="Every fabric receipt already has a relaxation"
-            options={receipts.map((r) => ({
-              value: r.id,
-              label: `${r.receiptNo}${r.fabricName ? ` · ${r.fabricName}` : ''} (${r.receivedRollCount} rolls)`,
-            }))}
-            onChange={(v) => form.setFieldValue('fabricType', receipts.find((r) => r.id === v)?.fabricType)} />
+            notFoundContent={picker.loading ? 'Loading receipts…' : 'No fabric receipt matches'}
+            options={receiptOptions}
+            onSearch={picker.onSearch} onOpenChange={picker.onOpenChange}
+            onChange={pickReceipt} />
         </Form.Item>
         <Form.Item name="fabricType" label="Fabric Type" rules={[{ required: true, message: 'Select fabric type' }]}
           extra={minHrs ? `Minimum relaxation for this fabric: ${minHrs} hours` : undefined}>

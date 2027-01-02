@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { numericInputProps, integerInputProps } from '../../utils/inputHelpers';
 import {
   Modal,
@@ -34,20 +34,19 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
   const { isDarkMode } = useTheme();
   const [parts, setParts] = useState([]);
 
-  // Initialize parts when modal opens
-  useEffect(() => {
+  // The parts are seeded when the dialog opens, and only then: the sheet re-renders while it is
+  // open (autosave, a price lookup) and hands in a new empty list each time, which used to put
+  // back the blank default parts over what was being typed.
+  const [seededOpen, setSeededOpen] = useState(false);
+  if (open !== seededOpen) {
+    setSeededOpen(open);
     if (open) {
-      if (initialParts && initialParts.length > 0) {
-        setParts(initialParts.map((p, i) => ({ ...p, key: `kp_${i}` })));
-      } else {
-        setParts(
-          DEFAULT_KNITS_PARTS.map((p, i) => ({ ...p, key: `kp_${i}` }))
-        );
-      }
+      const from = initialParts?.length ? initialParts : DEFAULT_KNITS_PARTS;
+      setParts(from.map((p, i) => ({ ...p, key: `kp_${i}` })));
     }
-  }, [open, initialParts]);
+  }
 
-  const handleFieldChange = (key, field, value) => {
+  const handleFieldChange = useCallback((key, field, value) => {
     setParts((prev) =>
       prev.map((p) => {
         if (p.key !== key) return p;
@@ -67,7 +66,7 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
         return updated;
       })
     );
-  };
+  }, []);
 
   const handleAddPart = () => {
     setParts((prev) => [
@@ -84,9 +83,9 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
     ]);
   };
 
-  const handleDeletePart = (key) => {
+  const handleDeletePart = useCallback((key) => {
     setParts((prev) => prev.filter((p) => p.key !== key));
-  };
+  }, []);
 
   const totalGrams = useMemo(() => calcKnitsTotalGrams(parts), [parts]);
 
@@ -100,7 +99,8 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
     onApply(totalGrams, parts);
   };
 
-  const columns = [
+  // Built once: the cells call the stable handlers above, so typing does not rebuild them
+  const columns = useMemo(() => [
     {
       title: 'S.No',
       width: 55,
@@ -110,8 +110,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Part Name',
       dataIndex: 'partName',
       width: 150,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <Input
+          name="partName"
+          aria-label={`Part name, part ${index + 1}`}
           value={val}
           placeholder="e.g. Top, Sleeve"
           onChange={(e) => handleFieldChange(record.key, 'partName', e.target.value)}
@@ -123,8 +125,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Length (cm)',
       dataIndex: 'length',
       width: 100,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="length"
+          aria-label={`Length (cm), part ${index + 1}`}
           value={val}
           min={0}
           placeholder="L"
@@ -139,8 +143,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Width (cm)',
       dataIndex: 'width',
       width: 100,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="width"
+          aria-label={`Width (cm), part ${index + 1}`}
           value={val}
           min={0}
           placeholder="W"
@@ -155,8 +161,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'No. of Parts',
       dataIndex: 'nop',
       width: 95,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="nop"
+          aria-label={`No. of parts, part ${index + 1}`}
           value={val}
           min={1}
           placeholder="NOP"
@@ -171,8 +179,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'GSM',
       dataIndex: 'gsm',
       width: 90,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="gsm"
+          aria-label={`GSM, part ${index + 1}`}
           value={val}
           min={0}
           placeholder="GSM"
@@ -187,8 +197,10 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       title: 'Grams/Part',
       dataIndex: 'gramsPerPart',
       width: 105,
-      render: (val, record) => (
+      render: (val, record, index) => (
         <InputNumber
+          name="gramsPerPart"
+          aria-label={`Grams per part, part ${index + 1}`}
           value={val}
           min={0}
           step={0.01}
@@ -214,7 +226,7 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
         </Popconfirm>
       ),
     },
-  ];
+  ], [handleFieldChange, handleDeletePart]);
 
   return (
     <Modal
@@ -227,7 +239,8 @@ const KnitsConsumptionModal = ({ open, onApply, onCancel, initialParts, targetUo
       footer={
         <Space>
           <Button onClick={onCancel}>Cancel</Button>
-          <Button type="primary" onClick={handleApply}>
+          {/* Nothing to apply yet: an empty table would overwrite the row's consumption with 0 */}
+          <Button type="primary" onClick={handleApply} disabled={!(totalGrams > 0)}>
             Apply
           </Button>
         </Space>

@@ -9,6 +9,7 @@ import useActionRunner from '../../../hooks/useActionRunner';
 import useEditParam from '../../../hooks/useEditParam';
 import { useBranch } from '../../../context/BranchContext';
 import { JOB_WORK_PO_PATH } from '../../../utils/jobWorkConstants';
+import { listPath } from '../../../utils/listMemory';
 import { validateGpo, requirementCards, gpoLineLabel } from '../../../utils/garmentProcessPoCalc';
 import { refetchGpoLines } from '../../../utils/jobWorkRefetch';
 import { getGpoAudit } from '../../../services/po/garmentProcessPo/garmentProcessPoService';
@@ -51,7 +52,9 @@ const GarmentProcessPoForm = () => {
   const po = useGarmentProcessPo(id);
   const { clearDirty } = useUnsavedChanges(po.dirty);
   const { activeBranch, defaultBranch } = useBranch();
-  const [editing, setEditing] = useEditParam();
+  const [editParam, setEditing] = useEditParam();
+  // A new PO is edited until its own URL is in place: the first save has an id before the move to it commits
+  const editing = editParam || !id;
   // Drafts pick from the masters; approvers see the live vendor (eligibility re-checked at approval, §13).
   const masters = useJobWorkMasters('Garment', { enabled: ['DRAFT', 'SUBMITTED'].includes(po.doc?.status) });
   const ctx = useGpoContext(po.doc, masters.jobWorkers);
@@ -71,7 +74,7 @@ const GarmentProcessPoForm = () => {
   const units = useJobWorkUnits(po.doc?.branchId ?? (activeBranch || defaultBranch)?.id, { enabled: Boolean(view?.draft || amendOpen) });
 
   if (po.loading) return <Skeleton active paragraph={{ rows: 14 }} />;
-  if (!po.doc) return <Result status="404" title="Garment Process PO not found" extra={<Button onClick={() => navigate(LIST)}>Back to list</Button>} />;
+  if (!po.doc) return <Result status="404" title="Garment Process PO not found" extra={<Button onClick={() => navigate(listPath(LIST))}>Back to list</Button>} />;
   const { doc, dispatch } = po;
   const patch = (p) => dispatch({ type: 'PATCH', patch: p });
   const on = {
@@ -83,7 +86,7 @@ const GarmentProcessPoForm = () => {
     <div className="animate-fade-in-up">
       <JobWorkPoHero
         doc={doc} typeLabel="Garment Process PO" total={view.value.total} totalLabel="Grand total" dueDate={doc.expectedReturnDate}
-        subtitle={<GpoTraceLine doc={doc} />} onBack={() => navigate(LIST)}
+        subtitle={<GpoTraceLine doc={doc} />} onBack={() => navigate(listPath(LIST))}
         actions={doc.id && (
           <>
             {doc.status !== 'DRAFT' && <Button icon={<PrinterOutlined />} loading={h.printing} onClick={h.print}>Print</Button>}
@@ -99,7 +102,7 @@ const GarmentProcessPoForm = () => {
           <GpoRequirementPicker lines={doc.lines} refresh={`${doc.version}|${doc.lines.length}`} adding={lines.adding} onAdd={lines.addCells} />
         </DetailCard>
       )}
-      <GpoRequirementCards cards={cards} orders={ctx?.orders} onOpenGpr={(gprId) => navigate(`/bom/garment-process/${gprId}`)} />
+      <GpoRequirementCards cards={cards} orders={ctx?.orders} />
       <GpoLinesSection doc={doc} ctx={ctx} editable={view.draft} canRequest={view.draft} selectedKeys={po.selectedKeys} h={lines.grid} />
       <GpoBottomRow doc={doc} value={view.value} units={units} editable={{ delivery: view.draft, commercial: view.draft }} onPatch={patch} />
       {(doc.status !== 'DRAFT' || doc.overrides.length > 0 || doc.rejectNote || doc.sendBackNote) && (

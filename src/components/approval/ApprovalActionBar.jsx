@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Space, Spin, Tag, Typography } from 'antd';
 import {
   CheckCircleOutlined,
@@ -10,6 +10,7 @@ import ApprovalReasonDialog from '../ApprovalReasonDialog';
 import { getApprovalHistory, processApprovalAction } from '../../services/core/approvalFlowService';
 import { getCurrentUser } from '../../services/auth/authService';
 import { APPROVAL_STATUS } from '../../utils/approvalFlowConstants';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -62,7 +63,8 @@ const ACTION_CONFIGS = {
  *                             confirm dialog (e.g. QC checkboxes)
  *  - buildActionData(key)   — returns module-specific actionData payload per action
  *  - onActionComplete(req)  — called after a successful action with the updated request
- *  - fallback               — rendered when NO pending engine request exists (legacy buttons)
+ *  - fallback               — rendered when NO pending engine request exists (legacy buttons);
+ *                             not when the history could not be loaded (a retry shows instead)
  */
 const ApprovalActionBar = ({
   entityType,
@@ -77,30 +79,52 @@ const ApprovalActionBar = ({
   const { message } = App.useApp();
   const [loading, setLoading] = useState(true);
   const [request, setRequest] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activeAction, setActiveAction] = useState(null);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const currentUser = useMemo(() => getCurrentUser(), []);
 
-  const loadRequest = useCallback(async () => {
+  // Each load takes a number; only the latest may write. When the bar moves to another
+  // document, a slow history response for the previous one would otherwise land last and
+  // leave Approve/Reject pointing at the previous document's request.
+  const latestLoad = useRef(0);
+
+  // Resolves to the pending request it found (null for none), or undefined when it failed or
+  // was overtaken. `quiet` keeps the bar (and an open dialog) on screen while it reloads.
+  const loadRequest = useCallback(async ({ quiet = false } = {}) => {
+    const seq = ++latestLoad.current;
+    setLoadFailed(false);
     if (!entityType || !entityId) {
       setRequest(null);
       setLoading(false);
-      return;
+      return null;
     }
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const history = await getApprovalHistory(entityType, entityId);
-      setRequest((history || []).find((r) => r.status === APPROVAL_STATUS.PENDING) || null);
+      if (seq !== latestLoad.current) return undefined;
+      const pending = (history || []).find((r) => r.status === APPROVAL_STATUS.PENDING) || null;
+      setRequest(pending);
+      return pending;
     } catch {
+      // The interceptor has shown why. Not knowing whether a request is pending is not the
+      // same as "no flow": the legacy fallback buttons would act around a pending request.
+      if (seq !== latestLoad.current) return undefined;
       setRequest(null);
+      setLoadFailed(true);
+      return undefined;
     } finally {
-      setLoading(false);
+      if (seq === latestLoad.current) setLoading(false);
     }
   }, [entityType, entityId]);
 
   useEffect(() => {
+    // A new document: drop the previous one's request and close its dialog before loading.
+    setRequest(null);
+    setActiveAction(null);
+    setReason('');
     loadRequest();
   }, [loadRequest]);
 
@@ -108,6 +132,9 @@ const ApprovalActionBar = ({
 
   const userCanAct = useMemo(() => {
     if (!level || !currentUser) return false;
+    // The server lets a superuser act at any level (ApprovalRequestService.processAction),
+    // so a flow whose approver has left can still be cleared from this bar.
+    if (currentUser.isSuperuser === true) return true;
     if (level.approverUserId != null) {
       return String(level.approverUserId) === String(currentUser.id);
     }
@@ -132,6 +159,7 @@ const ApprovalActionBar = ({
 
   const handleConfirm = useCallback(async (reasonText) => {
     if (!request || !activeAction) return;
+    const loadAtStart = latestLoad.current;
     setSubmitting(true);
     try {
       const updated = await processApprovalAction(request.id, {
@@ -140,17 +168,39 @@ const ApprovalActionBar = ({
         actionData: buildActionData ? buildActionData(activeAction.key) : undefined,
       });
       message.success(`${activeAction.label} recorded for ${docNumber || 'document'}`);
+      // The user moved to another document while this was saving: the action is recorded,
+      // but the bar and the caller now belong to the other document, so leave them alone.
+      if (loadAtStart !== latestLoad.current) return;
       setActiveAction(null);
-      await loadRequest();
+      // Quietly: the bar stays on screen while it reloads instead of blinking to a spinner
+      await loadRequest({ quiet: true });
       onActionComplete?.(updated);
     } catch (error) {
-      message.error(error?.response?.data?.message || `Failed to ${activeAction.label.toLowerCase()}`);
+      // The interceptor already showed the server's reason; toast only a failure it never saw.
+      toastUnlessHandled(message, error, `Failed to ${activeAction.label.toLowerCase()}`);
+      if (loadAtStart !== latestLoad.current) return;
+      // Another approver may have acted first: reload, so the bar shows where the request
+      // stands now instead of letting a retry hit the same refusal. The dialog stays open
+      // (keeping the reason) only while the request is still at the level it was opened on.
+      const fresh = await loadRequest({ quiet: true });
+      if (fresh?.id !== request.id || fresh.currentLevel !== request.currentLevel) {
+        setActiveAction(null);
+      }
     } finally {
       setSubmitting(false);
     }
   }, [request, activeAction, buildActionData, docNumber, message, loadRequest, onActionComplete]);
 
   if (loading) return <Spin size="small" />;
+
+  if (loadFailed) {
+    return (
+      <Space size={4} align="center">
+        <Text type="secondary" style={{ fontSize: 12 }}>Approval status could not be loaded</Text>
+        <Button size="small" type="link" onClick={() => loadRequest()}>Retry</Button>
+      </Space>
+    );
+  }
 
   // No engine request pending → legacy / no-flow mode
   if (!request) return fallback;

@@ -3,6 +3,7 @@ import { Card, Table, InputNumber, Input, Button, Space, Tooltip } from 'antd';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { FormSelect } from '../../../components/form';
 import { formatNumber } from '../../../utils/formatters';
+import { rowKeyOf, withRowKey } from '../shared/rowKeys';
 
 /**
  * FR-03 roll grid — Total = #Lays × Weight/Lay; Variance = Total − Roll Weight.
@@ -86,12 +87,12 @@ const LayAuditRollGrid = ({ lay, availableRolls, uom = 'kg', onChange }) => {
       title="Rolls in this Lay"
       extra={(
         <Button icon={<PlusOutlined />} size="small"
-          onClick={() => onChange((prev) => ({ ...prev, rolls: [...prev.rolls, { rollNo: null, weight: null, weightPerLay: null, numLays: null, remarks: '' }] }))}>
+          onClick={() => onChange((prev) => ({ ...prev, rolls: [...prev.rolls, withRowKey({ rollNo: null, weight: null, weightPerLay: null, numLays: null, remarks: '' })] }))}>
           Add Roll
         </Button>
       )}
     >
-      <Table rowKey={(r) => rows.indexOf(r)} size="small" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1000 }}
+      <Table rowKey={rowKeyOf} size="small" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1000 }}
         locale={{ emptyText: 'Only rolls with completed relaxation can be added' }}
         footer={() => (
           <Space size="large">

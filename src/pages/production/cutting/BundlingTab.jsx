@@ -4,36 +4,58 @@ import dayjs from 'dayjs';
 import { ActionButton } from '../../../components/buttons';
 import EmptyState from '../../../components/EmptyState';
 import { getTablePagination } from '../../../utils/paginationConfig';
-import { listBundles, listBundleIssues, getCutPos, listTmbChecks } from '../../../services/production/cuttingService';
+import useServerList from '../../../hooks/useServerList';
+import { bundlePager, pageBundleIssues, getCutPos } from '../../../services/production/cuttingService';
 import CuttingStatusTag from './CuttingStatusTag';
 import BundlingDrawer from './BundlingDrawer';
 import BundleIssueDrawer from './BundleIssueDrawer';
 import BundleTicketPreview from './BundleTicketPreview';
+import { CUTTING, can } from '../shared/productionRights';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { printSaved } from './printSaved';
 
-/** FR-06 + FR-07 — bundle generation, QR tickets and issue to sewing lines. */
+const NO_FILTERS = {};
+/** The bundle list's 12 rows a page, as before it paged on the server. */
+const BUNDLE_LIST_OPTIONS = { pageSize: 12 };
+
+/** FR-06 + FR-07 — bundle generation, QR tickets and issue to sewing lines. Bundles and issues page on the server. */
 const BundlingTab = () => {
   const { message } = App.useApp();
   const [view, setView] = useState('Bundles');
-  const [bundles, setBundles] = useState([]);
-  const [issues, setIssues] = useState([]);
+  // One pager per tab: on an API without the bundle search it holds the full list between page changes
+  const [pager] = useState(bundlePager);
+  const bundles = useServerList(pager.page, NO_FILTERS, 'Failed to load bundles', BUNDLE_LIST_OPTIONS);
+  const reloadBundles = bundles.load;
+  const issues = useServerList(pageBundleIssues, NO_FILTERS, 'Failed to load bundle issues');
+  const reloadIssues = issues.load;
   const [cutPos, setCutPos] = useState([]);
-  const [tmbChecks, setTmbChecks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [bundlingOpen, setBundlingOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
   const [ticket, setTicket] = useState(null);
+  const canAdd = can(CUTTING, 'add');
 
-  const load = useCallback(async () => {
+  // The Cut POs name each bundle's PO; the bundles page on their own (U271)
+  const loadCutPos = useCallback(async () => {
     setLoading(true);
     try {
-      const [b, i, p, t] = await Promise.all([listBundles(), listBundleIssues(), getCutPos(), listTmbChecks()]);
-      setBundles(b); setIssues(i); setCutPos(p); setTmbChecks(t);
-    } catch { message.error('Failed to load bundles'); } finally { setLoading(false); }
+      setCutPos(await getCutPos());
+    } catch (e) { toastUnlessHandled(message, e, 'Failed to load bundles'); } finally { setLoading(false); }
   }, [message]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadCutPos(); }, [loadCutPos]);
+
+  const load = useCallback(() => { loadCutPos(); pager.forget(); reloadBundles(); }, [loadCutPos, pager, reloadBundles]);
 
   const poOf = useCallback((id) => cutPos.find((p) => p.id === id), [cutPos]);
+
+  // The issue note again, for one that did not print when the bundles were issued
+  const printIssueNote = useCallback(async (issue) => {
+    const printed = await printSaved(null, (prints, org) => prints.bundleIssueNoteHtml({
+      issue, bundles: issue.bundles || [], cutPo: poOf(issue.cuttingPoId), org,
+    }));
+    if (!printed) message.warning(`${issue.issueNo}: the issue note could not be printed.`);
+  }, [poOf, message]);
 
   const bundleColumns = useMemo(() => [
     { title: 'Bundle #', dataIndex: 'bundleNo', width: 90, align: 'center', render: (v) => <strong>B-{v}</strong> },
@@ -59,30 +81,38 @@ const BundlingTab = () => {
     },
     { title: 'Total Pieces', dataIndex: 'totalPcs', width: 110, align: 'center', render: (v) => <strong>{v}</strong> },
     { title: 'Issued By', dataIndex: 'issuedBy', width: 130 },
-  ], []);
+    {
+      title: 'Note', key: 'note', width: 80, align: 'center', fixed: 'right',
+      render: (_, r) => <ActionButton action="print" size="small" onClick={() => printIssueNote(r)} />,
+    },
+  ], [printIssueNote]);
 
   return (
     <Card>
       <Space style={{ marginBottom: 16, justifyContent: 'space-between', width: '100%' }}>
         <Segmented options={['Bundles', 'Issues to Sewing']} value={view} onChange={setView} />
-        <Space>
-          <ActionButton action="create" text="Generate Bundles" onClick={() => setBundlingOpen(true)} />
-          <ActionButton action="send" text="Issue to Sewing" onClick={() => setIssueOpen(true)} />
-        </Space>
+        {canAdd && (
+          <Space>
+            <ActionButton action="create" text="Generate Bundles" onClick={() => setBundlingOpen(true)} />
+            <ActionButton action="send" text="Issue to Sewing" onClick={() => setIssueOpen(true)} />
+          </Space>
+        )}
       </Space>
       {view === 'Bundles' ? (
-        <Table rowKey="id" size="small" columns={bundleColumns} dataSource={bundles} loading={loading}
-          scroll={{ x: 850 }} pagination={getTablePagination({ pageSize: 12 }, 'bundles')}
+        <Table rowKey="id" size="small" columns={bundleColumns} dataSource={bundles.rows}
+          loading={loading || bundles.loading} onChange={bundles.onTableChange}
+          scroll={{ x: 850 }} pagination={getTablePagination({ ...bundles.pagination, total: bundles.total }, 'bundles')}
           locale={{ emptyText: <EmptyState title="No bundles" description="Generate bundles once TMB check has passed" /> }} />
       ) : (
-        <Table rowKey="id" size="small" columns={issueColumns} dataSource={issues} loading={loading}
-          scroll={{ x: 1000 }} pagination={getTablePagination({ pageSize: 10 }, 'issues')}
+        <Table rowKey="id" size="small" columns={issueColumns} dataSource={issues.rows} loading={issues.loading}
+          onChange={issues.onTableChange}
+          scroll={{ x: 1080 }} pagination={getTablePagination({ ...issues.pagination, total: issues.total }, 'issues')}
           locale={{ emptyText: <EmptyState title="No bundle issues" description="Issue verified bundles to a sewing line" /> }} />
       )}
-      <BundlingDrawer open={bundlingOpen} cutPos={cutPos} tmbChecks={tmbChecks}
+      <BundlingDrawer open={bundlingOpen} cutPos={cutPos}
         onClose={() => setBundlingOpen(false)} onSaved={() => { setBundlingOpen(false); load(); }} />
-      <BundleIssueDrawer open={issueOpen} cutPos={cutPos} bundles={bundles}
-        onClose={() => setIssueOpen(false)} onSaved={() => { setIssueOpen(false); load(); }} />
+      <BundleIssueDrawer open={issueOpen} cutPos={cutPos}
+        onClose={() => setIssueOpen(false)} onSaved={() => { setIssueOpen(false); load(); reloadIssues(); }} />
       <BundleTicketPreview ticket={ticket} onClose={() => setTicket(null)} />
     </Card>
   );

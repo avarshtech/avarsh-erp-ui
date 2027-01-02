@@ -1,6 +1,7 @@
 /**
  * The reason dialogs of the Garment Process PO action bar (PRD §16): cancel and close take
- * a reason code and a remark; reject a remark. Reasons are kept on the PO and in its history.
+ * a reason code and a remark. Reasons are kept on the PO and in its history. Approve and reject
+ * are the approval engine's, in the Approval panel.
  */
 import { CLOSE_REASONS } from '../../../utils/jobWorkConstants';
 
@@ -13,5 +14,4 @@ export const GPO_DIALOGS = {
     title: 'Close PO', okText: 'Close', danger: true, codes: CLOSE_REASONS,
     intro: 'The PO closes at the quantity returned; the rest goes back to the requirement for a fresh PO.',
   },
-  reject: { title: 'Reject to Draft', okText: 'Reject', danger: true, intro: 'The PO returns to Draft with your reason, and its quantity goes back to the requirement.' },
 };

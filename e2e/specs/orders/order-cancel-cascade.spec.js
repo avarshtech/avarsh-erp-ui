@@ -11,7 +11,10 @@ import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { findPendingRequest, actOnRequest } from '../../helpers/approval.js';
 import { seedApprovedCosting, loadOrderRefs, buildOrderPayload } from '../../helpers/order-seed.js';
-import { loadPoRefs, buildGeneralPo } from '../../helpers/po-seed.js';
+import {
+  loadPoRefs, loadPoVariant, buildGeneralPo, E2E_PO_ITEM_CODE, E2E_OWN_ORDER_VARIANT_CODE,
+} from '../../helpers/po-seed.js';
+import { bomForPo } from '../../helpers/bom-seed.js';
 
 let api;
 let director;
@@ -28,6 +31,8 @@ test.beforeAll(async () => {
   director = await createAuthenticatedClient('e2e-director', 'Director@123').catch(() => null);
   orderRefs = await loadOrderRefs(api);
   poRefs = await loadPoRefs(api);
+  // The spec's own orders buy white: on no seeded BOM, so they never become mapping candidates for the seed's lines
+  poRefs.item = await loadPoVariant(api, E2E_PO_ITEM_CODE, E2E_OWN_ORDER_VARIANT_CODE);
 });
 test.afterAll(async () => {
   await api.dispose();
@@ -42,6 +47,8 @@ async function confirmedOrder() {
 }
 
 async function draftPo(order) {
+  // A PO buys only the variants on its orders' BOMs, so the order gets a BOM listing the PO's fabric first
+  await bomForPo(api, order, poRefs.item);
   const body = buildGeneralPo(poRefs.localSupplier, poRefs.item, poRefs.terms, {
     orderReferences: [{ orderId: order.id, orderNo: order.orderNo, styleName: order.styleNo }],
   });

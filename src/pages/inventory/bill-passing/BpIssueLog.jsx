@@ -49,7 +49,8 @@ const BpIssueLog = memo(function BpIssueLog({ bill, issueTypes = [], onAdd, onSe
   const submitAdd = useCallback(() => {
     if (!newType) { message.error('Pick an issue type.'); return; }
     if (newText.trim().length < 5) { message.error('Describe the issue in at least a few words.'); return; }
-    onAdd?.({ issueTypeCode: newType, description: newText.trim() });
+    // Nothing comes back when the call was held back for unsaved bill edits: keep what was typed
+    if (onAdd?.({ issueTypeCode: newType, description: newText.trim() }) === undefined) return;
     setNewType(undefined);
     setNewText('');
   }, [newType, newText, onAdd, message]);

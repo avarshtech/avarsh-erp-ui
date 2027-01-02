@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { App, Modal, Input, Typography, Alert } from 'antd';
 import { cancelIssue } from '../../../services/inventory/materialIssueService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { TextArea } = Input;
 const { Text } = Typography;
@@ -35,7 +36,7 @@ const CancelIssueModal = ({ open, record, onClose, onCancelled, cancelFn = cance
       onCancelled?.();
       onClose();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to cancel issue');
+      toastUnlessHandled(message, err, 'Failed to cancel issue');
     } finally {
       setBusy(false);
     }

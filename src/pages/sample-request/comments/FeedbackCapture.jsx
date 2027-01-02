@@ -23,9 +23,12 @@ const DEFAULT_LABELS = { fit: 'Fit', fabricShade: 'Fabric / Shade', measurement:
  *
  * Saving is driven from the dialog footer, so the two actions are exposed on a
  * ref instead of being rendered here; the caller awaits them for its own
- * button loading state.
+ * button loading state. `onDirtyChange(true)` reports input that is not saved
+ * yet (typed, imported or attached), and `onDirtyChange(false)` a save of it,
+ * so the dialog can ask before dropping it. `onSaved(record)` hands over the
+ * request a save returned, whose version the next save must send.
  */
-const FeedbackCapture = ({ sr, onChanged, onClose, canUpdate = true, ref }) => {
+const FeedbackCapture = ({ sr, onChanged, onClose, onDirtyChange, onSaved, canUpdate = true, ref }) => {
   const [form] = Form.useForm();
   const { rejectionReasonOptions, feedbackLabels } = useSampleMasters();
   const labels = { ...DEFAULT_LABELS, ...feedbackLabels };
@@ -60,19 +63,39 @@ const FeedbackCapture = ({ sr, onChanged, onClose, canUpdate = true, ref }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sr.id]);
 
+  const markDirty = useCallback(() => onDirtyChange?.(true), [onDirtyChange]);
+  const markSaved = useCallback((updated) => {
+    onDirtyChange?.(false);
+    onSaved?.(updated);
+  }, [onDirtyChange, onSaved]);
+
   const handleApply = useCallback((patch, fileName, unmapped) => {
     form.setFieldsValue(patch);
     setImportSource(fileName);
     setUnmappedValues(unmapped);
-  }, [form]);
+    markDirty();
+  }, [form, markDirty]);
 
   // The imported sheet is the source of record, so it is kept as a real file
   const stageSourceFile = useCallback((file) => {
     setPendingFiles((prev) => (prev.some((f) => f.name === file.name) ? prev : [...prev, file]));
+    markDirty();
+  }, [markDirty]);
+
+  // A discarded import takes back the very file it staged; a same-named file attached by hand stays
+  const unstageSourceFile = useCallback((file) => {
+    setPendingFiles((prev) => prev.filter((f) => f !== file));
   }, []);
 
+  // Attachments picked or removed before the save that uploads them
+  const stagePendingFiles = useCallback((updater) => {
+    setPendingFiles(updater);
+    markDirty();
+  }, [markDirty]);
+
   const { saveDraft, save } = useFeedbackSave({
-    sr, form, importSource, unmappedValues, pendingFiles, setPendingFiles, setAttachments, onChanged, onClose,
+    sr, form, importSource, unmappedValues, pendingFiles, setPendingFiles, setAttachments,
+    onSaved: markSaved, onChanged, onClose,
   });
 
   // The dialog footer owns the buttons and awaits these for its loading state
@@ -91,10 +114,15 @@ const FeedbackCapture = ({ sr, onChanged, onClose, canUpdate = true, ref }) => {
         </Tag>
       </div>
 
-      <FeedbackImportPanel srId={sr.id} onApply={handleApply} onSourceFile={stageSourceFile} />
+      <FeedbackImportPanel
+        srId={sr.id}
+        onApply={handleApply}
+        onSourceFile={stageSourceFile}
+        onDiscardSource={unstageSourceFile}
+      />
 
       {/* ── Manual form (either route reaches the same fields) ── */}
-      <Form form={form} layout="vertical">
+      <Form form={form} layout="vertical" onValuesChange={markDirty}>
         <FeedbackFormFields
           labels={labels}
           decision={decision}
@@ -102,7 +130,7 @@ const FeedbackCapture = ({ sr, onChanged, onClose, canUpdate = true, ref }) => {
           importSource={importSource}
           attachments={attachments}
           pendingFiles={pendingFiles}
-          setPendingFiles={setPendingFiles}
+          setPendingFiles={stagePendingFiles}
         />
       </Form>
     </div>

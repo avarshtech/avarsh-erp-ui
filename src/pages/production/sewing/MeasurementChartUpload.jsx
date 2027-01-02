@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { App, Modal, Upload, Button, Table, Alert, Space, Tag } from 'antd';
 import { InboxOutlined } from '@ant-design/icons';
 import { parseMeasurementChart, saveMeasurementChart } from '../../../services/production/sewingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * Uploads the buyer's measurement chart for a style. The file is read on the
@@ -22,7 +23,7 @@ const MeasurementChartUpload = ({ open, styleNo, onClose, onSaved }) => {
     try {
       setParsed(await parseMeasurementChart(file, styleNo));
     } catch (e) {
-      message.error(e?.response?.data?.message || 'The chart could not be read');
+      toastUnlessHandled(message, e, 'The chart could not be read');
       setParsed(null);
     } finally { setParsing(false); }
     return false; // parsed through our own endpoint, never auto-uploaded
@@ -59,7 +60,7 @@ const MeasurementChartUpload = ({ open, styleNo, onClose, onSaved }) => {
       setParsed(null);
       onSaved();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the chart');
+      toastUnlessHandled(message, e, 'Failed to save the chart');
     } finally { setSaving(false); }
   };
 

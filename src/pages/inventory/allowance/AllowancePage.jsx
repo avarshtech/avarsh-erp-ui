@@ -6,6 +6,8 @@ import EmptyState from '../../../components/EmptyState';
 import { formatDate, formatNumber, formatCurrency } from '../../../utils/formatters';
 import { getAllowanceExceedGRNs } from '../../../services/inventory/inventoryService';
 import AllowanceDocket from './AllowanceDocket';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
@@ -36,8 +38,8 @@ const AllowancePage = () => {
     try {
       const res = await getAllowanceExceedGRNs({ dateStart: startIso, dateEnd: endIso });
       setRawGrns(res);
-    } catch {
-      message.error('Failed to load GRN allowance exceptions');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load GRN allowance exceptions');
       setRawGrns([]);
     } finally {
       setLoading(false);
@@ -112,7 +114,7 @@ const AllowancePage = () => {
               value={range}
               onChange={handleRangeChange}
               allowClear={false}
-              format="DD-MMM-YYYY"
+              format={DATE_INPUT_FORMATS}
               disabledDate={(d) => d && d.isAfter(dayjs().endOf('day'))}
               style={{ width: 280 }}
               inputReadOnly

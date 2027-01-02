@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useReducer, useState } from 'react';
 import { Form } from 'antd';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
-import { initialSheet, isDirty, sheetReducer } from './model/sheetReducer';
-import { computeTotals } from './model/costCalculator';
+import { initialSheet, isDirty, sheetReducer, undoHeader } from './model/sheetReducer';
+import { computeTotals, lossWarning } from './model/costCalculator';
 import useSheetMasters from './hooks/useSheetMasters';
 import useVariantOptions from './hooks/useVariantOptions';
 import useBuyerStyles from './hooks/useBuyerStyles';
@@ -15,6 +15,7 @@ import useDraftAutosave from './hooks/useDraftAutosave';
 import useLocalDraft from './hooks/useLocalDraft';
 import useAttachments from './hooks/useAttachments';
 import useGarmentImage from './hooks/useGarmentImage';
+import { EDITABLE_STATUSES } from '../../../utils/costingConstants';
 
 const SheetContext = createContext(null);
 
@@ -40,19 +41,24 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
   const currency = Form.useWatch('currency', form);
   const quoteCurrency = Form.useWatch('quoteCurrency', form);
   const actualRate = Form.useWatch('actualRate', form);
+  const importRate = Form.useWatch('importRate', form);
   const costingType = Form.useWatch('costingType', form);
   const pricingUnit = Form.useWatch('pricingUnit', form);
   const sizes = Form.useWatch('sizes', form);
   const header = useMemo(
-    () => ({ currency, quoteCurrency, actualRate, costingType, pricingUnit, sizes: sizes || [] }),
-    [currency, quoteCurrency, actualRate, costingType, pricingUnit, sizes],
+    () => ({ currency, quoteCurrency, actualRate, importRate, costingType, pricingUnit, sizes: sizes || [] }),
+    [currency, quoteCurrency, actualRate, importRate, costingType, pricingUnit, sizes],
   );
 
   const rates = useExchangeRate(currency, quoteCurrency);
   const totals = useMemo(() => computeTotals(sheet, header, rates.usdToInrRate), [sheet, header, rates.usdToInrRate]);
   const styles = useBuyerStyles(buyerId);
   const pastPrices = usePastPrices();
-  const attachments = useAttachments(meta.id);
+  // Files dropped on a submitted or approved sheet wait for the save that takes it back to Draft.
+  const markChanged = useCallback(() => dispatch({ type: 'MARK_DIRTY' }), []);
+  const attachments = useAttachments(meta.id, {
+    hold: !!meta.status && !EDITABLE_STATUSES.includes(meta.status), onStage: markChanged,
+  });
   const garmentImage = useGarmentImage();
 
   const { load: loadAttachments } = attachments;
@@ -61,7 +67,9 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
   const loading = useSheetLoader(id, { form, dispatch, meta, setMeta, onLoaded });
 
   const dirty = isDirty(sheet);
-  const { clearDirty } = useUnsavedChanges(dirty);
+  // Keyed by the URL id: a new sheet's first save clears the guard to move to /costing/edit/:id,
+  // and anything typed while that save ran must be guarded again there.
+  const { clearDirty } = useUnsavedChanges(dirty, id);
   const localDraft = useLocalDraft({ isNew: !id, form, sheet, dispatch });
 
   const labelsOf = useCallback((values) => ({
@@ -79,7 +87,8 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
     clearLocalDraft();
   }, [uploadAttachments, uploadImage, clearLocalDraft]);
 
-  const save = useSheetSave({ form, persist, meta, dirty, sections: sheet.sections, afterSave, clearDirty, instanceKey });
+  const loss = useMemo(() => lossWarning(totals, sheet.commercial.targetPrice), [totals, sheet.commercial.targetPrice]);
+  const save = useSheetSave({ form, persist, meta, dirty, sections: sheet.sections, afterSave, clearDirty, instanceKey, loss });
   const canAutosave = useCallback(() => {
     const v = form.getFieldsValue(['buyerId', 'styleNo', 'sizes', 'actualRate']);
     return !!(v.buyerId && v.styleNo && v.sizes?.length && Number(v.actualRate) > 0);
@@ -91,14 +100,29 @@ export function CostingSheetProvider({ id, instanceKey, children }) {
     ...m, aiSourceFileIds: [...new Set([...(m.aiSourceFileIds || []), ...fileIds])],
   })), []);
 
+  // Undo takes the last batch back: its rows, notes and commercials, and the header fields it set
+  // (which live in the form, so they are set back here).
+  const undo = useCallback(() => {
+    const header = undoHeader(sheet);
+    if (header) form.setFieldsValue(header);
+    dispatch({ type: 'UNDO' });
+  }, [sheet, form]);
+
   const openDialog = useCallback((type, payload) => setDialog({ type, payload }), []);
   const closeDialog = useCallback(() => setDialog(null), []);
 
-  const value = {
+  // Memoised (UI standard rule 13). It does not spare the consumers a keystroke: an edit changes
+  // `sheet` and `totals`, so every consumer, each grid cell included, still re-renders on it.
+  const isNew = !id;
+  const value = useMemo(() => ({
     form, sheet, dispatch, meta, header, totals, rates, masters, variants, styles, pastPrices,
-    attachments, garmentImage, loading, dirty, save, autosave, localDraft, isNew: !id,
-    dialog, openDialog, closeDialog, addAiSources, instanceKey,
-  };
+    attachments, garmentImage, loading, dirty, save, autosave, localDraft, isNew,
+    dialog, openDialog, closeDialog, addAiSources, instanceKey, undo,
+  }), [
+    form, sheet, meta, header, totals, rates, masters, variants, styles, pastPrices,
+    attachments, garmentImage, loading, dirty, save, autosave, localDraft, isNew,
+    dialog, openDialog, closeDialog, addAiSources, instanceKey, undo,
+  ]);
   return <SheetContext.Provider value={value}>{children}</SheetContext.Provider>;
 }
 

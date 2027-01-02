@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { DatePicker } from 'antd';
 import dayjs from 'dayjs';
-import { DATE_FORMAT } from '../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 
@@ -26,7 +26,7 @@ const FormDatePicker = ({
   if (variant === 'range') {
     return (
       <RangePicker
-        format={DATE_FORMAT}
+        format={DATE_INPUT_FORMATS}
         className={className}
         style={mergedStyle}
         presets={presetRanges}
@@ -37,7 +37,7 @@ const FormDatePicker = ({
 
   return (
     <DatePicker
-      format={DATE_FORMAT}
+      format={DATE_INPUT_FORMATS}
       className={className}
       style={mergedStyle}
       {...restProps}

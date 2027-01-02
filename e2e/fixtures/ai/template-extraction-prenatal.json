@@ -430,10 +430,6 @@
             ]
           }
         ],
-        "sizeSet": {
-          "source": "ORDER_PRESET",
-          "hideEmptySizeColumns": true
-        },
         "packingTypesAllowed": [
           "SOLID",
           "RATIO",

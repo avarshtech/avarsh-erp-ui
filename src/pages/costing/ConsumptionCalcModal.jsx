@@ -11,7 +11,7 @@
  *   "Use this value"    → sets consumption on the current fabric row for that specific size
  *   "Apply average"     → sets average consumption on the current fabric row
  */
-import { useState } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   App, Modal, Upload, Button, Spin, Alert, Tag, Table, Typography,
   Space, Row, Col, Divider, Statistic, Tooltip,
@@ -21,6 +21,7 @@ import {
   CheckCircleOutlined, CalculatorOutlined,
 } from '@ant-design/icons';
 import { calculateConsumption } from '../../services/costing/costingService';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text, Paragraph } = Typography;
 
@@ -57,18 +58,18 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       consumptionCache.set(cacheKey, data);
       setResult(data);
       setStep('result');
-    } catch {
-      message.error('AI calculation failed. Ensure the measurement chart is clearly readable.');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'AI calculation failed. Ensure the measurement chart is clearly readable.');
     } finally {
       setLoading(false);
     }
   };
 
   /** Apply a single specific size's consumption to the parent fabric row */
-  const handleApplyValue = (size, value) => {
+  const handleApplyValue = useCallback((size, value) => {
     onApply({ splitBySizes: false, consumption: value, uom: result.uom });
-    handleClose();
-  };
+    onClose();
+  }, [onApply, onClose, result]);
 
   /** Apply the average across all sizes to the parent fabric row */
   const handleApplyAverage = () => {
@@ -120,7 +121,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
 
   const isKnits = result?.classification === 'Knits';
 
-  const sizeColumns = [
+  const sizeColumns = useMemo(() => [
     {
       title: 'Size',
       dataIndex: 'size',
@@ -169,13 +170,12 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
         </Tooltip>
       ),
     }] : []),
-  ];
+  ], [result, isKnits, onOpenKnitsCalc, handleApplyValue]);
 
   // ── Parts breakdown columns (first 6 sizes shown) ───────────────────────────
 
-  const shownSizes = (result?.sizes || []).slice(0, 6);
   const partsData  = (result?.parts || []).map((p, i) => ({ ...p, key: i }));
-  const partsColumns = [
+  const partsColumns = useMemo(() => [
     {
       title: 'Panel / Part',
       dataIndex: 'partName',
@@ -186,7 +186,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       dataIndex: 'numberOfPieces',
       width: 45,
     },
-    ...shownSizes.map((s) => ({
+    ...(result?.sizes || []).slice(0, 6).map((s) => ({
       title: s,
       width: 70,
       render: (_, r) => (
@@ -195,7 +195,25 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
         </Text>
       ),
     })),
-  ];
+  ], [result]);
+
+  // The row every Apply button writes into: the one the calculator was opened from. Shown on
+  // both steps, so a lining figure is not applied to the shell row by mistake.
+  const rowAlert = fabricRow && (
+    <Alert
+      type="info" showIcon style={{ marginBottom: 16 }}
+      title={
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Text strong style={{ fontSize: 13 }}>Fabric row:</Text>
+          <Text style={{ fontSize: 13 }}>{fabricRow.fabricType || fabricRow.description || '—'}</Text>
+          <Text type="secondary" style={{ fontSize: 12 }}>·</Text>
+          <Tag color={fabricRow.classification ? 'blue' : 'default'} style={{ margin: 0, fontSize: 11 }}>
+            {fabricRow.classification || 'Classification unknown'}
+          </Tag>
+        </span>
+      }
+    />
+  );
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
@@ -220,7 +238,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
             <Space>
               <Button onClick={handleClose}>Cancel</Button>
               <Button type="primary" icon={<ThunderboltOutlined />} onClick={handleApplyAverage}>
-                Apply average ({avg} {result?.uom})
+                Apply average to this row ({avg} {result?.uom})
               </Button>
             </Space>
           </div>
@@ -232,21 +250,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       {/* ── Step 1: Upload ──────────────────────────────────────────── */}
       {step === 'upload' && (
         <Spin spinning={loading} tip="AI is reading measurements and calculating consumption…">
-          {fabricRow && (
-            <Alert
-              type="info" showIcon style={{ marginBottom: 16 }}
-              title={
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <Text strong style={{ fontSize: 13 }}>Fabric row:</Text>
-                  <Text style={{ fontSize: 13 }}>{fabricRow.fabricType || fabricRow.description || '—'}</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>·</Text>
-                  <Tag color={fabricRow.classification ? 'blue' : 'default'} style={{ margin: 0, fontSize: 11 }}>
-                    {fabricRow.classification || 'Classification unknown'}
-                  </Tag>
-                </span>
-              }
-            />
-          )}
+          {rowAlert}
           <Row gutter={16} style={{ marginBottom: 16 }}>
             {/* Measurement chart — required */}
             <Col span={12}>
@@ -352,6 +356,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
       {/* ── Step 2: Result ──────────────────────────────────────────── */}
       {step === 'result' && result && (
         <div>
+          {rowAlert}
           {/* Classification / UOM / spec tags */}
           <Space wrap style={{ marginBottom: 12 }}>
             <Tag
@@ -453,7 +458,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
               <Alert
                 type="warning" showIcon style={{ marginBottom: 12 }}
                 title="Separate lining fabric detected"
-                description="This garment has a distinct lining. The shell consumption above excludes lining — add a lining fabric row and apply its consumption below."
+                description="This garment has a distinct lining. The shell consumption above excludes lining. The button below writes the lining figure into the fabric row named at the top — to fill a lining row, add one and open this calculator from it."
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <Space wrap>
@@ -462,7 +467,7 @@ export default function ConsumptionCalcModal({ open, onClose, onApply, onOpenKni
                   ))}
                 </Space>
                 <Button icon={<CheckCircleOutlined />} onClick={handleApplyLiningAverage}>
-                  Apply lining avg ({liningAvg ?? '—'} {result.uom})
+                  Apply lining avg to this row ({liningAvg ?? '—'} {result.uom})
                 </Button>
               </div>
             </>

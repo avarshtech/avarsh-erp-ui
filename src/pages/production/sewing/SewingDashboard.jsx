@@ -3,6 +3,7 @@ import { App, Card, Row, Col, Progress, Alert, Space, Tag, Spin, Statistic } fro
 import EmptyState from '../../../components/EmptyState';
 import { TRAFFIC_COLORS } from '../../../utils/sewingConstants';
 import { getFloorDashboard } from '../../../services/production/sewingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const LIGHT_KEY = { GREEN: 'green', YELLOW: 'yellow', RED: 'red' };
 const LIGHT_TAG = { GREEN: 'green', YELLOW: 'orange', RED: 'red' };
@@ -13,10 +14,12 @@ const SewingDashboard = () => {
   const [data, setData] = useState(null);
 
   useEffect(() => {
-    getFloorDashboard().then(setData).catch(() => message.error('Failed to load floor dashboard'));
+    getFloorDashboard().then(setData).catch((e) => toastUnlessHandled(message, e, 'Failed to load floor dashboard'));
   }, [message]);
 
   if (!data) return <div style={{ textAlign: 'center', padding: 80 }}><Spin /></div>;
+  // A line running two plans raises the same alert once per plan: show each alert once.
+  const alerts = [...new Map(data.alerts.map((a) => [a.text, a])).values()];
 
   return (
     <div>
@@ -74,9 +77,9 @@ const SewingDashboard = () => {
         ))}
       </Row>
       <Card title="Alerts" size="small">
-        {data.alerts.length === 0
+        {alerts.length === 0
           ? <EmptyState title="No alerts" description="All lines healthy" />
-          : data.alerts.map((a) => <Alert key={a.text} type={a.type} showIcon title={a.text} style={{ marginBottom: 8 }} />)}
+          : alerts.map((a) => <Alert key={a.text} type={a.type} showIcon title={a.text} style={{ marginBottom: 8 }} />)}
       </Card>
     </div>
   );

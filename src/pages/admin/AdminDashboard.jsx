@@ -21,6 +21,7 @@ import EmptyState from '../../components/EmptyState';
 import { ActionButton } from '../../components/buttons';
 import { getTablePagination } from '../../utils/paginationConfig';
 import { thenById } from '../../utils/tableSort';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 dayjs.extend(relativeTime);
 
@@ -60,8 +61,7 @@ const AdminDashboard = () => {
       setUsers(usersData);
       setRoles(rolesData);
     } catch (error) {
-      console.error('Error fetching stats:', error);
-      message.error('Failed to load dashboard stats');
+      toastUnlessHandled(message, error, 'Failed to load dashboard stats');
     } finally {
       setLoading(false);
     }
@@ -79,8 +79,7 @@ const AdminDashboard = () => {
       const logs = Array.isArray(data) ? data : (data?.content || []);
       setActivityLogs(logs);
     } catch (error) {
-      console.error('Error fetching activity logs:', error);
-      message.error('Failed to load activity logs');
+      toastUnlessHandled(message, error, 'Failed to load activity logs');
       setActivityLogs([]);
     } finally {
       setActivityLoading(false);

@@ -246,6 +246,23 @@ export const SCREENS = [
     path: '/purchase-orders/work-order/list',
     routes: ['/purchase-orders/work-order/list', '/purchase-orders/work-order/new', '/purchase-orders/work-order/edit/:id'],
     ops: [...STANDARD_OPERATIONS, 'approve'] },
+  // Work Order Print and Trims Card (CR-WOP-001): add generates, update submits, picks images, withdraws and issues,
+  // verify checks, approve signs off, receive is the factory's acknowledgement, override changes a fabric's CAD
+  // consumption. The module settings are a superuser's.
+  { id: 'work-order-docs', name: 'WO Prints & Trims Cards', section: 'purchase', kind: 'screen',
+    path: '/purchase-orders/work-order-docs/list',
+    routes: ['/purchase-orders/work-order-docs/list', '/purchase-orders/work-order-docs/work-order/:workOrderId',
+      '/purchase-orders/work-order-docs/settings'],
+    ops: ['view', 'add', 'update', 'verify', 'approve', 'receive', 'override'],
+    opLabels: {
+      add: 'Generate',
+      update: 'Submit / issue / choose images',
+      verify: 'Check',
+      approve: 'Approve / return to draft',
+      receive: 'Acknowledge receipt',
+      override: 'Override fabric consumption',
+    },
+    description: 'Controlled Work Order Prints and Trims Cards: generate, review, approve and issue to the factory.' },
   { id: 'finishing-po', name: 'Finishing PO', section: 'purchase', kind: 'screen',
     path: '/purchase-orders/finishing-po/list',
     routes: ['/purchase-orders/finishing-po/list', '/purchase-orders/finishing-po/new', '/purchase-orders/finishing-po/edit/:id'],
@@ -395,8 +412,7 @@ export const SCREENS = [
     opLabels: { delete: 'Delete draft' } },
   { id: 'inventory-issue', name: 'Material Issue', section: 'inventory', kind: 'screen',
     path: '/inventory/issue',
-    routes: ['/inventory/issue', '/inventory/issue/fabric/new', '/inventory/issue/fabric/:id',
-             '/inventory/issue/accessories/new', '/inventory/issue/accessories/:id',
+    routes: ['/inventory/issue', '/inventory/issue/fabric/new', '/inventory/issue/accessories/new',
              '/inventory/issue/sample/fabric/new', '/inventory/issue/sample/trims/new'],
     ops: ['view', 'add', 'update'] },
   { id: 'inventory-adjustment', name: 'Stock Adjustment', section: 'inventory', kind: 'screen',
@@ -432,7 +448,7 @@ export const SCREENS = [
   // ── Costing ──
   { id: 'costing', name: 'Costing', section: 'costing', kind: 'screen',
     path: '/costing/list',
-    routes: ['/costing/list', '/costing/new', '/costing/edit/:id', '/costing/compare', '/costing/:id'],
+    routes: ['/costing/list', '/costing/new', '/costing/edit/:id', '/costing/compare', '/costing/:id', '/reports/order-pnl'],
     ops: STANDARD_OPERATIONS },
   { id: 'costing-approval', name: 'Costing Approval Actions', section: 'costing', kind: 'approval',
     requires: 'costing', ops: COSTING_APPROVAL_OPERATIONS },
@@ -624,6 +640,19 @@ const PREVIEW_ROUTES = SCREENS.filter((s) => s.preview).flatMap((s) => (s.routes
 
 /** True when `pathname` is one of a preview screen's routes. */
 export const isPreviewPath = (pathname) => PREVIEW_ROUTES.some((re) => re.test(pathname));
+
+// Every screen's routes, most specific first, so '/bom/cut-panel/:id' wins over a shorter match.
+const SCREEN_ROUTES = SCREENS
+  .flatMap((screen) => (screen.routes || [screen.path]).filter(Boolean).map((route) => ({ screen, route })))
+  .sort((a, b) => b.route.length - a.route.length)
+  .map(({ screen, route }) => ({ screen, pattern: routePattern(route) }));
+
+/**
+ * The SCREENS entry whose route matches `pathname` (e.g. '/orders/edit/42' → the 'orders' screen), or
+ * null. The feedback widget uses it to say which module a bug report came from.
+ */
+export const findScreenByPath = (pathname) =>
+  SCREEN_ROUTES.find(({ pattern }) => pattern.test(pathname))?.screen ?? null;
 
 /** What a preview screen tells its users (PreviewBanner, the menu tag's tooltip). */
 export const PREVIEW_MESSAGE =

@@ -5,7 +5,7 @@ import { getSupplierById } from '../services/master/supplierService';
 import { getStateName } from './indianStates';
 import { getPantoneSwatchUrl, isPantoneCode, extractPantoneCode } from '../services/core/pantoneService';
 import { escInline, escAttr } from './printDoc';
-import { sanitizeRichText } from './sanitizeRichText';
+import { richTextClassCss, sanitizeRichText } from './sanitizeRichText';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
 
 /**
@@ -435,6 +435,8 @@ const buildPOHtml = (po, org, termsContent, supplier, variantImages = {}) => {
       margin-top: 8px;
       overflow: hidden;
     }
+    /* A revised delivery date is a fifth cell: five columns keep the strip on one row */
+    .po-details-grid.with-revised { grid-template-columns: repeat(5, 1fr); }
     .po-detail-item { background: white; padding: 6px 8px; text-align: center; }
     .po-detail-item .label { font-size: 7px; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
     .po-detail-item .value { font-size: 9px; font-weight: 600; color: #1e293b; margin-top: 2px; }
@@ -583,6 +585,7 @@ const buildPOHtml = (po, org, termsContent, supplier, variantImages = {}) => {
     }
     .terms-content ul, .terms-content ol { padding-left: 14px; margin: 3px 0; }
     .terms-content li { margin-bottom: 2px; }
+    ${richTextClassCss('.terms-content')}
     .remarks-section {
       background: #fef3c7;
       border: 1px solid #f59e0b;
@@ -681,7 +684,7 @@ const buildPOHtml = (po, org, termsContent, supplier, variantImages = {}) => {
         </div>
       </div>
     </div>
-    <div class="po-details-grid">
+    <div class="po-details-grid${po.revisedDeliveryDate ? ' with-revised' : ''}">
       <div class="po-detail-item">
         <div class="label">PO Date</div>
         <div class="value">${formatDate(po.poDate)}</div>
@@ -863,11 +866,15 @@ const buildPOHtml = (po, org, termsContent, supplier, variantImages = {}) => {
  * @param {string} [options.termsContent] - Pre-fetched T&C HTML content (skips API call)
  * @param {Object} [options.supplier] - Pre-fetched supplier info (skips API call)
  * @param {Object} [options.variantImages] - Map of { [variantId]: base64DataUrl } for line item images
+ * @param {Object} [options.printWindow] - A window the caller opened inside the click
+ *   (printDoc.openPendingPrintWindow); the document is written into it and printed. Without it a window
+ *   is opened here, after the awaits above, which a browser may block.
+ * @returns {Promise<boolean>} false when no window took the document (blocked, or closed meanwhile)
  */
 export const generatePOPdf = async (poData, options = {}) => {
   if (!poData) {
     console.error('PO data is required for PDF generation');
-    return;
+    return false;
   }
 
   try {
@@ -910,11 +917,14 @@ export const generatePOPdf = async (poData, options = {}) => {
     const variantImages = options.variantImages || {};
     const html = buildPOHtml(poData, org, termsContent, supplier, variantImages);
 
+    // A window opened in the click survives the awaits above; write into it
+    if (options.printWindow) return options.printWindow.print(html);
+
     // Open print window
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
       console.error('Pop-up blocked. Please allow pop-ups and try again.');
-      return;
+      return false;
     }
 
     printWindow.document.write(html);
@@ -935,6 +945,7 @@ export const generatePOPdf = async (poData, options = {}) => {
         // Window may have been closed
       }
     }, 2000);
+    return true;
   } catch (error) {
     console.error('Failed to generate PO PDF:', error);
     throw error;

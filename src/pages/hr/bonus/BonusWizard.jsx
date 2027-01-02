@@ -8,10 +8,14 @@ import { useBranch } from '../../../context/BranchContext';
 import { unitOptions } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import { formatRupees } from '../../../utils/formatters';
+import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const BonusWizard = () => {
   const { message } = App.useApp();
   const navigate = useNavigate();
+  // Approving finalises the run, so it is offered only with hr-bonus approve, the right the server checks
+  const canApprove = hasPermission('hr-bonus', 'approve');
 
   // Units of the working branch only; "All branches" lists every unit
   const { activeBranchId } = useBranch();
@@ -33,7 +37,7 @@ const BonusWizard = () => {
   const [records, setRecords] = useState([]);
 
   useEffect(() => {
-    getActiveUnits(activeBranchId || undefined).then(setUnits).catch(() => message.error('Failed to load units'));
+    getActiveUnits(activeBranchId || undefined).then(setUnits).catch((err) => toastUnlessHandled(message, err, 'Failed to load units'));
   }, [message, activeBranchId]);
 
   // Step 1 - Calculate Bonus
@@ -198,9 +202,18 @@ const BonusWizard = () => {
               <Button icon={<ArrowLeftOutlined />} onClick={() => setCurrent(0)}>
                 Back
               </Button>
-              <Button type="primary" icon={<CheckCircleOutlined />} onClick={handleApprove} loading={loading}>
-                Approve
-              </Button>
+              {canApprove ? (
+                <Button type="primary" icon={<CheckCircleOutlined />} onClick={handleApprove} loading={loading}>
+                  Approve
+                </Button>
+              ) : (
+                <Alert
+                  type="info"
+                  showIcon
+                  title="This run is ready for approval"
+                  description="You do not have permission to approve a bonus run. Someone with the Approve right on Bonus can finalise it."
+                />
+              )}
             </div>
           </Spin>
         )}

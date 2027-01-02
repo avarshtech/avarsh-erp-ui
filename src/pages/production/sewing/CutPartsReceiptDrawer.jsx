@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import useSewingMasters from '../../../hooks/useSewingMasters';
 import { saveCutReceipt, listPendingBundleIssues } from '../../../services/production/sewingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * PRD 4.2 — receive a Cutting Bundle Issue onto a sewing line; verify per-bundle
@@ -27,7 +28,7 @@ const CutPartsReceiptDrawer = ({ open, onClose, onSaved }) => {
     if (!open) return;
     listPendingBundleIssues()
       .then(setIssues)
-      .catch(() => message.error('Failed to load bundle issues from cutting'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load bundle issues from cutting'));
   }, [open, message]);
 
   const issue = useMemo(() => issues.find((i) => i.id === issueId), [issues, issueId]);
@@ -107,7 +108,7 @@ const CutPartsReceiptDrawer = ({ open, onClose, onSaved }) => {
       setRows([]); setIssueId(null); setReceivedBy('');
       onSaved();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save receipt');
+      toastUnlessHandled(message, e, 'Failed to save receipt');
     } finally { setSaving(false); }
   };
 

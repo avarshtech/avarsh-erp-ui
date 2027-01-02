@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Row, Col, Input, Select, DatePicker, Button, Tooltip } from 'antd';
 import { SearchOutlined, ReloadOutlined } from '@ant-design/icons';
-import { DATE_FORMAT } from '../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 
@@ -31,7 +31,7 @@ const renderFilter = (filter, key) => {
     case 'rangePicker':
       content = (
         <RangePicker
-          format={DATE_FORMAT}
+          format={DATE_INPUT_FORMATS}
           style={{ width: '100%' }}
           {...filterProps}
         />

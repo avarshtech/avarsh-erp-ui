@@ -16,14 +16,18 @@ export const unsubscribePush = (endpoint, config = {}) =>
 
 // ─── Notifications ───
 
-export const getNotifications = (page = 0, size = 20) =>
-  axiosInstance.get(BASE, { params: { page, size } }).then((res) => res.data);
+// `filters` narrows the list on the server: { category } (NotificationCategory, e.g. EXPORT_DOCS), { unreadOnly }
+export const getNotifications = (page = 0, size = 20, filters = {}) =>
+  axiosInstance.get(BASE, { params: { page, size, ...filters } }).then((res) => res.data);
 
-export const getUnreadCount = () =>
-  axiosInstance.get(`${BASE}/unread-count`).then((res) => res.data);
+// The bell re-reads this in the background, so it passes { silent: true }: a failed read
+// keeps the last count rather than toasting every few minutes while offline
+export const getUnreadCount = (config = {}) =>
+  axiosInstance.get(`${BASE}/unread-count`, config).then((res) => res.data);
 
-export const markAsRead = (id) =>
-  axiosInstance.patch(`${BASE}/${id}/read`);
+// `config` carries request options such as { silent: true } (a read made for the user, not by them)
+export const markAsRead = (id, config = {}) =>
+  axiosInstance.patch(`${BASE}/${id}/read`, null, config);
 
 export const markAsUnread = (id) =>
   axiosInstance.patch(`${BASE}/${id}/unread`);

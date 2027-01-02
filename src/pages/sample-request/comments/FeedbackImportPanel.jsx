@@ -3,7 +3,7 @@ import { App, Card, Upload, Button, Table, Alert, Space, Typography, Steps, Spin
 import { FileSearchOutlined, InboxOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { parseCommentSheet } from '../../../services/sample-request/sampleRequestService';
-import { toastUnlessHandled, errorText } from '../../../utils/apiError';
+import { errorText } from '../../../utils/apiError';
 import feedbackImportColumns from './feedbackImportColumns';
 
 const { Text } = Typography;
@@ -22,11 +22,13 @@ const usable = (r, ticked) => ticked[r.key] && r.targetField && r.confidence !==
  * reaches the record without someone having agreed to it. Low-confidence and
  * unmapped rows arrive unticked for the same reason.
  */
-const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
+const FeedbackImportPanel = ({ srId, onApply, onSourceFile, onDiscardSource }) => {
   const { message } = App.useApp();
   const [step, setStep] = useState(0);
   const [parsing, setParsing] = useState(false);
   const [parsed, setParsed] = useState(null);
+  // The sheet behind `parsed`, staged as an attachment when it was read
+  const [sourceFile, setSourceFile] = useState(null);
   const [ticked, setTicked] = useState({});
   const [unavailable, setUnavailable] = useState(null);
 
@@ -38,19 +40,23 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
     if (file.size > 5 * 1024 * 1024) { message.error(`${file.name} exceeds 5 MB`); return Upload.LIST_IGNORE; }
     setParsing(true);
     try {
-      const result = await parseCommentSheet(srId, file);
+      // Silent: this screen reports the failure itself, once (below)
+      const result = await parseCommentSheet(srId, file, { silent: true });
       setParsed(result);
       // High + Medium pre-ticked; Low + Unmapped confirmed deliberately
       setTicked(Object.fromEntries(result.rows.map((r) => [r.key, ['HIGH', 'MEDIUM'].includes(r.confidence)])));
       setStep(1);
       setUnavailable(null);
       // The source of record is the file, never the parse — it attaches either way
+      setSourceFile(file);
       onSourceFile?.(file);
     } catch (e) {
       // Nothing to retry against when the extractor is not configured, so it is
-      // said once and left on screen; the manual form below still works.
+      // said once and left on screen, with no toast; the manual form below still
+      // works. Anything else is toasted here (an expired session is the session
+      // guard's to report).
       if (e?.response?.data?.error === 'AI_NOT_CONFIGURED') setUnavailable(errorText(e));
-      else toastUnlessHandled(message, e, 'Failed to read the comment sheet');
+      else if (e?.response?.status !== 401) message.error(errorText(e, 'Failed to read the comment sheet'));
     } finally { setParsing(false); }
     return false;
   };
@@ -70,6 +76,14 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
       .map((r) => ({ label: r.label, value: Array.isArray(r.value) ? r.value.join(', ') : String(r.value), sourceRef: r.sourceRef })));
     setStep(0);
     message.success(`Applied ${Object.keys(patch).length} field(s) from ${parsed.fileName} — review below, nothing is saved yet`);
+  };
+
+  // A discarded reading takes its sheet back off the attachments: the wrong sheet is never saved with the record
+  const discard = () => {
+    if (sourceFile) onDiscardSource?.(sourceFile);
+    setSourceFile(null);
+    setParsed(null);
+    setStep(0);
   };
 
   return (
@@ -106,7 +120,7 @@ const FeedbackImportPanel = ({ srId, onApply, onSourceFile }) => {
           </Text>
           <Space>
             <Button onClick={() => setStep(0)}>← Back</Button>
-            <Button onClick={() => { setParsed(null); setStep(0); }}>Discard extraction</Button>
+            <Button onClick={discard}>Discard extraction</Button>
             <Button type="primary" onClick={apply}>
               Apply {parsed.rows.filter((r) => usable(r, ticked)).length} fields to form ↓
             </Button>

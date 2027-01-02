@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { App, Card, Steps, Form, Button, Space, Typography, Tag, Alert, Grid, InputNumber } from 'antd';
 import { HomeOutlined, CarOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -7,15 +7,30 @@ import { FormSelect, FormDatePicker, FormSection } from '../../../components/for
 import ProcessAssignmentTable from './ProcessAssignmentTable';
 import PpSampleGate from '../components/PpSampleGate';
 import { numericInputProps } from '../../../utils/inputHelpers';
-import { FINISHING_PROCESSES, getProcessLabel, isPpApproved } from '../../../utils/productionConstants';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { listPath } from '../../../utils/listMemory';
+import { FINISHING_PROCESSES, PROD_PO_STATUS, getProcessLabel, isPpApproved } from '../../../utils/productionConstants';
 import {
   getConfirmedOrders, getPpApprovalStatus, getVendors,
 } from '../../../services/po/production/productionLookupService';
 import { getApprovedWorkOrders } from '../../../services/po/production/workOrderService';
-import { generateFinishingPos } from '../../../services/po/production/finishingPoService';
+import { generateFinishingPos, getFinishingPosByOrder } from '../../../services/po/production/finishingPoService';
 
 const { Text, Title } = Typography;
-const initAssignments = () => FINISHING_PROCESSES.map((p) => ({ processKey: p.key, mode: 'INHOUSE', vendorId: null }));
+// A process already on one of the order's live Finishing POs starts as 'Not needed': the server
+// refuses to cover it twice, so sending it along blocked every further PO for the order (U129).
+const initAssignments = (covered = {}) => FINISHING_PROCESSES.map((p) => ({
+  processKey: p.key, mode: covered[p.key] ? 'NONE' : 'INHOUSE', vendorId: null,
+}));
+const LIVE = (po) => po.status !== PROD_PO_STATUS.CANCELLED && po.status !== PROD_PO_STATUS.REJECTED;
+/** Each process on a live Finishing PO of the order, with that PO's number. */
+const coveredProcesses = (pos) => {
+  const covered = {};
+  (pos || []).filter(LIVE).forEach((po) => (po.processes || []).forEach((p) => {
+    covered[p.processName] = covered[p.processName] || po.finishingPoNo || 'another Finishing PO';
+  }));
+  return covered;
+};
 
 const FinishingPoGenerateWizard = () => {
   const navigate = useNavigate();
@@ -29,6 +44,7 @@ const FinishingPoGenerateWizard = () => {
   const [vendors, setVendors] = useState([]);
   const [ppStatus, setPpStatus] = useState(null);
   const [assignments, setAssignments] = useState(initAssignments);
+  const [covered, setCovered] = useState({});
   // Rate / pc of each PO to be raised, keyed by group ('INHOUSE' or the vendor id) —
   // in-house work is paid per piece too, so every PO carries its price from the start.
   const [rates, setRates] = useState({});
@@ -37,10 +53,21 @@ const FinishingPoGenerateWizard = () => {
 
   useEffect(() => { getConfirmedOrders().then(setOrders); getVendors('FINISHING').then(setVendors); }, []);
 
+  // An answer for an order picked before the current one is dropped, so the work orders offered are always the
+  // selected order's (U155)
+  const orderRequest = useRef(0);
   const handleOrderSelect = useCallback(async (orderId) => {
+    const mine = ++orderRequest.current;
     form.setFieldValue('workOrderId', undefined);
-    const [wos, pp] = await Promise.all([getApprovedWorkOrders(orderId), getPpApprovalStatus(orderId)]);
+    setWorkOrders([]); // the previous order's work orders are not offered while this one loads
+    const [wos, pp, existing] = await Promise.all([
+      getApprovedWorkOrders(orderId), getPpApprovalStatus(orderId), getFinishingPosByOrder(orderId).catch(() => []),
+    ]);
+    if (mine !== orderRequest.current) return;
     setWorkOrders(wos); setPpStatus(pp);
+    const nowCovered = coveredProcesses(existing);
+    setCovered(nowCovered);
+    setAssignments(initAssignments(nowCovered));
   }, [form]);
 
   const computeGroups = useCallback(() => {
@@ -66,6 +93,7 @@ const FinishingPoGenerateWizard = () => {
     if (step === 1) {
       const badOutsource = assignments.some((a) => a.mode === 'OUTSOURCE' && !a.vendorId);
       if (badOutsource) return message.warning('Pick a vendor for every outsourced process');
+      if (assignments.every((a) => a.mode === 'NONE')) return message.warning('Assign at least one process');
     }
     setStep((s) => s + 1);
   };
@@ -80,14 +108,14 @@ const FinishingPoGenerateWizard = () => {
       const created = await generateFinishingPos({
         orderId: formData.orderId, workOrderId: formData.workOrderId, workOrderNo: wo?.workOrderNo,
         plannedStartDate: formData.plannedStartDate?.format('YYYY-MM-DD'), plannedEndDate: formData.plannedEndDate?.format('YYYY-MM-DD'),
-        assignments,
+        assignments: assignments.filter((a) => a.mode !== 'NONE'),
         inhouseRatePerPiece: rates.INHOUSE ?? null,
         vendorRatePerPiece: Object.fromEntries(Object.entries(rates).filter(([k]) => k !== 'INHOUSE')),
       });
       message.success(`${created.length} Finishing PO(s) created`);
-      navigate('/purchase-orders/finishing-po/list');
+      navigate(listPath('/purchase-orders/finishing-po/list'));
     } catch (e) {
-      message.error(e.message || 'Generation failed');
+      toastUnlessHandled(message, e, 'Generation failed');
     } finally { setGenerating(false); }
   };
 
@@ -114,7 +142,7 @@ const FinishingPoGenerateWizard = () => {
       </Form>
     ) },
     { title: 'Assign Processes', content: (
-      <ProcessAssignmentTable assignments={assignments} onChange={setAssignments} vendors={vendors} />
+      <ProcessAssignmentTable assignments={assignments} onChange={setAssignments} vendors={vendors} covered={covered} />
     ) },
     { title: 'Review & Confirm', content: (
       <div>

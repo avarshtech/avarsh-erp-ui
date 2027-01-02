@@ -49,27 +49,34 @@ import {
   createActivity,
 } from '../../services/po/purchaseOrderService';
 import { getAllTermsConditions } from '../../services/master/termsConditionsService';
-import { getSuppliers } from '../../services/master/supplierService';
+import { getSuppliers, getSupplierById } from '../../services/master/supplierService';
 import { getAllUOMs } from '../../services/master/masterDataService';
 import { autocompleteItems, getItemsByIds } from '../../services/master/itemService';
 import { useStore } from '../../context/StoreContext';
 import { useBranch } from '../../context/BranchContext';
 import BranchField from '../../components/branch/BranchField';
 import { getCurrentUser, hasPermission } from '../../utils/permissions';
-import { PO_STATUS, LINE_ITEM_STATUS, PO_TYPE, PO_TYPE_OPTIONS, BOM_UNLOCK_STATUSES, EWAY_BILL_THRESHOLD } from '../../utils/poStatusConstants';
+import { PO_STATUS, LINE_ITEM_STATUS, PO_TYPE, PO_TYPE_OPTIONS, BOM_UNLOCK_STATUSES } from '../../utils/poStatusConstants';
 import { getBomByOrderNo, updateBomLinePoStatus } from '../../services/bom/bomService';
+import { errorText, toastUnlessHandled } from '../../utils/apiError';
+import { showValidationErrors } from '../../utils/showValidationErrors';
 import { CONSUMPTION_MODE } from '../../utils/bomConstants';
 import { formatNumber } from '../../utils/formatters';
 import { poLineAmount, poLineTax, poTotals } from '../../utils/poAmounts';
+import { mergeBomPoLines } from './poBomLines';
+import { poChangedSinceSnapshot } from './poResubmit';
 import { getVariantStockAvailability } from '../../services/inventory/inventoryService';
 import BomLineSelectionDrawer from './BomLineSelectionDrawer';
 import GeneralPoOrderPicker from './components/GeneralPoOrderPicker';
 import { GENERAL_PO_ORDERS_REQUIRED, generalOrderReferences } from './components/generalPoOrders';
+import usePoBomScope from './components/usePoBomScope';
+import { itemOnBom, orderLabel, variantsOnBom } from './poBomScope';
 import FabricStagesDialog from './FabricStagesDialog';
 import PantoneColorSwatch from '../../components/PantoneColorSwatch';
 import { isPantoneCode } from '../../services/core/pantoneService';
 import { getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -77,7 +84,8 @@ const { TextArea } = Input;
 // ============================================================
 // ItemSearchInput - Debounced item search with dropdown
 // ============================================================
-const ItemSearchInput = ({ value, onSelect, onChange, disabled }) => {
+// isOffered(item): false greys the item out (not on the PO's orders' BOMs); left out, every item is offered.
+const ItemSearchInput = ({ value, onSelect, onChange, disabled, isOffered }) => {
   const [searchText, setSearchText] = useState(value || '');
   const [options, setOptions] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -137,15 +145,20 @@ const ItemSearchInput = ({ value, onSelect, onChange, disabled }) => {
           noResultPrefixRef.current = '';
         }
         setOptions(
-          items.map((item) => ({
-            value: `${item.itemCode || ''} - ${item.itemName || ''}`,
-            label: (
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{item.itemCode || ''} - {item.itemName || ''}</span>
-              </div>
-            ),
-            item,
-          }))
+          items.map((item) => {
+            const offered = !isOffered || isOffered(item);
+            return {
+              value: `${item.itemCode || ''} - ${item.itemName || ''}`,
+              disabled: !offered,
+              label: (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>{item.itemCode || ''} - {item.itemName || ''}</span>
+                  {!offered && <Text type="secondary" style={{ fontSize: 12 }}>not on the order&apos;s BOM</Text>}
+                </div>
+              ),
+              item,
+            };
+          })
         );
       } catch {
         setOptions([]);
@@ -233,9 +246,18 @@ const VariantSelectionModal = ({ open, item, onSelect, currentVariantId }) => {
           const isCurrent = currentVariantId && variant.id === currentVariantId;
           const attrs = variant.attributes || {};
           return (
+            // A button to the keyboard too: Tab reaches each variant and Enter or Space picks it (U168)
             <div
               key={variant.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isCurrent ? true : undefined}
               onClick={() => handleCardClick(variant)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                handleCardClick(variant);
+              }}
               style={{
                 padding: '12px 16px',
                 borderRadius: 8,
@@ -285,6 +307,26 @@ const VariantSelectionModal = ({ open, item, onSelect, currentVariantId }) => {
   );
 };
 
+/** The description a line gets from its item and variant: the item name, its sub-category and type, and the variant's attributes. */
+const lineDescription = (item, variant) => {
+  const descParts = [];
+  if (item.itemName) descParts.push(item.itemName);
+  const catInfo = [];
+  if (item.subCategoryName) catInfo.push(item.subCategoryName);
+  if (item.itemTypeName) catInfo.push(item.itemTypeName);
+  if (catInfo.length > 0) descParts.push(`(${catInfo.join(' - ')})`);
+
+  // Include variant attributes in description
+  const attrs = variant?.attributes || item.attributes;
+  if (attrs && typeof attrs === 'object') {
+    const attrStrings = Object.entries(attrs)
+      .filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)}: ${v}`);
+    if (attrStrings.length > 0) descParts.push(`[${attrStrings.join(', ')}]`);
+  }
+  return descParts.join(' ');
+};
+
 // Tax options for GST
 const TAX_OPTIONS = [
   { value: 0, label: '0%' },
@@ -308,6 +350,7 @@ const POForm = () => {
 
   // Master data
   const [suppliersList, setSuppliersList] = useState([]);
+  const [suppliersLoaded, setSuppliersLoaded] = useState(false);
   const [termsConditionsList, setTermsConditionsList] = useState([]);
   const [selectedSupplier, setSelectedSupplier] = useState(null);
 
@@ -358,6 +401,16 @@ const POForm = () => {
   const [bomOrders, setBomOrders] = useState([]);
   const [bomLoading, setBomLoading] = useState(false);
   const [bomDrawerOpen, setBomDrawerOpen] = useState(false);
+
+  // A PO buys only the variants on its orders' BOMs (API PoBomScope): a General PO's picked orders, else the BOMs'.
+  const generalOrdersPicked = Form.useWatch('generalOrders', form);
+  const scopeOrders = poType === PO_TYPE.GENERAL ? (generalOrdersPicked || []) : bomOrders;
+  const bomScope = usePoBomScope(scopeOrders.map((o) => o.orderId));
+  const scopeOrderNos = orderLabel(scopeOrders.map((o) => o.orderNo));
+  const bomScopeRef = useRef({ status: 'none', scope: null, orderNos: [] });
+  useEffect(() => {
+    bomScopeRef.current = { ...bomScope, orderNos: scopeOrderNos ? scopeOrderNos.split(', ') : [] };
+  }, [bomScope, scopeOrderNos]);
 
   // Original PO data for edit mode (to know previous status)
   const [originalPO, setOriginalPO] = useState(null);
@@ -450,7 +503,10 @@ const POForm = () => {
     };
   }, []);
 
-  // Auto-load variant images whenever lineItems gains a new variantId
+  // Auto-load variant images whenever lineItems gains a new variantId. Each variant is asked for once: a
+  // failed one stays in the loaded set (it was retried, with a toast, on every keystroke in any cell),
+  // its spinner is cleared, and the image bytes are read silently, as a missing photo is no error to
+  // interrupt anybody over (U167).
   useEffect(() => {
     lineItems.forEach((li) => {
       const vid = li.variantId;
@@ -458,15 +514,20 @@ const POForm = () => {
       loadedVariantIdsRef.current.add(vid);
       (async () => {
         try {
-          const files = await getFilesByEntity('ITEM_VARIANT', vid);
+          const files = await getFilesByEntity('ITEM_VARIANT', vid, { silent: true });
           const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
           if (!img) return;
           setLineItemImages((prev) => ({ ...prev, [vid]: 'loading' }));
-          const blob = await downloadFileAsBlob(img.fileId);
+          const blob = await downloadFileAsBlob(img.fileId, { silent: true });
           const url = URL.createObjectURL(blob);
           setLineItemImages((prev) => ({ ...prev, [vid]: url }));
         } catch {
-          loadedVariantIdsRef.current.delete(vid);
+          setLineItemImages((prev) => {
+            if (prev[vid] !== 'loading') return prev;
+            const next = { ...prev };
+            delete next[vid];
+            return next;
+          });
         }
       })();
     });
@@ -483,6 +544,7 @@ const POForm = () => {
       const termsData = termsRes?.content || termsRes?.data || termsRes || [];
 
       setSuppliersList(Array.isArray(suppData) ? suppData : []);
+      setSuppliersLoaded(true);
       setTermsConditionsList(Array.isArray(termsData) ? termsData : []);
 
       // If we're in edit mode and the original PO was already loaded,
@@ -497,8 +559,8 @@ const POForm = () => {
           form.setFieldsValue({ supplierId: matched.id });
         }
       }
-    } catch {
-      message.error('Failed to load master data');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load master data');
     }
   };
 
@@ -584,6 +646,10 @@ const POForm = () => {
               styleName: ref.styleName,
               season: ref.season,
               orderQty: bom?.orderQty || null,
+              // The buyer, as a fetched order carries it, so the Combined PO's one-buyer rule also
+              // holds for an order added while editing a saved PO (U162)
+              buyerId: bom?.buyerId,
+              buyerName: bom?.buyerName,
               bomLines: bom?.lines || [],
             };
           } catch {
@@ -597,6 +663,9 @@ const POForm = () => {
       // Map line items
       const mappedItems = (data.lineItems || []).map((item) => ({
         key: String(item.id || Date.now()) + Math.random(),
+        // Sent back on save so the server updates the line in place: without it every save
+        // deleted and re-inserted all lines, which order mappings refuse (U122).
+        id: item.id ?? null,
         itemId: item.itemId || '',
         itemCode: item.itemCode || '',
         itemName: item.itemName || '',
@@ -628,14 +697,33 @@ const POForm = () => {
       }));
 
       setLineItems(mappedItems.length > 0 ? mappedItems : [createEmptyLineItem()]);
-    } catch {
-      message.error('Failed to load purchase order');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load purchase order');
       navigate(listPath('/purchase-orders/supplier-po/list'));
     } finally {
       // Defer so React paints the form with populated values before hiding the skeleton
       requestAnimationFrame(() => setPageLoading(false));
     }
   };
+
+  // The list holds active suppliers only. A saved PO whose supplier has since been deactivated gets that
+  // supplier read on its own, so the IGST or CGST + SGST split (and the name in the picker) is the
+  // supplier's own; without it a re-save stored an inter-state PO's lines as CGST + SGST (U163).
+  const ownSupplierId = isEditMode ? (originalPO?.supplierId ?? null) : null;
+  const ownSupplierListed = ownSupplierId == null
+    || suppliersList.some((s) => Number(s.id) === Number(ownSupplierId));
+  useEffect(() => {
+    if (!suppliersLoaded || ownSupplierListed) return undefined;
+    let alive = true;
+    getSupplierById(ownSupplierId)
+      .then((res) => {
+        const sup = res?.data;
+        if (!alive || !sup?.id) return;
+        setSuppliersList((prev) => (prev.some((s) => Number(s.id) === Number(sup.id)) ? prev : [...prev, sup]));
+      })
+      .catch(() => { /* the API's toast says why; saving stays blocked until the supplier is known */ });
+    return () => { alive = false; };
+  }, [suppliersLoaded, ownSupplierListed, ownSupplierId]);
 
   // Reload supplier info when suppliers list loads (for edit mode)
   useEffect(() => {
@@ -670,6 +758,8 @@ const POForm = () => {
       prev.map((item) => {
         if (item.key === key) {
           const updated = { ...item, [field]: value };
+          // A quantity typed by hand arms "Reduce by stock" again
+          if (field === 'qty') updated._stockReduced = false;
           // Recalculate amount
           const qty = parseFloat(updated.qty) || 0;
           const unitPrice = parseFloat(updated.unitPrice) || 0;
@@ -683,12 +773,44 @@ const POForm = () => {
     setIsDirty(true);
   }, []);
 
+  // "Reduce by stock" takes the stock off the line's quantity once: a second click (or a double-click)
+  // used to take it off again, leaving 40 of a 100 line with 30 in stock (U160)
+  const reduceLineByStock = useCallback((key, stockQty) => {
+    setLineItems((prev) =>
+      prev.map((item) => {
+        if (item.key !== key || item._stockReduced) return item;
+        const qty = Math.max(0, (parseFloat(item.qty) || 0) - stockQty);
+        return {
+          ...item,
+          qty: String(qty),
+          _stockReduced: true,
+          amount: poLineAmount(qty, parseFloat(item.unitPrice) || 0, parseFloat(item.gstPercent) || 0),
+        };
+      })
+    );
+    setIsDirty(true);
+  }, []);
+
   // Handle item selection from search - with variant support
   const handleItemSelect = useCallback(
     (selectedItem, lineKey) => {
-      const variants = (selectedItem.variants || []).filter(
-        (v) => v.isActive !== false
-      );
+      // Only the variants the PO's orders' BOMs use can be bought (API PoBomScope); the orders come first
+      const held = bomScopeRef.current;
+      if (held.status === 'none') {
+        message.warning('Pick the order(s) this PO is for first: a purchase order buys only the variants on its'
+          + ' orders\' BOMs.');
+        return;
+      }
+      if (held.status === 'loading') {
+        message.info('Reading the BOM of the selected order(s). Pick the item again in a moment.');
+        return;
+      }
+      const { variants, refusal } = variantsOnBom(selectedItem,
+        (selectedItem.variants || []).filter((v) => v.isActive !== false), held.scope, held.orderNos);
+      if (refusal) {
+        message.error(refusal);
+        return;
+      }
 
       // Store item for variant column display
       setItemsWithVariants((prev) => ({
@@ -700,7 +822,7 @@ const POForm = () => {
       if (variants.length > 1) {
         setVariantModalState({
           show: true,
-          pendingItem: selectedItem,
+          pendingItem: { ...selectedItem, variants },
           pendingLineKey: lineKey,
           isChange: false,
           currentVariantId: null,
@@ -726,29 +848,31 @@ const POForm = () => {
     []
   );
 
-  // Populate line item with item + variant data
+  // Populate line item with item + variant data. `isChange`: only the variant changes on a line that
+  // already has its item (the variant picker's "Change Variant").
   const populateLineItemWithVariant = useCallback(
-    (lineKey, item, variant) => {
+    (lineKey, item, variant, { isChange = false } = {}) => {
       setLineItems((prev) =>
         prev.map((li) => {
+          if (li.key === lineKey && isChange) {
+            // Only the variant fields change: the price and GST % typed on the line stay (the item
+            // carries neither, so rebuilding the line blanked the price and set GST to 0%). The
+            // description follows the new variant only while it is still the one the form wrote for
+            // the old variant; a description the buyer typed is kept (U161).
+            const oldVariant = (item.variants || []).find((v) => v.id === li.variantId);
+            const written = li.description === lineDescription(item, oldVariant);
+            return {
+              ...li,
+              description: written ? lineDescription(item, variant) : li.description,
+              variantId: variant?.id || null,
+              variantName: variant?.variantName || '',
+              variantCode: variant?.variantCode || '',
+              variantAttributes: variant?.attributes || null,
+              // Another variant has its own stock: "Reduce by stock" is armed again
+              _stockReduced: false,
+            };
+          }
           if (li.key === lineKey) {
-            // Build description including variant attributes
-            const descParts = [];
-            if (item.itemName) descParts.push(item.itemName);
-            const catInfo = [];
-            if (item.subCategoryName) catInfo.push(item.subCategoryName);
-            if (item.itemTypeName) catInfo.push(item.itemTypeName);
-            if (catInfo.length > 0) descParts.push(`(${catInfo.join(' - ')})`);
-
-            // Include variant attributes in description
-            const attrs = variant?.attributes || item.attributes;
-            if (attrs && typeof attrs === 'object') {
-              const attrStrings = Object.entries(attrs)
-                .filter(([, v]) => v !== null && v !== undefined && v !== '')
-                .map(([k, v]) => `${k.charAt(0).toUpperCase() + k.slice(1)}: ${v}`);
-              if (attrStrings.length > 0) descParts.push(`[${attrStrings.join(', ')}]`);
-            }
-
             const gst = item.gstPercent ?? item.gst ?? (((item.cgst || 0) + (item.sgst || 0)) || 0);
             const rawPrice = item.unitPrice ?? item.price ?? item.rate ?? null;
             const unitPrice = (rawPrice !== null && rawPrice !== undefined && rawPrice > 0) ? rawPrice : '';
@@ -761,7 +885,7 @@ const POForm = () => {
               itemId: item.id,
               itemCode: item.itemCode || '',
               itemName: item.itemName || '',
-              description: descParts.join(' '),
+              description: lineDescription(item, variant),
               uom: item.uomSymbol || '',
               uomId: item.uomId || null,
               primaryUom: item.uomSymbol || '',
@@ -777,6 +901,8 @@ const POForm = () => {
               hsnCode: item.hsnCode || '',
               categoryName: item.categoryName || '',
               amount,
+              // Another item or variant has its own stock: "Reduce by stock" is armed again
+              _stockReduced: false,
             };
           }
           return li;
@@ -790,7 +916,7 @@ const POForm = () => {
   // Handle variant selection from modal
   const handleVariantSelect = (item, variant) => {
     if (item && variant && variantModalState.pendingLineKey) {
-      populateLineItemWithVariant(variantModalState.pendingLineKey, item, variant);
+      populateLineItemWithVariant(variantModalState.pendingLineKey, item, variant, { isChange: variantModalState.isChange });
     }
     // If item is null (modal dismissed without selection on new item), clear the line
     // but only if it's a new selection (not a change)
@@ -819,9 +945,13 @@ const POForm = () => {
     if (!item) return;
     // Find the current variant ID for this line item
     const lineItem = lineItems.find((li) => li.key === lineKey);
+    const held = bomScopeRef.current;
+    const active = (item.variants || []).filter((v) => v.isActive !== false);
+    const { variants } = variantsOnBom(item, active, held.scope, held.orderNos);
     setVariantModalState({
       show: true,
-      pendingItem: item,
+      // The BOM's variants of the item; all of them while the scope is unknown (the save is checked anyway)
+      pendingItem: variants.length ? { ...item, variants } : item,
       pendingLineKey: lineKey,
       isChange: true,
       currentVariantId: lineItem?.variantId || null,
@@ -882,7 +1012,9 @@ const POForm = () => {
 
     setBomLoading(true);
     try {
-      const bom = await getBomByOrderNo(trimmedOrderNo);
+      // Silent: a 404 (no BOM for this order) is answered below by name, instead of the API's
+      // generic "Resource not found." on top of it
+      const bom = await getBomByOrderNo(trimmedOrderNo, { silent: true });
       if (!bom || !bom.lines || bom.lines.length === 0) {
         message.error('No BOM found for order ' + trimmedOrderNo + ', or BOM has no lines');
         return;
@@ -895,8 +1027,10 @@ const POForm = () => {
 
       // Combined PO: validate same buyer across all orders
       if (poType === PO_TYPE.COMBINED && bomOrders.length > 0 && bom.buyerId) {
-        const existingBuyerId = bomOrders[0].buyerId;
-        const existingBuyerName = bomOrders[0].buyerName;
+        // The first order whose buyer is known (a saved order whose BOM could not be read has none)
+        const withBuyer = bomOrders.find((o) => o.buyerId) || bomOrders[0];
+        const existingBuyerId = withBuyer.buyerId;
+        const existingBuyerName = withBuyer.buyerName;
         if (existingBuyerId && bom.buyerId !== existingBuyerId) {
           message.error(
             `Cannot combine orders from different buyers. Existing orders belong to "${existingBuyerName || 'Buyer #' + existingBuyerId}",` +
@@ -929,7 +1063,7 @@ const POForm = () => {
       if (err?.response?.status === 404) {
         message.error('No BOM found for order ' + trimmedOrderNo);
       } else {
-        message.error('Failed to fetch BOM');
+        message.error(errorText(err, 'Failed to fetch BOM'));
         console.error('BOM fetch error:', err);
       }
     } finally {
@@ -937,10 +1071,7 @@ const POForm = () => {
     }
   }, [poType, bomOrders]);
 
-  // Remove BOM order (for Combined PO)
-  // UNWIRED: a Combined PO can add BOM orders but has no control to remove
-  // one, so this never runs.
-  // eslint-disable-next-line no-unused-vars
+  // Remove a BOM order and the lines raised from it (applied when "Select BOM Lines" is confirmed)
   const removeOrder = useCallback((orderNo) => {
     setBomOrders(prev => prev.filter(o => o.orderNo !== orderNo));
     // Remove line items that came from this order's BOM
@@ -1074,11 +1205,24 @@ const POForm = () => {
       newLines = expanded.map(({ bomLine, bomId }) => createPoLineFromBom(bomLine, bomId));
     }
 
+    // Lines already on the PO keep what was typed on them (id, price, GST %, quantity, stages);
+    // only ticked lines new to the PO are built from the BOM, and unticked ones drop (U123).
     // Every selected line can be unsplittable, which would otherwise leave the table with
     // no rows at all and no way to type one.
-    setLineItems(newLines.length > 0 ? newLines : [createEmptyLineItem()]);
+    setLineItems((prev) => {
+      const merged = mergeBomPoLines(prev, newLines, poType === PO_TYPE.COMBINED);
+      return merged.length > 0 ? merged : [createEmptyLineItem()];
+    });
     setIsDirty(true);
   }, [poType, uoms, message]);
+
+  // "Select BOM Lines" confirmed: the orders removed in the drawer go first, with their lines, then the
+  // ticked lines are merged in. Until confirm a removal is only shown in the drawer, so Cancel leaves the
+  // PO's orders and lines as they were (U158).
+  const handleBomDrawerConfirm = useCallback((selectedLines, removedOrderNos = []) => {
+    removedOrderNos.forEach((orderNo) => removeOrder(orderNo));
+    handleBomLineSelectionConfirm(selectedLines);
+  }, [removeOrder, handleBomLineSelectionConfirm]);
 
   // Asked once for every line on the form rather than once per line: on a twenty-line
   // combined PO that is the difference between one round trip and twenty. Keyed on the
@@ -1229,6 +1373,11 @@ const POForm = () => {
         }
 
         if (isBomPo) {
+          // A BOM line can be bought in part (0.5 KG), but never at zero: "Reduce by stock" can bring
+          // it there, and a zero line would go to the supplier and lock the BOM line (U159)
+          if (item.qty === '' || isNaN(qty) || qty <= 0) {
+            errors.push(`Line item ${lineNum}: Quantity must be greater than 0 (remove the line if stock covers it)`);
+          }
           if (item.unitPrice === '' || isNaN(unitPrice) || unitPrice <= 0) {
             errors.push(`Line item ${lineNum}: Unit Price must be greater than 0`);
           }
@@ -1358,6 +1507,7 @@ const POForm = () => {
         const { cgst, sgst, igst, cgstValue, sgstValue, igstValue, taxValue } = poLineTax(qty * unitPrice, gstPercent, isIgst);
 
         return {
+          id: item.id ?? null,
           itemId: item.itemId,
           itemCode: item.itemCode,
           itemName: item.itemName,
@@ -1386,6 +1536,27 @@ const POForm = () => {
     };
   };
 
+  // The GST split (IGST, or CGST + SGST) is the chosen supplier's. Until that supplier's record is here
+  // (the master data is loading, failed, or the PO's own deactivated supplier is still being read), a
+  // save would split the tax as CGST + SGST whatever the supplier is, so it waits (U163).
+  const supplierKnown = () => {
+    const supplierId = form.getFieldValue('supplierId');
+    if (supplierId == null || suppliersList.some((s) => s.id === supplierId)) return true;
+    message.warning("The supplier's details have not loaded yet, so the tax split cannot be worked out. Wait a moment, or reload the page, then try again.");
+    return false;
+  };
+
+  // A follow-up to a save that has already succeeded: true when it worked. Its failure (already shown by
+  // the API's error toast) is never taken for the save's own (U164).
+  const followUp = async (work) => {
+    try {
+      await work();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // Save as Draft
   const handleSaveDraft = async () => {
     if (isEditMode && !isDirty) {
@@ -1395,55 +1566,55 @@ const POForm = () => {
     // For draft, validate all fields
     const errors = validateForm(false);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e, 5));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       focusFirstErrorField(errors[0]);
       return;
     }
+    if (!supplierKnown()) return;
 
     setSavingDraft(true);
     try {
-      const payload = buildPayload(PO_STATUS.DRAFT);
-
       const currentUser = getCurrentUser();
       const name = currentUser?.name || '';
+      const previousStatus = originalPO?.status;
 
-      if (isEditMode) {
-        const saved = await updatePurchaseOrder(id, payload);
-        if (saved?.version != null) setEntityVersion(saved.version);
-
-        // Activity log for re-saving rejected/referred-back POs
-        const previousStatus = originalPO?.status;
-        if (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK) {
-          await createActivity(id, {
-            comment: `PO saved as draft by ${name}. Previous status: ${previousStatus}`,
-            status: PO_STATUS.DRAFT,
-            isSystemGenerated: true,
-            name,
-          });
-        }
-
-        message.success('Purchase order saved as draft');
-      } else {
-        const createdPO = await createPurchaseOrder(payload);
-        if (createdPO?.version != null) setEntityVersion(createdPO.version);
-
-        // Activity log for new draft
-        if (createdPO?.id) {
-          await createActivity(createdPO.id, {
-            comment: `PO created as draft by ${name}`,
-            status: PO_STATUS.DRAFT,
-            isSystemGenerated: true,
-            name,
-          });
-        }
-
-        message.success('Purchase order created as draft');
+      let saved;
+      try {
+        const payload = buildPayload(PO_STATUS.DRAFT);
+        saved = isEditMode ? await updatePurchaseOrder(id, payload) : await createPurchaseOrder(payload);
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to save purchase order');
+        return;
       }
+      if (saved?.version != null) setEntityVersion(saved.version);
+
+      // The PO is saved: from here on the form leaves for the list whatever its activity entry does,
+      // so a retry can never create a second PO (U164)
+      let logged = true;
+      if (isEditMode && (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK)) {
+        // Activity log for re-saving rejected/referred-back POs
+        logged = await followUp(() => createActivity(id, {
+          comment: `PO saved as draft by ${name}. Previous status: ${previousStatus}`,
+          status: PO_STATUS.DRAFT,
+          isSystemGenerated: true,
+          name,
+        }));
+      } else if (!isEditMode && saved?.id) {
+        // Activity log for new draft
+        logged = await followUp(() => createActivity(saved.id, {
+          comment: `PO created as draft by ${name}`,
+          status: PO_STATUS.DRAFT,
+          isSystemGenerated: true,
+          name,
+        }));
+      }
+
+      const done = isEditMode ? 'Purchase order saved as draft' : 'Purchase order created as draft';
+      if (logged) message.success(done);
+      else message.warning(`${done}, but its activity entry could not be recorded.`, 6);
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/purchase-orders/supplier-po/list'));
-    } catch {
-      message.error('Failed to save purchase order');
     } finally {
       setSavingDraft(false);
     }
@@ -1457,34 +1628,9 @@ const POForm = () => {
       const latest = await getPoLatestVersion(id);
       if (!latest?.snapshot) return true; // no previous version, treat as changed
 
-      const snapshot = latest.snapshot;
-      const currentPayload = buildPayload(PO_STATUS.PENDING_APPROVAL);
-
-      // Compare key fields
-      const fieldsToCompare = ['supplierId', 'deliveryDate', 'remarks', 'poType'];
-      for (const field of fieldsToCompare) {
-        if (String(currentPayload[field] ?? '') !== String(snapshot[field] ?? '')) return true;
-      }
-
-      // Compare the orders it names (a legacy General PO picks its order on resubmit)
-      const orderIds = (p) => (p.orderReferences || []).map((r) => String(r?.orderId ?? '')).sort().join(',');
-      if (orderIds(currentPayload) !== orderIds(snapshot)) return true;
-
-      // Compare line items
-      const currentLines = currentPayload.lineItems || [];
-      const snapshotLines = snapshot.lineItems || [];
-      if (currentLines.length !== snapshotLines.length) return true;
-
-      for (let i = 0; i < currentLines.length; i++) {
-        const cl = currentLines[i];
-        const sl = snapshotLines[i];
-        const lineFields = ['itemId', 'variantId', 'quantity', 'unitPrice', 'description'];
-        for (const f of lineFields) {
-          if (String(cl[f] ?? '') !== String(sl[f] ?? '')) return true;
-        }
-      }
-
-      return false;
+      // Every field the form can change: the header, the orders, and each line's item, variant,
+      // description, quantity, price, GST % and fabric stages (U166)
+      return poChangedSinceSnapshot(buildPayload(PO_STATUS.PENDING_APPROVAL), latest.snapshot);
     } catch {
       return true; // on error, allow submit
     }
@@ -1492,26 +1638,29 @@ const POForm = () => {
 
   // Submit for Approval — with resubmit change detection
   const handleSubmitClick = async () => {
-    if (isEditMode && !isDirty && originalPO?.status !== PO_STATUS.DRAFT) {
+    // For resubmit: check if user made any changes
+    const isResubmit = isEditMode && originalPO &&
+      (originalPO.status === PO_STATUS.REJECTED || originalPO.status === PO_STATUS.REFERRED_BACK);
+
+    // A referred-back or rejected PO may go back unchanged (a refer-back that only asks to confirm the
+    // price): it reaches the "Re-submit Anyway" confirm below instead of stopping here (U166)
+    if (isEditMode && !isDirty && !isResubmit && originalPO?.status !== PO_STATUS.DRAFT) {
       message.warning('No changes detected.');
       return;
     }
     const errors = validateForm(true);
     if (errors.length > 0) {
-      errors.forEach((e) => message.error(e, 5));
+      showValidationErrors({ message, modal }, errors, { level: 'error' });
       focusFirstErrorField(errors[0]);
       return;
     }
+    if (!supplierKnown()) return;
 
     try {
       await form.validateFields();
     } catch {
       return;
     }
-
-    // For resubmit: check if user made any changes
-    const isResubmit = isEditMode && originalPO &&
-      (originalPO.status === PO_STATUS.REJECTED || originalPO.status === PO_STATUS.REFERRED_BACK);
 
     if (isResubmit) {
       const changed = await hasChangesFromLastVersion();
@@ -1544,42 +1693,49 @@ const POForm = () => {
     setSubmitting(true);
     try {
       let result;
-      if (isEditMode) {
-        // The save keeps the PO's status; the submit command sends it for approval with the version
-        // the save answered, and moves its draft lines in progress. A new PO is still created submitted.
-        const saved = await updatePurchaseOrder(id, buildPayload(originalPO?.status ?? PO_STATUS.DRAFT));
-        if (saved?.version != null) setEntityVersion(saved.version);
-        result = await submitPurchaseOrder(id, saved.version);
-      } else {
-        result = await createPurchaseOrder(buildPayload(PO_STATUS.PENDING_APPROVAL));
+      try {
+        if (isEditMode) {
+          // The save keeps the PO's status; the submit command sends it for approval with the version
+          // the save answered, and moves its draft lines in progress. A new PO is still created submitted.
+          const saved = await updatePurchaseOrder(id, buildPayload(originalPO?.status ?? PO_STATUS.DRAFT));
+          if (saved?.version != null) setEntityVersion(saved.version);
+          result = await submitPurchaseOrder(id, saved.version);
+        } else {
+          result = await createPurchaseOrder(buildPayload(PO_STATUS.PENDING_APPROVAL));
+        }
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to submit purchase order');
+        return;
       }
       if (result?.version != null) setEntityVersion(result.version);
 
-      // Create system activity log
+      // The PO is submitted: from here on the form leaves for the list whatever its follow-ups (the
+      // activity entry, the BOM line lock) do, and each failure is named, so a retry can never raise
+      // a second PO (U164).
       const currentUser = getCurrentUser();
       const name = currentUser?.name || '';
       const poId = result?.id || id;
+      // With no approval flow configured the server approves and sends the PO at once, and logs that;
+      // a "submitted for approval" entry written after it would read in reverse order (U165).
+      const autoApproved = result?.status != null && result.status !== PO_STATUS.PENDING_APPROVAL;
+      const problems = [];
 
-      if (poId) {
+      if (poId && !autoApproved) {
         const previousStatus = originalPO?.status;
-        if (isEditMode && (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK)) {
-          await createActivity(poId, {
-            comment: `PO re-submitted for approval by ${name}. Previous status: ${previousStatus}`,
-            status: PO_STATUS.PENDING_APPROVAL,
-            isSystemGenerated: true,
-            name,
-          });
-        } else {
-          await createActivity(poId, {
-            comment: `PO submitted for approval by ${name}`,
-            status: PO_STATUS.PENDING_APPROVAL,
-            isSystemGenerated: true,
-            name,
-          });
-        }
+        const resubmitted = isEditMode && (previousStatus === PO_STATUS.REJECTED || previousStatus === PO_STATUS.REFERRED_BACK);
+        const logged = await followUp(() => createActivity(poId, {
+          comment: resubmitted
+            ? `PO re-submitted for approval by ${name}. Previous status: ${previousStatus}`
+            : `PO submitted for approval by ${name}`,
+          status: PO_STATUS.PENDING_APPROVAL,
+          isSystemGenerated: true,
+          name,
+        }));
+        if (!logged) problems.push('its activity entry could not be recorded');
       }
 
-      // Lock BOM lines on submit (Pending_Approval)
+      // Lock BOM lines on submit. Still a call of its own after the PO's (U157: the backend task is to
+      // lock them in the submit's transaction), so a lock that fails is named rather than ignored.
       if (poType !== PO_TYPE.GENERAL) {
         const byBomId = {};
         lineItems.forEach(li => {
@@ -1588,23 +1744,24 @@ const POForm = () => {
             byBomId[src.bomId].push(src.lineId);
           });
         });
-        try {
-          await Promise.allSettled(
-            Object.entries(byBomId).map(([bomId, lineIds]) =>
-              updateBomLinePoStatus(Number(bomId), [...new Set(lineIds)], true)
-            )
-          );
-        } catch (err) {
-          console.error('Failed to update BOM line PO status:', err);
+        const locks = await Promise.allSettled(
+          Object.entries(byBomId).map(([bomId, lineIds]) =>
+            updateBomLinePoStatus(Number(bomId), [...new Set(lineIds)], true)
+          )
+        );
+        if (locks.some((r) => r.status === 'rejected')) {
+          problems.push('some of its BOM lines could not be marked "PO placed", so they can still be picked for another PO');
         }
       }
 
-      message.success('Purchase order submitted for approval');
+      const done = autoApproved
+        ? 'Purchase order approved and sent to the supplier (no approval flow is set up)'
+        : 'Purchase order submitted for approval';
+      if (problems.length === 0) message.success(done);
+      else message.warning(`${done}, but ${problems.join(', and ')}.`, 8);
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/purchase-orders/supplier-po/list'));
-    } catch {
-      message.error('Failed to submit purchase order');
     } finally {
       setSubmitting(false);
     }
@@ -1619,7 +1776,11 @@ const POForm = () => {
         content: 'You have unsaved changes. Are you sure you want to leave?',
         okText: 'Leave',
         cancelText: 'Stay',
-        onOk: () => navigate(listPath('/purchase-orders/supplier-po/list')),
+        onOk: () => {
+          // The user already chose Leave here; stop the global guard asking a second time.
+          clearDirty();
+          navigate(listPath('/purchase-orders/supplier-po/list'));
+        },
       });
     } else {
       navigate(listPath('/purchase-orders/supplier-po/list'));
@@ -1675,6 +1836,7 @@ const POForm = () => {
                 : ''
             }
             onSelect={(item) => handleItemSelect(item, record.key)}
+            isOffered={bomScope.status === 'ready' ? (item) => itemOnBom(item, bomScope.scope) : undefined}
             onChange={(val) => {
               if (!val) {
                 // Clear all fields when item is cleared
@@ -1904,8 +2066,7 @@ const POForm = () => {
         if (!(row.availableQty > 0)) return null;
 
         const currentQty = parseFloat(record.qty || 0) || 0;
-        const reduced = Math.max(0, currentQty - row.availableQty);
-        const canReduce = Boolean(match) && currentQty > 0
+        const canReduce = Boolean(match) && currentQty > 0 && !record._stockReduced
           && !submitting && !savingDraft && record.itemId;
 
         return (
@@ -1919,7 +2080,7 @@ const POForm = () => {
                 type="link"
                 disabled={!canReduce}
                 style={{ padding: 0, height: 'auto', fontSize: 12 }}
-                onClick={() => handleLineItemChange(record.key, 'qty', String(reduced))}
+                onClick={() => reduceLineByStock(record.key, row.availableQty)}
               >
                 Reduce by stock
               </Button>
@@ -2030,7 +2191,9 @@ const POForm = () => {
       title: '',
       width: 50,
       render: (_, record) => {
-        if (record._fromBom) return null;
+        // A BOM line is added and dropped through "Select BOM Lines"; one brought to zero (stock covers
+        // it) can also be removed here, as it cannot be submitted (U159)
+        if (record._fromBom && (parseFloat(record.qty) || 0) > 0) return null;
         return (
           <Popconfirm
             title="Remove this line item?"
@@ -2166,7 +2329,7 @@ const POForm = () => {
                   >
                     <DatePicker
                       style={{ width: '100%', height: 40 }}
-                      format="DD-MMM-YYYY"
+                      format={DATE_INPUT_FORMATS}
                       disabledDate={disabledPoDate}
                     />
                   </Form.Item>
@@ -2203,7 +2366,7 @@ const POForm = () => {
                   >
                     <DatePicker
                       style={{ width: '100%', height: 40 }}
-                      format="DD-MMM-YYYY"
+                      format={DATE_INPUT_FORMATS}
                       disabledDate={disabledDeliveryDate}
                     />
                   </Form.Item>
@@ -2216,6 +2379,10 @@ const POForm = () => {
                     <Form.Item
                       name="generalOrders"
                       label="Order(s)"
+                      extra={bomScope.scope?.ordersWithoutBom?.length
+                        ? `${orderLabel(bomScope.scope.ordersWithoutBom)}: no BOM materials yet. A purchase order buys`
+                          + ' only the variants on its orders\' BOMs.'
+                        : undefined}
                       required
                       rules={[{
                         validator: (_, refs) => (refs?.length
@@ -2537,13 +2704,12 @@ const POForm = () => {
         onClose={() => setBomDrawerOpen(false)}
         poType={poType}
         bomOrders={bomOrders}
-        onBomOrdersChange={setBomOrders}
         onFetchBom={handleFetchBom}
         bomLoading={bomLoading}
         supplierFabric={selectedSupplier?.suppliesFabric || false}
         supplierTrims={selectedSupplier?.suppliesTrims || false}
         existingBomLineIds={new Set(lineItems.flatMap(li => (li.bomLineSources || []).map(s => s.lineId)))}
-        onConfirm={handleBomLineSelectionConfirm}
+        onConfirm={handleBomDrawerConfirm}
       />
       {/* Fabric processing stages dialog */}
       {stagesDialogState.open && (() => {

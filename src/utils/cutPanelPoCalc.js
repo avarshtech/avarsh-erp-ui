@@ -8,6 +8,7 @@
  */
 import dayjs from 'dayjs';
 import { cellId, REQUIREMENT_SOURCE } from './jobWorkAllocation';
+import { requirementIndex } from './jobWorkRequirementIndex';
 import { poValue, isKeyedBilling } from './jobWorkPoCalc';
 import { ZERO_RATE_REASON, RATE_VARIANCE_PCT } from './jobWorkConstants';
 import { processLabel } from './cutPanelCalc';
@@ -24,8 +25,9 @@ export const lineLabel = (l) => `${l.cprNo} ${l.colorName} ${l.panelName} ${l.si
 export const liveCell = (line, state) => {
   const req = state?.[line.cprId];
   if (!req) return null;
-  const cell = req.usage.cells.find((c) => c.cellId === cellId(REQUIREMENT_SOURCE.CPR, line.cprId, line.cprLineKey, line.size));
-  const reqLine = req.doc.lines.find((l) => l.key === line.cprLineKey);
+  const ix = requirementIndex(req);
+  const cell = ix.cells.get(cellId(REQUIREMENT_SOURCE.CPR, line.cprId, line.cprLineKey, line.size));
+  const reqLine = ix.lines.get(line.cprLineKey);
   return cell && reqLine ? { ...cell, sequenceNo: reqLine.sequenceNo } : null;
 };
 
@@ -133,6 +135,9 @@ export const validateCpp = (doc, ctx, { today = dayjs() } = {}) => {
   // Checked on submit, not re-raised to the approver, who cannot edit the terms (CppValidator agrees)
   if (ctx.stage !== 'approve' && !String(doc.paymentTerms ?? '').trim()) blocking.push('Select payment terms.');
   deliveryIssues(doc, 'requiredDeliveryDate').forEach((issue) => blocking.push(`${issue} (VR-01).`));
+  if (doc.poDate && doc.requiredDeliveryDate && dayjs(doc.requiredDeliveryDate).isBefore(doc.poDate, 'day')) {
+    blocking.push('The expected delivery date cannot be before the PO date.');
+  }
   if (!live.length) blocking.push('At least one line needs a PO quantity above zero (VR-02).');
   if (doc.poDate && dayjs(doc.poDate).isAfter(today, 'day')) blocking.push('The PO date cannot be in the future (VR-05).');
   if (ctx.eligibility && !ctx.eligibility.eligible) blocking.push(`${doc.vendor?.name}: ${ctx.eligibility.reason} (VR-13).`);

@@ -119,8 +119,8 @@ const TabInvoice = ({ tpl, patch, locked, meta, onEvidence }) => {
         >
           <Alert
             type="warning" showIcon style={{ marginBottom: 12 }}
-            title="Regulatory text is reproduced, never composed"
-            description="These lines print verbatim in this order. The system does not validate or generate regulatory wording (§4.3)."
+            title="Printed as written, in this order"
+            description="On an invoice under LUT, the LUT declaration (with the LUT number and validity from Export settings) prints in place of the line coded IGST or saying “with payment of IGST”; a line here that already states the LUT prints instead. Text blocks are never changed, so keep the IGST line here, not in a text block."
           />
           <Table
             size="small"

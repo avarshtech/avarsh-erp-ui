@@ -12,7 +12,7 @@ const { Text } = Typography;
  * Changing the order when lines exist asks first, then clears the lines (PRD §7).
  * OP-2: other open requirements on the same order are shown, not blocked.
  */
-const GprOrderSection = memo(function GprOrderSection({ doc, order, orders, siblings, editable, onSelectOrder }) {
+const GprOrderSection = memo(function GprOrderSection({ doc, order, orders, siblings, editable, onSelectOrder, orderLoading }) {
   const { modal } = App.useApp();
   const requested = useMemo(() => requestedByProcess(siblings), [siblings]);
 
@@ -44,7 +44,8 @@ const GprOrderSection = memo(function GprOrderSection({ doc, order, orders, sibl
           <Col xs={24} md={10} lg={8}>
             <Form.Item label="Order No." required htmlFor="gpr-order">
               {editable
-                ? <RequirementOrderSelect id="gpr-order" orders={orders} value={doc.orderId ?? undefined} onChange={change} />
+                // `selected`: a draft whose order has left the eligible list (referred back, completed) still shows its number
+                ? <RequirementOrderSelect id="gpr-order" orders={orders} selected={order} value={doc.orderId ?? undefined} onChange={change} loading={orderLoading} />
                 : <Text strong>{doc.orderNo}</Text>}
             </Form.Item>
           </Col>

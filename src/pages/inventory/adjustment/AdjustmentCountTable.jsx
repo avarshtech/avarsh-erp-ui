@@ -20,7 +20,7 @@ const computeVariance = (physical, inStock) => {
   return { variance, variancePct };
 };
 
-const AdjustmentCountTable = memo(function AdjustmentCountTable({ items = [], onItemChange, readOnly = false }) {
+const AdjustmentCountTable = memo(function AdjustmentCountTable({ items = [], onItemChange, readOnly = false, loading = false }) {
   const hasRollData = useMemo(
     () => items.some((i) => i.rollNumber || (i.availableRolls && i.availableRolls.length > 0)),
     [items],
@@ -103,6 +103,7 @@ const AdjustmentCountTable = memo(function AdjustmentCountTable({ items = [], on
       rowKey={(r) => r.rowId ?? r.id ?? `${r.itemCode}-${r.variantLabel}-${r.rollNumber ?? 'norol'}`}
       columns={columns}
       dataSource={items}
+      loading={loading}
       pagination={false}
       size="small"
       scroll={{ x: 1300 }}

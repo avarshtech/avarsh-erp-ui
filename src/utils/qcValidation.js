@@ -1,5 +1,37 @@
 import dayjs from 'dayjs';
-import { FABRIC_QC_TOLERANCE_PCT, FABRIC_QC_PARAMETERS } from './inventoryConstants';
+import { FABRIC_QC_TOLERANCE_PCT, FABRIC_QC_PARAMETERS, QC_PARAM_DIRECTION } from './inventoryConstants';
+
+// Shrinkage is signed: a negative reading is growth. The API takes a negative value for these keys only.
+const SIGNED_PARAMS = new Set(['shrinkageLength', 'shrinkageWidth']);
+
+// Float slack, so a reading on the boundary (171 against 180 ± 5%) is not failed by a rounding error.
+const EPSILON = 1e-9;
+
+const isBlank = (v) => v == null || v === '' || !Number.isFinite(Number(v));
+
+/**
+ * 'Pass' or 'Fail' for a QC parameter reading against its standard, or null when either is missing — the
+ * API's FabricQcParameterRules, which judges and stores the result; this one shows it while the inspector types.
+ *   MIN   — actual ≥ standard (cuttable width, tensile strength)
+ *   MAX   — |actual| ≤ standard (shrinkage; a negative reading is growth)
+ *   RANGE — |actual − standard| ≤ FABRIC_QC_TOLERANCE_PCT % of the standard (GSM)
+ * An unknown direction judges nothing (null).
+ */
+export const judgeParameter = (direction, std, actual) => {
+  if (isBlank(std) || isBlank(actual)) return null;
+  const s = Number(std);
+  const a = Number(actual);
+  switch (direction) {
+    case QC_PARAM_DIRECTION.MIN:
+      return a >= s - EPSILON ? 'Pass' : 'Fail';
+    case QC_PARAM_DIRECTION.MAX:
+      return Math.abs(a) <= s + EPSILON ? 'Pass' : 'Fail';
+    case QC_PARAM_DIRECTION.RANGE:
+      return Math.abs(a - s) <= Math.abs(s) * (FABRIC_QC_TOLERANCE_PCT / 100) + EPSILON ? 'Pass' : 'Fail';
+    default:
+      return null;
+  }
+};
 
 /**
  * Returns true if `actual` is within ±tolerance% of `std` (inclusive boundary).
@@ -85,7 +117,8 @@ export const validateFabricQC = (data, isSubmit = false, ctx = {}) => {
           errors.push(`Parameter "${def.label}": rating must be between 1 and 5`);
         }
       }
-      if (def.type === 'number' && Number(actual) < 0) {
+      // Shrinkage may be negative (growth), as the API allows; no other reading may
+      if (def.type === 'number' && Number(actual) < 0 && !SIGNED_PARAMS.has(def.key)) {
         errors.push(`Parameter "${def.label}": cannot be negative`);
       }
     });

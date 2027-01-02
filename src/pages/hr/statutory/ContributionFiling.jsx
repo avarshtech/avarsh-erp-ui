@@ -11,6 +11,7 @@ import { getActiveUnits } from '../../../services/master/unitService';
 import { useBranch } from '../../../context/BranchContext';
 import { downloadContributionStatement } from '../../../services/hr/statutoryFilingService';
 import { triggerBrowserDownload } from '../../../services/hr/attendanceService';
+import { errorText } from '../../../utils/apiError';
 import { unitOptions } from '../../../utils/hrLabels';
 import { hasPermission } from '../../../utils/permissions';
 import PageHeader from '../../../components/PageHeader';
@@ -103,8 +104,10 @@ const ContributionFiling = ({ scheme = 'PF' }) => {
       message.success(`${isPf ? 'ECR' : 'ESI contribution'} file downloaded`);
     } catch (err) {
       // The server refuses to produce a file that the portal would reject, and
-      // says exactly why. A blob response has to be read back as text.
-      let msg = `Could not generate the ${scheme} file`;
+      // says exactly why. A blob response has to be read back as text. The request
+      // is silent, so this is the only toast; with no response at all (offline),
+      // the interceptor's text says so.
+      let msg = err?.response ? `Could not generate the ${scheme} file` : errorText(err, `Could not generate the ${scheme} file`);
       const data = err?.response?.data;
       if (data instanceof Blob) {
         try { msg = JSON.parse(await data.text())?.message || msg; } catch { /* keep default */ }

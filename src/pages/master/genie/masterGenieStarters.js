@@ -11,6 +11,7 @@ const STARTERS = {
   uom: ['Which units exist?', 'Add a unit for cones'],
   item: ['How do I add a new fabric?', 'Does 180 GSM single jersey exist?', 'Why can there be only one item per type?'],
   style: ['Add a style for a buyer', 'Why does a style need a buyer?'],
+  'hs-codes': ['Add an HS code for cotton T-shirts', 'Why is a wrong code retired rather than changed?'],
   'size-presets': ['Add a size preset S to XXL', 'Where are size presets used?'],
   'payment-terms': ['Add 30 days credit terms', 'What does advance % mean?'],
   terms: ['Where do terms & conditions appear?', 'Add a new terms template'],

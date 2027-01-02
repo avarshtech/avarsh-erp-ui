@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Drawer, Table, Divider, Typography, Grid, Row, Col, Tag, Alert, Space } from 'antd';
+import { App, Drawer, Table, Divider, Typography, Grid, Row, Col, Tag, Alert, Space } from 'antd';
 import { ActionButton } from '../../../components/buttons';
 import { formatDate, formatNumber } from '../../../utils/formatters';
 import { generateIssueSlipPdf } from '../../../utils/issueSlipPdfGenerator';
@@ -35,11 +35,14 @@ const fabricRollColumns = [
 const buildAccessoryItemColumns = () => [
   { title: 'Item Code', dataIndex: 'itemCode', key: 'itemCode', ellipsis: true, align: 'center', render: (v, r) => r.variantCode || v || '—' },
   { title: 'Description', dataIndex: 'description', key: 'description', ellipsis: true, align: 'center' },
-  { title: 'BOM Qty', dataIndex: 'bomQty', key: 'bomQty', align: 'center', render: (v) => formatNumber(v) },
+  // A bulk issue's lines carry no BOM quantity (the API does not store one): '—', not 0 and the whole
+  // issue as excess (U225)
+  { title: 'BOM Qty', dataIndex: 'bomQty', key: 'bomQty', align: 'center', render: (v) => (v == null ? '—' : formatNumber(v)) },
   { title: 'Issue Qty', dataIndex: 'issuedQty', key: 'issuedQty', align: 'center', render: (v) => formatNumber(v) },
   {
     title: 'Excess / Shortage', key: 'delta', align: 'center',
     render: (_, record) => {
+      if (record.bomQty == null) return <Text type="secondary">—</Text>;
       const delta = (record.issuedQty || 0) - (record.bomQty || 0);
       if (delta === 0) return <Text type="secondary">—</Text>;
       const positive = delta > 0;
@@ -59,6 +62,7 @@ const buildAccessoryItemColumns = () => [
 const SOURCE_SAMPLE = 'SAMPLE_REQUEST';
 
 const IssueViewDrawer = ({ open, onClose, record, type }) => {
+  const { message } = App.useApp();
   const screens = useBreakpoint();
   const isFabric = type === 'fabric';
   const isSample = record?.sourceType === SOURCE_SAMPLE;
@@ -71,6 +75,13 @@ const IssueViewDrawer = ({ open, onClose, record, type }) => {
   if (!record) return null;
 
   const cancelled = record.status === 'CANCELLED';
+
+  // A blocked pop-up is said, not left to look like nothing happened (U247)
+  const printSlip = async () => {
+    if ((await generateIssueSlipPdf(record, isFabric ? 'fabric' : 'accessories')) === false) {
+      message.warning('Allow pop-ups to print the issue slip');
+    }
+  };
 
   return (
     <Drawer
@@ -91,7 +102,7 @@ const IssueViewDrawer = ({ open, onClose, record, type }) => {
             <ActionButton
               action="print"
               text="Print Issue Slip"
-              onClick={() => generateIssueSlipPdf(record, isFabric ? 'fabric' : 'accessories')}
+              onClick={printSlip}
             />
           )}
           <ActionButton action="close" text="Close" onClick={onClose} />

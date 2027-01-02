@@ -20,21 +20,15 @@ import { ensureSessionActive, goToListPage, navigateWithAuth } from '../../helpe
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { loadPoOrder, pickGeneralPoOrder } from '../../helpers/po-seed.js';
 
-// Item search/autocomplete matches VARIANT identity only since the refactor (B-014),
-// and the seeds carry no variants — so the create test seeds one to search for.
-const PO_VARIANT_NAME = 'PO Cotton Variant';
+// A PO buys only the variants on its orders' BOMs (API PoBomScope). The order a General PO names, ORD/0001,
+// lists FAB-SJ-001 in navy and black (e2e seed V20261219120000); the item search matches variant identity (B-014).
+const PO_VARIANT_CODE = 'FAB-SJ-001-NVY';
+const PO_VARIANT_NAME = 'Navy Blue';
 
-/** Seeds the variant the item search needs; returns the order the General PO will name. */
-async function ensurePoVariant() {
+/** The order the General PO will name. */
+async function loadOrder() {
   const api = await createAuthenticatedClient();
   try {
-    const { data: item } = await api.get('/items/1');
-    if (!(item.variants || []).some((v) => v.variantName === PO_VARIANT_NAME)) {
-      await api.put('/items/1', {
-        ...item,
-        variants: [...(item.variants || []), { variantName: PO_VARIANT_NAME, attributes: {}, isActive: true }],
-      });
-    }
     return await loadPoOrder(api);
   } finally {
     await api.dispose();
@@ -88,7 +82,7 @@ test.describe('PO — General PO form & create', () => {
   });
 
   test('Create a General PO via the form: tax computes live → Save as Draft → list', async ({ page }) => {
-    const poOrder = await ensurePoVariant();
+    const poOrder = await loadOrder();
     await navigateWithAuth(page, '/purchase-orders/supplier-po/new');
     await page.locator('#supplierId').waitFor({ state: 'visible', timeout: 15000 });
 
@@ -118,7 +112,7 @@ test.describe('PO — General PO form & create', () => {
     //    so select via KEYBOARD (ArrowDown+Enter) to avoid the click-detach race.
     const itemSelect = row.locator('.ant-select').first();
     await itemSelect.click(); // focus the AutoComplete (the inner search input has no width)
-    await page.keyboard.type('PO Cotton', { delay: 60 }); // matches the seeded variant name
+    await page.keyboard.type(PO_VARIANT_CODE, { delay: 60 }); // a variant on the order's BOM
     await page.waitForResponse((r) => r.url().includes('/items/autocomplete'), { timeout: 12000 }).catch(() => {});
     const itemDd = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
     await itemDd.locator('.ant-select-item-option').first().waitFor({ state: 'visible', timeout: 12000 });
@@ -126,15 +120,12 @@ test.describe('PO — General PO form & create', () => {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
 
-    // Multi-variant items open a "Select Variant" modal (variant-first refactor):
-    // the row stays disabled until a variant is chosen.
+    // An item with several variants on the BOM opens a "Select Variant" modal offering only those (navy and
+    // black here); the row stays disabled until one is chosen.
     const variantModal = page.locator('.ant-modal:visible').filter({ hasText: 'Select Variant' });
     if (await variantModal.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await variantModal
-        .getByText(PO_VARIANT_NAME, { exact: false })
-        .first()
-        .or(variantModal.locator('.ant-table-row, .ant-list-item, .ant-card').first())
-        .click();
+      await expect(variantModal.getByRole('button')).toHaveCount(2);
+      await variantModal.getByRole('button').filter({ hasText: PO_VARIANT_NAME }).click();
       await variantModal.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
     }
 

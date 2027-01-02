@@ -19,7 +19,8 @@ export default function useSheetShortcuts({ saveDraft, undo, canUndo }) {
       if (key === 's') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        saveDraft();
+        // Holding the keys repeats the keydown: one save per press
+        if (!e.repeat) saveDraft();
       } else if (key === 'z' && !e.shiftKey && canUndo && !editing(e.target)) {
         e.preventDefault();
         undo();

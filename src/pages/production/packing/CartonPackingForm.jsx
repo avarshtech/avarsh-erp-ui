@@ -25,10 +25,11 @@ import { getAllSizePresets } from '../../../services/master/sizePresetService';
 import {
   getPackingEntry, createPackingEntry, updatePackingEntry, setPackingEntryStatus,
 } from '../../../services/production/packingService';
-import { afterPackingEntrySaved, packingListsOfEntries } from '../../../services/expdoc/expDocService';
+import { packingListsOfEntries } from '../../../services/expdoc/expDocService';
 import { resolveOrderSizes, orderPosOf } from '../../../utils/orderSizes';
 import CartonGroupEditor from './CartonGroupEditor';
 import PackAsPlan from './PackAsPlan';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 const STICKY_HEADER = { position: 'sticky', top: 64, zIndex: 10 };
@@ -161,10 +162,12 @@ const CartonPackingForm = () => {
   /** Sizes in preset order — the persisted qty maps are unordered (utils/orderSizes). */
   const resolveSizes = useCallback((order) => resolveOrderSizes(order, presetsRef.current), []);
 
-  const handleOrderSelect = useCallback(
-    (orderNo) => {
-      const order = orderOptions.find((o) => o.orderNo === orderNo);
-      if (!order) return;
+  // The order the carton groups on screen were entered for, so a change of order can be undone
+  const groupsOrderNoRef = useRef(null);
+
+  const applyOrder = useCallback(
+    (order) => {
+      groupsOrderNoRef.current = order.orderNo;
       setOrderId(order.id);
       setSizes(resolveSizes(order));
       setOrderPos(orderPosOf(order));
@@ -189,7 +192,36 @@ const CartonPackingForm = () => {
       });
       setIsDirty(true);
     },
-    [orderOptions, form, resolveSizes],
+    [form, resolveSizes],
+  );
+
+  /*
+   * Carton groups belong to the order they were entered for: their buyer POs and size keys are that order's. Another
+   * order clears them, after a confirm; keeping them saved the first order's POs and sizes against the second.
+   */
+  const handleOrderSelect = useCallback(
+    (orderNo) => {
+      const order = orderOptions.find((o) => o.orderNo === orderNo);
+      if (!order) return;
+      const previous = groupsOrderNoRef.current;
+      if (!groups.length || order.id === orderId) {
+        applyOrder(order);
+        return;
+      }
+      modal.confirm({
+        title: 'Change the order?',
+        content: `The ${groups.length} carton group(s) entered for ${previous} will be cleared: their buyer POs and sizes belong to that order.`,
+        okText: 'Change order',
+        okButtonProps: { danger: true },
+        cancelText: `Keep ${previous}`,
+        onOk: () => {
+          setGroups([]);
+          applyOrder(order);
+        },
+        onCancel: () => form.setFieldsValue({ orderNo: previous }),
+      });
+    },
+    [orderOptions, groups.length, orderId, applyOrder, modal, form],
   );
 
   // ── Derived ──────────────────────────────────────────────────────────────────
@@ -262,7 +294,6 @@ const CartonPackingForm = () => {
     setGroups(saved.groups || []);
     setIsDirty(false);
     clearDirty();
-    afterPackingEntrySaved(saved);
     return saved;
   }, [form, orderId, sizes, orderBreakdown, groups, isSaved, entryId, record, clearDirty]);
 
@@ -274,7 +305,7 @@ const CartonPackingForm = () => {
       if (!isSaved) navigate(`/production/packing/edit/${saved.id}`, { replace: true });
     } catch (e) {
       if (e?.errorFields) message.warning('Complete the mandatory fields first');
-      else if (!e.isOptimisticLockConflict) message.error(e.message || 'Failed to save');
+      else if (!e.isOptimisticLockConflict) toastUnlessHandled(message, e, 'Failed to save');
     } finally {
       setBusy(null);
     }
@@ -291,12 +322,11 @@ const CartonPackingForm = () => {
           // Unsaved edits are saved first; the complete command goes with the version the entry holds then
           const current = isDirty ? await persist() : record;
           const saved = await setPackingEntryStatus(current.id, PACKING_ENTRY_STATUS.COMPLETED, current.version);
-          afterPackingEntrySaved(saved);
           setRecord(saved);
           setGroups(saved.groups || []);
           message.success(`${saved.packingNo} marked complete`);
         } catch (e) {
-          message.error(e.message || 'Could not complete this entry');
+          toastUnlessHandled(message, e, 'Could not complete this entry');
         } finally {
           setBusy(null);
         }
@@ -316,12 +346,11 @@ const CartonPackingForm = () => {
         setBusy('reopen');
         try {
           const saved = await setPackingEntryStatus(record.id, PACKING_ENTRY_STATUS.OPEN, record.version);
-          afterPackingEntrySaved(saved);
           setRecord(saved);
           setGroups(saved.groups || []);
           message.success(`${saved.packingNo} reopened`);
         } catch (e) {
-          message.error(e.message || 'Could not reopen this entry');
+          toastUnlessHandled(message, e, 'Could not reopen this entry');
         } finally {
           setBusy(null);
         }

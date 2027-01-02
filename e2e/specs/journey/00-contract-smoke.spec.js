@@ -27,8 +27,8 @@ import {
 // derived name, variant names, generated variant codes, and UOM conversion.
 const FIXTURE = {
   uoms: [
-    { name: 'Kilogram', symbol: 'KG' },
-    { name: 'Meter', symbol: 'MTR' },
+    { name: 'Kilograms', symbol: 'kg' },
+    { name: 'Meters', symbol: 'm' },
   ],
   attributes: [
     { name: 'Color', dataType: 'Text' },
@@ -37,11 +37,11 @@ const FIXTURE = {
   category: { name: 'Fabric', description: 'Knitted, woven and denim fabrics' },
   subCategory: { name: 'Knits', category: 'Fabric' },
   // The Item Types form lists UOMs by NAME; the Item form lists them by SYMBOL.
-  itemType: { name: 'Single Jersey', subCategory: 'Knits', attributes: ['Color', 'GSM'], uomNames: ['Kilogram', 'Meter'] },
+  itemType: { name: 'Combed Single Jersey', subCategory: 'Knits', attributes: ['Color', 'GSM'], uomNames: ['Kilograms', 'Meters'] },
   item: {
-    derivedName: 'Fabric / Knits / Single Jersey',
-    uom: 'KG',
-    secondaryUom: 'MTR',
+    derivedName: 'Fabric / Knits / Combed Single Jersey',
+    uom: 'kg',
+    secondaryUom: 'm',
     conversionFactor: 3.2,
     hsnCode: '60062200',
     allowance: 3,
@@ -186,7 +186,7 @@ test.describe('Session 0 — Item/Variant contract', () => {
  *
  * The list has no "Item Name" column — it renders Category, Subcategory and Item Type as
  * separate cells, so a row never contains the literal derived name "Fabric / Knits /
- * Single Jersey". Matching on that string always found nothing, which made the
+ * Combed Single Jersey". Matching on that string always found nothing, which made the
  * exists-check report "not present" for an item that was already there. The derived name
  * IS shown in the form (asserted above), just not in the list.
  */

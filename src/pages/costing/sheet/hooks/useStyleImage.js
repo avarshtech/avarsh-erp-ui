@@ -9,9 +9,9 @@ export default function useStyleImage(styleId) {
     if (!styleId) return undefined;
     let cancelled = false;
     let url = null;
-    getFilesByEntity('STYLE', styleId)
+    getFilesByEntity('STYLE', styleId, { silent: true })
       .then((files) => (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory)))
-      .then((img) => (img ? downloadFileAsBlob(img.fileId) : null))
+      .then((img) => (img ? downloadFileAsBlob(img.fileId, { silent: true }) : null))
       .then((blob) => {
         if (cancelled) return;
         url = blob ? URL.createObjectURL(blob) : null;

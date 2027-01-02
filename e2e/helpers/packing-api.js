@@ -6,7 +6,8 @@
  * long-lived stack is found and removed first (purgeMarked), and a spec deletes what it
  * made at the end. The orders must be CONFIRMED or IN_PRODUCTION (PackingEntryService).
  * An entry on a live packing list cannot be deleted, so both take it off its lists first
- * (export-documents-api releaseEntries).
+ * (export-documents-api releaseEntries). Nor can a COMPLETED one (409, U274), which is what
+ * createEntry makes by default, so both reopen it before deleting it.
  */
 import { releaseEntries } from './export-documents-api.js';
 
@@ -41,10 +42,32 @@ export const createEntry = async (api, {
   return done.data;
 };
 
+/**
+ * Delete an entry already off its packing lists. A COMPLETED entry is refused (409, U274), so it is
+ * reopened first, at the version read now. One already gone counts as deleted; any other failure
+ * throws, so fixture entries never pile up unseen (and trip the order's over-pack ceiling).
+ */
+const removeEntry = async (api, id) => {
+  const read = await api.get(`/packing/entries/${id}`);
+  if (read.status === 404) return read;
+  if (read.status >= 300) throw new Error(`packing entry ${id} read failed: ${read.status} ${JSON.stringify(read.data)}`);
+  if (read.data?.status === 'COMPLETED') {
+    const reopened = await api.post(`/packing/entries/${id}/reopen`, { version: read.data.version });
+    if (reopened.status >= 300) {
+      throw new Error(`packing entry ${id} reopen failed: ${reopened.status} ${JSON.stringify(reopened.data)}`);
+    }
+  }
+  const res = await api.delete(`/packing/entries/${id}`);
+  if (res.status >= 300 && res.status !== 404) {
+    throw new Error(`packing entry ${id} delete failed: ${res.status} ${JSON.stringify(res.data)}`);
+  }
+  return res;
+};
+
 /** Delete an entry a spec made, taken off the packing lists holding it first. */
 export const deleteEntry = async (api, id) => {
   await releaseEntries(api, [id]);
-  return api.delete(`/packing/entries/${id}`);
+  return removeEntry(api, id);
 };
 
 /** Remove the marked entries of an order a previous run left behind, and the packing lists holding them. */
@@ -52,7 +75,7 @@ export const purgeMarked = async (api, orderId) => {
   const { data } = await api.get('/packing/entries', { orderId, page: 0, size: 200 });
   const marked = (data?.content || []).filter((x) => x.compositionText === E2E_PACKING_MARK);
   if (marked.length) await releaseEntries(api, marked.map((e) => e.id));
-  for (const e of marked) await api.delete(`/packing/entries/${e.id}`);
+  for (const e of marked) await removeEntry(api, e.id);
 };
 
 /** The old demo entry's cartons (1–61, every packing type), as a real entry carries them: no EANs. */

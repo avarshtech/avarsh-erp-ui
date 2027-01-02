@@ -18,7 +18,7 @@ import {
 import { getFilesByEntity } from '../../../services/core/fileService';
 import { processGrnAttachments } from './grnAttachments';
 import { validateTrimsGRN } from '../../../utils/grnValidation';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 import { GRN_STATUS, GRN_CATEGORY, matchesGrnCategory, getInventoryStatusLabel } from '../../../utils/inventoryConstants';
 import { GRN_STATUS_CONFIG } from '../../../utils/statusConfig';
 import StatusTag from '../../../components/StatusTag';
@@ -29,6 +29,7 @@ import AccessoriesGRNCartonTable from './AccessoriesGRNCartonTable';
 import AccessoriesGRNSummaryPanel from './AccessoriesGRNSummaryPanel';
 import BranchField from '../../../components/branch/BranchField';
 import { useBranch } from '../../../context/BranchContext';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Title } = Typography;
 const { TextArea } = Input;
@@ -75,7 +76,7 @@ const AccessoriesGRNForm = () => {
   useEffect(() => {
     getPurchaseOrdersForGRN()
       .then((pos) => setPurchaseOrders(pos.filter((p) => (p.items || []).some((li) => matchesGrnCategory(li.categoryName, PO_CATEGORY)))))
-      .catch(() => message.error('Failed to load purchase orders'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load purchase orders'));
   }, [message]);
 
   useEffect(() => {
@@ -125,8 +126,8 @@ const AccessoriesGRNForm = () => {
         } catch (err) {
           console.warn('Failed to load GRN attachments:', err);
         }
-      } catch {
-        if (!cancelled) message.error('Failed to load GRN');
+      } catch (e) {
+        if (!cancelled) toastUnlessHandled(message, e, 'Failed to load GRN');
       } finally {
         if (!cancelled) setEditLoading(false);
       }
@@ -288,7 +289,7 @@ const AccessoriesGRNForm = () => {
       clearDirty();
       navigate('/inventory/grn/list');
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to save draft');
+      toastUnlessHandled(message, err, 'Failed to save draft');
       setSavingDraft(false);
     }
   };
@@ -306,7 +307,7 @@ const AccessoriesGRNForm = () => {
       clearDirty();
       navigate('/inventory/grn/list');
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to submit GRN');
+      toastUnlessHandled(message, err, 'Failed to submit GRN');
       setSubmittingForm(false);
     }
   };
@@ -390,7 +391,7 @@ const AccessoriesGRNForm = () => {
                   <Col xs={24} md={12}>
                     <Form.Item label="GRN Date">
                       <DatePicker
-                        format={DATE_FORMAT}
+                        format={DATE_INPUT_FORMATS}
                         style={{ width: '100%' }}
                         value={grnRecord?.grnDate ? dayjs(grnRecord.grnDate) : null}
                         disabled
@@ -405,8 +406,9 @@ const AccessoriesGRNForm = () => {
                   <Col xs={24} md={12}><BranchField label="Received At (Branch)" disabled={readOnly} /></Col>
                 ) : <BranchField />}
                 <Col xs={24} md={12}>
+                  {/* A saved GRN stays on its PO: the API refuses a move, and its lines and rolls were built for it (U248) */}
                   <Form.Item name="poId" label="Purchase Order" rules={[{ required: true, message: 'Select a PO' }]}>
-                    <Select placeholder="Select PO" options={poOptions} onChange={handlePOChange} showSearch optionFilterProp="label" disabled={readOnly} />
+                    <Select placeholder="Select PO" options={poOptions} onChange={handlePOChange} showSearch={{ optionFilterProp: 'label' }} disabled={readOnly || Boolean(grnRecord?.id)} />
                   </Form.Item>
                 </Col>
                 <Col xs={24} md={12}>
@@ -432,7 +434,7 @@ const AccessoriesGRNForm = () => {
                     rules={[{ required: true, message: 'Invoice Date is required' }]}
                   >
                     <DatePicker
-                      format={DATE_FORMAT}
+                      format={DATE_INPUT_FORMATS}
                       style={{ width: '100%' }}
                       disabled={readOnly || !selectedPO}
                       disabledDate={(d) => {
@@ -453,7 +455,7 @@ const AccessoriesGRNForm = () => {
                     rules={[{ required: true, message: 'Delivery Challan Date is required' }]}
                   >
                     <DatePicker
-                      format={DATE_FORMAT}
+                      format={DATE_INPUT_FORMATS}
                       style={{ width: '100%' }}
                       disabled={readOnly || !selectedPO}
                       disabledDate={(d) => {

@@ -1,18 +1,19 @@
 /**
  * Inventory Module Service.
  *
- * GRN and QC sections are wired to the real Spring Boot API in `erp-purchase`.
- * Stock, Issue, Adjustment, Dashboard, and item-variant lookup remain on mocks
- * until those modules land. Defect Type and Trims QC Criteria masters delegate
- * to their dedicated services (`defectTypeService`, `trimsQCCriteriaService`).
+ * GRN, QC, stock, adjustment and dashboard calls go to the real Spring Boot API
+ * in `erp-purchase`; reads fall back to local mocks only while
+ * USE_MOCK_INVENTORY_DATA is true. Material issues live in materialIssueService.
+ * Defect Type and Trims QC Criteria masters delegate to their dedicated services
+ * (`defectTypeService`, `trimsQCCriteriaService`).
  */
 import axiosInstance from '../core/axiosInstance';
+import { withEndpointFallback } from '../core/endpointFallback';
+import { toAllowanceRows } from './grnAllowanceRows';
 import {
-  MOCK_FABRIC_STOCK, MOCK_ACCESSORIES_STOCK, MOCK_FABRIC_ISSUES, MOCK_ACCESSORIES_ISSUES,
-  MOCK_ADJUSTMENTS, MOCK_PRODUCTION_ORDERS, MOCK_DASHBOARD_STATS,
+  MOCK_FABRIC_STOCK, MOCK_ACCESSORIES_STOCK, MOCK_ADJUSTMENTS, MOCK_DASHBOARD_STATS,
   MOCK_PURCHASE_ORDERS_FOR_GRN,
   MOCK_FABRIC_GRNS, MOCK_ACCESSORIES_GRNS, MOCK_FABRIC_QC, MOCK_TRIMS_QC,
-  MOCK_APPROVED_CUTTING_POS, MOCK_APPROVED_WORK_ORDERS,
 } from './inventoryMockData';
 import { getVariantsByIds } from '../master/variantService';
 import { getActiveDefectTypes as fetchActiveDefectTypes } from '../master/defectTypeService';
@@ -38,6 +39,13 @@ const QC_ENDPOINT  = '/qc';
  * Reshape a PurchaseOrderDTO from /api/v1/purchase-orders into the legacy shape
  * the GRN form components were built around (items[] with orderedQty/pendingQty).
  */
+// The later of two ISO dates (YYYY-MM-DD compares as text); a missing one gives way to the other.
+const laterDate = (a, b) => {
+  if (!a) return b;
+  if (!b) return a;
+  return a > b ? a : b;
+};
+
 const adaptPO = (po) => {
   if (!po) return null;
   const ref = (po.orderReferences && po.orderReferences[0]) || {};
@@ -47,7 +55,9 @@ const adaptPO = (po) => {
     buyerName: ref.buyerName || po.buyerName || '',
     styleNumber: ref.styleNumber || po.styleNumber || '',
     createdDate: po.poDate,
-    expectedDeliveryDate: po.deliveryDate,
+    // A GRN's invoice and challan dates may run to the revised delivery date, never short of the
+    // original one, as the API's GRNService.receiptWindowEnd allows (UI audit U218).
+    expectedDeliveryDate: laterDate(po.revisedDeliveryDate, po.deliveryDate),
     items: (po.lineItems || []).map((li) => ({
       id: li.id,
       itemId: li.itemId,
@@ -150,8 +160,8 @@ export const getGRNList = async (params = {}) => {
   const apiParams = {
     page: params.page ?? 0,
     size: params.size ?? 100,
-    sort: 'id',
-    direction: 'desc',
+    sort: params.sort ?? 'id',
+    direction: params.direction ?? 'desc',
   };
   if (params.type) apiParams.type = params.type === 'Accessories' ? 'Trims' : params.type;
   if (params.status) apiParams.status = params.status;
@@ -187,9 +197,9 @@ export const getAccessoriesGRN = (id) => fetchGrnById(id);
 // Returns GRNs on the given date whose line items received qty exceeds the PO
 // balance by MORE than the master-data defaultAllowance%. Each returned GRN
 // carries a non-empty offendingLines[] — compliant lines are stripped out.
-// Why UI-side derivation: the existing list/detail endpoints already carry
-// defaultAllowance + balance + receivingQty. A dedicated backend endpoint can
-// replace this later if volumes grow; today the set is small (single-day).
+// GET /grns/allowance-exceptions now does this on the server (U238); the UI-side
+// derivation below stays for an API that does not have it yet, from the list and
+// detail endpoints' defaultAllowance + balance + receivingQty.
 
 const buildFabricOffendingLines = (grn) =>
   (grn.lineItems || []).map((li) => {
@@ -254,18 +264,30 @@ const buildAccessoriesOffendingLines = (grn) =>
 // and will mis-label any mock GRN whose source type is already 'Accessories' as
 // 'Fabric'. Fixing the adapter risks the GRN list screen, so this is surgical.
 const detectGRNCategory = (g) => {
-  if (Array.isArray(g?.items) && g.items.length > 0) return 'Accessories';
+  // adaptGRN gives every GRN a type and copies its line items into `items`, so `items` cannot tell
+  // the two apart: reading it first labelled every fabric receipt Accessories and checked its lines
+  // against the trims rule. The type decides; roll lines are the fallback for a GRN without one.
+  if (g?.type === 'Fabric' || g?.type === 'Accessories') return g.type;
   const hasRollLines = Array.isArray(g?.lineItems)
-    && g.lineItems.some((li) => li && typeof li === 'object' && Array.isArray(li.rolls));
-  if (hasRollLines) return 'Fabric';
-  return g?.type === 'Accessories' ? 'Accessories' : 'Fabric';
+    && g.lineItems.some((li) => li && typeof li === 'object' && Array.isArray(li.rolls) && li.rolls.length > 0);
+  return hasRollLines ? 'Fabric' : 'Accessories';
 };
 
-export const getAllowanceExceedGRNs = async ({ dateStart, dateEnd } = {}) => {
-  if (!dateStart || !dateEnd) return [];
-  const { content } = await getGRNList({ dateStart, dateEnd });
-  // Reversed / Cancelled receipts are dead — never flag them as excess.
-  const live = (content || []).filter((g) => g.status !== 'Reversed' && g.status !== 'Cancelled');
+const ALLOWANCE_PAGE_SIZE = 100;
+
+/** The screen's own derivation from the GRN list, for an API without GET /grns/allowance-exceptions (and the mocks). */
+const deriveAllowanceExceedGRNs = async ({ dateStart, dateEnd }) => {
+  // Every GRN in the range, page by page: one page held only the newest 100, so a busy month missed
+  // the older receipts (U238). The list response carries each GRN's lines.
+  const content = [];
+  for (let page = 0; ; page += 1) {
+    const res = await getGRNList({ dateStart, dateEnd, page, size: ALLOWANCE_PAGE_SIZE });
+    const rows = res.content || [];
+    content.push(...rows);
+    if (rows.length < ALLOWANCE_PAGE_SIZE || content.length >= (Number(res.totalElements) || 0)) break;
+  }
+  // Reversed / Cancelled receipts are dead, and a Draft has not been received yet: never flag them as excess.
+  const live = content.filter((g) => g.status !== 'Reversed' && g.status !== 'Cancelled' && g.status !== 'Draft');
   // If the list endpoint doesn't embed line items (live API), hydrate detail.
   const hydrated = await Promise.all(
     live.map(async (g) => {
@@ -285,6 +307,25 @@ export const getAllowanceExceedGRNs = async ({ dateStart, dateEnd } = {}) => {
       return { ...g, type: category, offendingLines };
     })
     .filter((g) => g.offendingLines.length > 0);
+};
+
+/**
+ * The GRNs dated in the range with lines past their allowance, newest first. The server works them out in one call
+ * (U238), leaving drafts out; an API without that endpoint gets the derivation above, as before.
+ */
+export const getAllowanceExceedGRNs = async ({ dateStart, dateEnd } = {}) => {
+  if (!dateStart || !dateEnd) return [];
+  if (USE_MOCK_INVENTORY_DATA) return deriveAllowanceExceedGRNs({ dateStart, dateEnd });
+  return withEndpointFallback(
+    async (config) => {
+      const response = await axiosInstance.get(`${GRN_ENDPOINT}/allowance-exceptions`, {
+        params: { dateStart, dateEnd }, ...config,
+      });
+      return toAllowanceRows(response.data ?? response);
+    },
+    () => deriveAllowanceExceedGRNs({ dateStart, dateEnd }),
+    'allowance-exceptions',
+  );
 };
 
 export const getPurchaseOrdersForGRN = async () => {
@@ -358,14 +399,6 @@ export const enrichPOWithReceipts = async (po, excludeGrnId = null) => {
     return { ...li, receivedQty: already, pendingQty: pending, fullyReceived: pending <= 0 };
   });
   return { ...po, items };
-};
-
-// Cross-GRN duplicate checks run server-side now. Kept as a no-op for any legacy caller.
-export const getAllGRNsForValidation = async () => {
-  if (import.meta.env.DEV) {
-    console.warn('[inventoryService] getAllGRNsForValidation() is deprecated — server enforces cross-GRN validation.');
-  }
-  return [];
 };
 
 // ─── Variant lookup (real API) ───────────────────────────────────────────────
@@ -527,9 +560,6 @@ export const cancelGRN = async (grnId, reason, version) => {
   return adaptGRN(response.data ?? response);
 };
 
-// PO ↔ GRN status interlock runs server-side inside GRNService.
-export const updatePOStatusFromGRN = async () => { /* no-op — server owns it */ };
-
 // ─── Reversal workflow ─────────────────────────────────────────────────────────
 // Creator requests reversal → manager approves or rejects.
 //   QC_Pending       → (Request) → Pending_Reversal
@@ -578,8 +608,8 @@ const fetchQCList = async (type, params = {}) => {
   const apiParams = {
     page: params.page ?? 0,
     size: params.size ?? 100,
-    sort: 'id',
-    direction: 'desc',
+    sort: params.sort ?? 'id',
+    direction: params.direction ?? 'desc',
     type,
   };
   if (params.status) apiParams.status = params.status;
@@ -631,6 +661,9 @@ export const getTrimsQCById = (id) => fetchQCById(id);
  * Load GRNs in QC_Pending status — the only state in which a QC inspection can
  * be created against a GRN.
  */
+// Far enough back to cover every GRN still waiting for QC, whatever financial year it was received in.
+const QC_PENDING_SINCE = '2000-01-01';
+
 export const getSubmittedGRNsForQC = async (type) => {
   if (USE_MOCK_INVENTORY_DATA) {
     await delay();
@@ -638,8 +671,10 @@ export const getSubmittedGRNsForQC = async (type) => {
     return pool.filter((g) => g.status === 'QC_Pending').map(adaptGRN);
   }
   const apiType = type === 'Accessories' ? 'Trims' : type;
+  // An explicit start date: with none the server keeps to the current financial year, so goods
+  // received in March and still awaiting QC left the picker on 1 April and never reached stock (U219).
   const response = await axiosInstance.get(GRN_ENDPOINT, {
-    params: { type: apiType, status: 'QC_Pending', size: 200 },
+    params: { type: apiType, status: 'QC_Pending', size: 200, dateStart: QC_PENDING_SINCE },
   });
   const data = response.data ?? response;
   return (data.content || []).map(adaptGRN);
@@ -767,12 +802,14 @@ const currentFYWindow = () => {
   return [new Date(startYear, 3, 1), new Date(startYear + 1, 2, 31)];
 };
 
-// Aggregate the flat mock roll list into item-level rows so the mock path
-// surfaces the same shape as the server endpoint. Rolls are nested on each row.
+// Aggregate the flat mock roll list into rows so the mock path surfaces the same shape as the server
+// endpoint: one row per item × variant × GRN (each colour its own row, as the API keys them), rolls nested.
+// A mock roll has no variant id, so its variant code or colour stands for it.
 const aggregateMockFabricRolls = (rolls) => {
   const map = new Map();
   for (const r of rolls) {
-    const key = `${r.itemCode}|${r.grnNumber}`;
+    const variant = r.variantId ?? r.variantCode ?? r.color ?? '';
+    const key = `${r.itemCode}|${variant}|${r.grnNumber}`;
     const entry = map.get(key) || {
       id: key,
       itemCode: r.itemCode,
@@ -790,10 +827,12 @@ const aggregateMockFabricRolls = (rolls) => {
       gsm: r.gsm,
       poLineValue: r.poLineValue,
       totalQty: 0,
+      stockValue: 0,
       rolls: [],
       statuses: new Set(),
     };
     entry.totalQty += Number(r.weight || 0);
+    entry.stockValue += Number(r.weight || 0) * Number(r.unitCost || 0);
     entry.rolls.push({
       rollId: r.rollId,
       rollNumber: r.rollNumber,
@@ -887,6 +926,7 @@ export const getFabricStock = async (params = {}) => {
   };
   if (params.search) apiParams.search = params.search;
   if (params.subCategory) apiParams.subCategory = params.subCategory;
+  if (params.branchId != null) apiParams.branchId = params.branchId;
 
   const response = await axiosInstance.get(STOCK_FABRIC_ENDPOINT, { params: apiParams });
   const data = response.data ?? response;
@@ -915,8 +955,11 @@ export const getAccessoriesStock = async (params = {}) => {
         || (s.supplier || '').toLowerCase().includes(q),
       );
     }
-    // Normalise mock rows to the item-level response shape: add `variants`.
-    const items = filtered.map((r) => ({ ...r, variants: buildMockAccessoryVariants(r) }));
+    // Normalise mock rows to the item-level response shape: add `variants` and the stock value they hold.
+    const items = filtered.map((r) => {
+      const variants = buildMockAccessoryVariants(r);
+      return { ...r, variants, stockValue: variants.reduce((sum, v) => sum + v.lineValue, 0) };
+    });
     return {
       content: items,
       totalElements: items.length,
@@ -935,6 +978,7 @@ export const getAccessoriesStock = async (params = {}) => {
   };
   if (params.search) apiParams.search = params.search;
   if (params.category) apiParams.category = params.category;
+  if (params.branchId != null) apiParams.branchId = params.branchId;
 
   const response = await axiosInstance.get(STOCK_ACCESSORIES_ENDPOINT, { params: apiParams });
   const data = response.data ?? response;
@@ -946,34 +990,6 @@ export const getAccessoriesStock = async (params = {}) => {
     size: data.size ?? apiParams.size,
     stats: data.stats || null,
   };
-};
-
-// ─── ISSUE (mock) ──────────────────────────────────────────────────────────────
-export const getFabricIssueList = async () => { await delay(); return { content: MOCK_FABRIC_ISSUES, totalElements: MOCK_FABRIC_ISSUES.length }; };
-export const getAccessoriesIssueList = async () => { await delay(); return { content: MOCK_ACCESSORIES_ISSUES, totalElements: MOCK_ACCESSORIES_ISSUES.length }; };
-export const getFabricIssueById = async (id) => {
-  await delay(50);
-  return MOCK_FABRIC_ISSUES.find((i) => String(i.id) === String(id)) || null;
-};
-export const getAccessoriesIssueById = async (id) => {
-  await delay(50);
-  return MOCK_ACCESSORIES_ISSUES.find((i) => String(i.id) === String(id)) || null;
-};
-export const getProductionOrders = async () => { await delay(); return MOCK_PRODUCTION_ORDERS; };
-
-// Cutting PO lookup for Fabric Material Issue. The mock already represents the
-// server's filtered response: APPROVED status and not fully issued. When the
-// Cutting PO module's API lands, this function will call the real endpoint and
-// the server will enforce the filter.
-export const getApprovedCuttingPOs = async () => {
-  await delay();
-  return { content: MOCK_APPROVED_CUTTING_POS, totalElements: MOCK_APPROVED_CUTTING_POS.length };
-};
-
-// Work Order lookup for Accessories Material Issue — same pattern.
-export const getApprovedWorkOrders = async () => {
-  await delay();
-  return { content: MOCK_APPROVED_WORK_ORDERS, totalElements: MOCK_APPROVED_WORK_ORDERS.length };
 };
 
 // ─── ADJUSTMENT ───────────────────────────────────────────────────────────────
@@ -1118,32 +1134,10 @@ export const getAdjustableVariants = async ({ categoryId, subCategoryId, itemTyp
   }));
 };
 
-// Mock persistence. Assigns a slash-format adjustmentNumber based on current FY.
-const fyLabel = (date) => {
-  const d = date || new Date();
-  const year = d.getFullYear();
-  const month = d.getMonth() + 1;
-  const startYear = month >= 4 ? year : year - 1;
-  return `${String(startYear).slice(-2)}-${String(startYear + 1).slice(-2)}`;
-};
-
-let _nextAdjId = MOCK_ADJUSTMENTS.length + 1000;
+// A write, so it always goes to the API (the mock flag only covers reads); the server numbers and dates it.
 export const saveAdjustment = async (payload) => {
-  if (!USE_MOCK_INVENTORY_DATA) {
-    const response = await axiosInstance.post(ADJUSTMENT_ENDPOINT, payload);
-    return response.data ?? response;
-  }
-  await delay();
-  _nextAdjId += 1;
-  const today = new Date();
-  const record = {
-    id: _nextAdjId,
-    adjustmentNumber: `ADJ/${fyLabel(today)}/${_nextAdjId}`,
-    adjustmentDate: today.toISOString().slice(0, 10),
-    ...payload,
-  };
-  MOCK_ADJUSTMENTS.unshift(record);
-  return record;
+  const response = await axiosInstance.post(ADJUSTMENT_ENDPOINT, payload);
+  return response.data ?? response;
 };
 
 // ─── DASHBOARD ─────────────────────────────────────────────────────────────────

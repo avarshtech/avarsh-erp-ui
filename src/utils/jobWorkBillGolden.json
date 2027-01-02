@@ -56,5 +56,22 @@
       ],
       "expect": { "invoiceTaxable": 2400, "invoiceGst": 120, "invoiceTotal": 2520, "taxVariance": 0, "deductionTotal": 412.5, "deductionGst": 5.63, "debitNoteTotal": 418.13, "netPayable": 2101.87, "debitPercent": 17.19 }
     }
+  ],
+  "staleDeductions": [
+    {
+      "name": "a rejection charge confirmed at 500 invoiced goes out of date when the invoice is corrected to 480",
+      "poStatus": "COMPLETED",
+      "bill": { "gstRatePercent": 5, "otherCharges": 0, "poOtherCharges": 0 },
+      "line": { "id": 1, "uom": "PIECE", "unitPieces": 1, "unitUnits": 1, "poQty": 500, "issuedQty": 500, "goodQty": 490, "rejectedReceiptQty": 10, "rejectedQcQty": 15, "allowanceQty": 0, "poRate": 4.5, "invoiceUnits": 480 },
+      "deductions": [
+        { "id": 1, "lineId": 1, "type": "REJECTION_CHARGE", "origin": "SYSTEM_PROPOSED", "status": "CONFIRMED", "qty": 25, "rate": 4.5, "amount": 112.5, "basis": 112.5 },
+        { "id": 2, "lineId": 1, "type": "MATERIAL_DAMAGE", "origin": "SYSTEM_PROPOSED", "status": "CONFIRMED", "qty": 25, "rate": 10, "amount": 250, "basis": 25 },
+        { "id": 3, "lineId": 1, "type": "OTHER", "origin": "MANUAL", "status": "CONFIRMED", "qty": null, "rate": null, "amount": 40 }
+      ],
+      "expect": {
+        "staleIds": [1],
+        "reproposed": { "type": "REJECTION_CHARGE", "qty": 5, "rate": 4.5, "amount": 22.5, "status": "PROPOSED", "basis": 22.5 }
+      }
+    }
   ]
 }

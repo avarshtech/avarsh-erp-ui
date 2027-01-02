@@ -1,12 +1,14 @@
 import { memo } from 'react';
-import { Alert, Button, Card, Col, Form, Row, Space, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Card, Col, Form, Popconfirm, Row, Space, Tag, Tooltip, Typography } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import RequirementOrderSelect from '../shared/RequirementOrderSelect';
 import { getCprEligibleOrders } from '../../../services/bom/cutPanel/cutPanelService';
 import StatusTag from '../../../components/StatusTag';
 import { REQUIREMENT_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { getRequirementStatusLabel } from '../../../utils/requirementStatus';
-import { CPR_VAL, CPR_WRN } from '../../../utils/cutPanelConstants';
+import { CPR_RECALC_CONFIRM, CPR_VAL, CPR_WRN } from '../../../utils/cutPanelConstants';
+import { hasApprovedBom } from '../../../utils/cutPanelCalc';
+import { REQUIREMENT_STATUS } from '../../../utils/requirementStatus';
 import CprOrderFacts from './CprOrderFacts';
 import usePaintedWork from '../../../hooks/usePaintedWork';
 
@@ -17,7 +19,7 @@ const { Text } = Typography;
  * order, shown by number). The order locks once the first line is added; everything else is read-only.
  */
 const CprHeaderSection = memo(function CprHeaderSection({
-  doc, order, orders, siblings, editable, onSelectOrder, onRecalculate,
+  doc, order, orders, siblings, editable, onSelectOrder, orderLoading, onRecalculate,
 }) {
   const locked = !editable || doc.lines.length > 0 || Boolean(doc.id);
   // WRN-05: the BOM changed after this requirement last read it (its version is snapshotted on every save)
@@ -36,7 +38,7 @@ const CprHeaderSection = memo(function CprHeaderSection({
                 : (
                   <RequirementOrderSelect
                     id="cpr-order" orders={orders} search={getCprEligibleOrders} selected={order}
-                    value={doc.orderId ?? undefined} onChange={onSelectOrder} disabled={locked}
+                    value={doc.orderId ?? undefined} onChange={onSelectOrder} disabled={locked} loading={orderLoading}
                   />
                 )}
             </Form.Item>
@@ -60,13 +62,21 @@ const CprHeaderSection = memo(function CprHeaderSection({
                 <StatusTag status={doc.status} config={REQUIREMENT_STATUS_CONFIG} getLabel={getRequirementStatusLabel} />
                 {bomRevised && <Tooltip title={CPR_WRN.WRN_05}><Tag color="warning" icon={<WarningOutlined />}>BOM revised</Tag></Tooltip>}
                 {orderRevised && <Tooltip title={CPR_WRN.WRN_06}><Tag color="warning" icon={<WarningOutlined />}>Order revised</Tag></Tooltip>}
-                {orderRevised && editable && <Button size="small" loading={recalculating} onClick={() => runRecalc(onRecalculate)}>Recalculate</Button>}
+                {/* It replaces every manual quantity edit, so it asks first, as the grid toolbar's does */}
+                {orderRevised && editable && (
+                  <Popconfirm {...CPR_RECALC_CONFIRM} onConfirm={() => runRecalc(onRecalculate)}>
+                    <Button size="small" loading={recalculating}>Recalculate</Button>
+                  </Popconfirm>
+                )}
               </Space>
             </Form.Item>
           </Col>
         </Row>
       </Form>
-      {order && !order.bomId && <Alert type="error" showIcon title={CPR_VAL.VAL_02} style={{ marginBottom: 12 }} />}
+      {/* VAL-02 on a draft: an unreleased BOM does not count. A submitted requirement keeps the BOM it was submitted with. */}
+      {order && doc.status === REQUIREMENT_STATUS.DRAFT && !hasApprovedBom(order) && (
+        <Alert type="error" showIcon title={CPR_VAL.VAL_02} style={{ marginBottom: 12 }} />
+      )}
       {siblings.length > 0 && (
         <Alert
           type="info"

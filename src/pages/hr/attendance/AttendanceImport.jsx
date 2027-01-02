@@ -18,9 +18,14 @@ import { takeHandoff } from './attendanceHandoff';
 import { useBranch } from '../../../context/BranchContext';
 import { unitOptions } from '../../../utils/hrLabels';
 import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import PageHeader from '../../../components/PageHeader';
 
 const { Text } = Typography;
+
+/** A row that would be written: somebody typed a status into it, or a file supplied one. */
+const isPending = (r) => r.status && (r._dirty || r._fromFile);
 
 /**
  * Marking attendance and importing it, on one screen.
@@ -97,15 +102,30 @@ const AttendanceImport = () => {
    * scope went with it and the grid came up on today's date with nothing in it.</p>
    */
   const pickUnit = useCallback((next) => {
-    setUnitId(next);
-    setRowsByKey(new Map());
-    setIssuesByKey(new Map());
-    setParseStats(null);
-    setEmployeeId(undefined);
-    setSearch('');
-    setOnlyAttention(false);
-    setScope('DATE');
-  }, [setRowsByKey, setIssuesByKey]);
+    const apply = () => {
+      setUnitId(next);
+      setRowsByKey(new Map());
+      setIssuesByKey(new Map());
+      setParseStats(null);
+      setEmployeeId(undefined);
+      setSearch('');
+      setOnlyAttention(false);
+      setScope('DATE');
+    };
+    // Asked, not done quietly: emptying the set throws away a month somebody may have spent
+    // twenty minutes correcting. Cancelling leaves the picker on the unit it was showing,
+    // because its value is the unit and nothing changed it.
+    const unsaved = [...rowsByKey.values()].filter(isPending).length;
+    if (!unsaved) { apply(); return; }
+    modal.confirm({
+      title: 'Discard what is on screen?',
+      content: `${unsaved} row(s) here have not been saved. Changing the unit clears them, `
+        + 'because an employee of one unit cannot be marked under another.',
+      okText: 'Discard',
+      okButtonProps: { danger: true },
+      onOk: apply,
+    });
+  }, [rowsByKey, modal, setRowsByKey, setIssuesByKey]);
 
   /** The span the scope covers: one date, or one employee's period. */
   const span = useMemo(() => {
@@ -247,18 +267,19 @@ const AttendanceImport = () => {
           message.success(entry.isLocked ? `${entry.label} reopened` : `${entry.label} locked`);
           fetchLocks();
         } catch (err) {
-          message.error(err?.response?.data?.message
-            || `Could not ${entry.isLocked ? 'reopen' : 'lock'} the period`);
+          toastUnlessHandled(message, err,
+            `Could not ${entry.isLocked ? 'reopen' : 'lock'} the period`);
         }
       },
     });
   }, [unitId, modal, message, fetchLocks]);
 
   /** What will be written: a day with a status that somebody typed or a file supplied. */
-  const pending = useMemo(
-    () => [...rowsByKey.values()].filter((r) => r.status && (r._dirty || r._fromFile)),
-    [rowsByKey],
-  );
+  const pending = useMemo(() => [...rowsByKey.values()].filter(isPending), [rowsByKey]);
+
+  // Leaving the screen with corrections still held asks first. They live in memory only:
+  // nothing here has reached attendance until Save.
+  useUnsavedChanges(pending.length > 0);
 
   const handleSave = useCallback(async () => {
     if (!pending.length) return;

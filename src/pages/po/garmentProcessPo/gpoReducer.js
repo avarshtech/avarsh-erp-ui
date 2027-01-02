@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { JW_PO_STATUS as S } from '../../../utils/jobWorkPoStatus';
+import { withLastRates } from '../../../utils/garmentProcessPoCalc';
 
 /**
  * Screen state of a Garment Process PO: the document, whether it has unsaved changes, and
@@ -45,6 +46,8 @@ export const gpoReducer = (state, action) => {
       return withLines(state, (lines) => lines.map((l) => (l.key === action.key ? { ...l, ...action.patch } : l)));
     case 'LINES_SET':
       return withLines(state, () => action.lines);
+    case 'LAST_RATES': // a picked vendor's last rates, by UOM: only rates still empty take them
+      return withLines(state, (lines) => withLastRates(lines, action.byKey));
     case 'LINES_REMOVED': {
       const keys = new Set(action.keys);
       const next = withLines(state, (lines) => lines.filter((l) => !keys.has(l.key)));

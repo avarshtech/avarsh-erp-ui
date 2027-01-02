@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   App, Form, InputNumber, Modal, Segmented, Switch,
 } from 'antd';
@@ -10,13 +10,14 @@ const MANDATORY = ['A01', 'A24'];
 /** Edits one milestone in a DRAFT template; plans already generated keep their version (FR-12.2). */
 const TemplateActivityModal = ({ templateId, activity, onClose, onSaved }) => {
   const { message } = App.useApp();
-  const [form] = Form.useForm();
+  // The Form makes its own instance each time the dialog opens. One kept here would hand the next opening the values of the first.
+  const form = useRef(null);
   const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     let values;
     try {
-      values = await form.validateFields();
+      values = await form.current.validateFields();
     } catch {
       return;
     }
@@ -35,7 +36,7 @@ const TemplateActivityModal = ({ templateId, activity, onClose, onSaved }) => {
   const mandatory = activity && MANDATORY.includes(activity.code);
   return (
     <Modal open={!!activity} title={activity ? `${activity.code} · ${activity.name}` : ''} okText="Save to draft" onOk={submit} onCancel={onClose} confirmLoading={saving} destroyOnHidden>
-      <Form form={form} layout="vertical" preserve={false} initialValues={activity || undefined}>
+      <Form ref={form} layout="vertical" preserve={false} initialValues={activity || undefined}>
         <Form.Item name="included" label="Planned for this template's orders" valuePropName="checked" tooltip={mandatory ? 'Order confirmed and Dispatch are always planned' : undefined}>
           <Switch disabled={mandatory} />
         </Form.Item>

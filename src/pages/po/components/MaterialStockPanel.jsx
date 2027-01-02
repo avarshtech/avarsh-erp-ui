@@ -2,6 +2,7 @@ import { useMemo, useEffect, useCallback } from 'react';
 import { Table, Tag, Typography, Alert, InputNumber, Tooltip } from 'antd';
 import EmptyState from '../../../components/EmptyState';
 import { numericInputProps } from '../../../utils/inputHelpers';
+import { formatCount, formatDate } from '../../../utils/formatters';
 
 const { Text } = Typography;
 
@@ -16,7 +17,7 @@ const reqUom = (r) => r.reqUom || stockUom(r);
 const Uom = ({ children }) => (children
   ? <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>{children}</Text>
   : null);
-const qty = (v, uom) => <span style={{ whiteSpace: 'nowrap' }}>{(v || 0).toLocaleString('en-IN')}<Uom>{uom}</Uom></span>;
+const qty = (v, uom) => <span style={{ whiteSpace: 'nowrap' }}>{formatCount(v)}<Uom>{uom}</Uom></span>;
 // Stock is this item AND variant (another colour of the item is not this line's stock)
 const hint = (label, text) => <Tooltip title={text}><span style={{ borderBottom: '1px dotted' }}>{label}</span></Tooltip>;
 const STALE_MS = 48 * 60 * 60 * 1000;
@@ -25,12 +26,14 @@ const STALE_MS = 48 * 60 * 60 * 1000;
 const LOAD_TS = Date.now();
 
 // Oldest GRN across rows + whether it's stale. Module-level so the date math is not
-// analyzed as an impure render call (mirrors the fmtDate helper pattern).
+// analyzed as an impure render call (mirrors the fmtDate helper pattern). lastGrnAt is a
+// date, so it is shown as one (U185).
 const computeGrn = (rows) => {
-  const ts = rows.map((r) => r.lastGrnAt).filter(Boolean).map((d) => new Date(d).getTime());
+  const dates = rows.map((r) => r.lastGrnAt).filter(Boolean);
+  const ts = dates.map((d) => new Date(d).getTime());
   if (!ts.length) return { label: '—', stale: false };
   const oldest = Math.min(...ts);
-  return { label: new Date(oldest).toLocaleString('en-GB'), stale: (LOAD_TS - oldest) > STALE_MS };
+  return { label: formatDate(dates[ts.indexOf(oldest)]), stale: (LOAD_TS - oldest) > STALE_MS };
 };
 
 /**
@@ -64,6 +67,11 @@ const MaterialStockPanel = ({ rows = [], materialType = 'fabric', loading = fals
     { title: 'PO No', dataIndex: 'poNumber', width: 150, render: (v) => v || '—' },
     { title: 'Req / Garment', dataIndex: 'bomPerPc', width: 120, align: 'right',
       render: (v, r) => <Text type="secondary">{(v || 0).toFixed(3)}<Uom>{perPcUom(r)}</Uom></Text> },
+    // Each row's requirement is for its own pieces: a colour's fabric line for that colour's (B3)
+    ...(materialType === 'fabric'
+      ? [{ title: hint('Pcs', "The pieces this line is required for: the PO's pieces of the colour this fabric is, or every piece"),
+        dataIndex: 'plannedQty', width: 90, align: 'right', render: (v) => (v == null ? '—' : formatCount(v)) }]
+      : []),
     { title: 'BOM Req', dataIndex: 'bomRequired', width: 120, align: 'right', render: (v, r) => qty(v, reqUom(r)) },
     ...(materialType === 'fabric'
       ? [{ title: 'CAD Req', dataIndex: 'cadRequired', width: 120, align: 'right', render: (v, r) => qty(v, reqUom(r)) }]
@@ -78,13 +86,13 @@ const MaterialStockPanel = ({ rows = [], materialType = 'fabric', loading = fals
     { title: hint('Allocated', 'Reserved by other production POs: in full for this order, and for another order only what its own stock does not cover'),
       dataIndex: 'allocated', width: 140, align: 'right',
       render: (v, r) => (allocatedEditable
-        ? <InputNumber name={`allocated-${r.key}`} size="small" min={0} value={v} onChange={(val) => handleAllocated(r.key, val)} style={{ width: 120 }} suffix={stockUom(r)} {...numericInputProps} />
+        ? <InputNumber name={`allocated-${r.key}`} aria-label={`Allocated ${r.variantCode || r.itemCode}`} size="small" min={0} value={v} onChange={(val) => handleAllocated(r.key, val)} style={{ width: 120 }} suffix={stockUom(r)} {...numericInputProps} />
         : qty(v, stockUom(r))) },
     { title: 'Available', dataIndex: 'availableBalance', width: 150, align: 'right', render: (v, r) => <Text strong>{qty(v, stockUom(r))}</Text> },
     { title: 'Shortage / Surplus', dataIndex: 'shortageSurplus', width: 160, align: 'right',
       render: (v, r) => (
         <Tag color={v < 0 ? 'red' : 'green'}>
-          {v < 0 ? '▼ ' : '▲ '}{Math.abs(v || 0).toLocaleString('en-IN')} {stockUom(r)}
+          {v < 0 ? '▼ ' : '▲ '}{formatCount(Math.abs(v || 0))} {stockUom(r)}
         </Tag>
       ) },
   ], [materialType, allocatedEditable, handleAllocated]);

@@ -29,7 +29,7 @@ export const isSystemTemplateId = (id) => String(id ?? '').startsWith('SYSTEM-')
  * can never be silently dropped on save.
  */
 export const LAYOUT_KEYS = [
-  'identity', 'headerFields', 'addressBlocks', 'textBlocks', 'columns', 'sizeSet',
+  'identity', 'headerFields', 'addressBlocks', 'textBlocks', 'columns',
   'packingTypesAllowed', 'sheets', 'invoiceHeader', 'invoiceColumns', 'invoiceLineGrain',
   'charges', 'igst', 'bankBlock', 'ediAccounts', 'declarations', 'annexeSheets', 'series',
   'stickerLayout', 'formatting', 'printWeights', 'printDimensions', 'mandatoryForSubmit', 'mandatoryForDocGen',
@@ -101,7 +101,6 @@ export const SYSTEM_TEMPLATES = {
       { key: 'consignee', label: 'Consignee', binding: 'shipment.consignee.block' },
     ],
     textBlocks: [],
-    sizeSet: { source: 'ORDER_PRESET', fixedSizes: null, hideEmptySizeColumns: true },
     packingTypesAllowed: Object.values(PACKING_TYPE),
     columns: STANDARD_PL_COLUMNS,
     sheets: [
@@ -143,8 +142,6 @@ export const SYSTEM_TEMPLATES = {
       // members, so it can never be a grouping key.
       groupBy: ['styleNo', 'colourKey'],
       descriptionTemplate: '{{style.garmentName}} — {{row.styleNo}} — {{row.colorName}}',
-      rateSource: 'ORDER_SIZE_PRICE',
-      hsCodeSource: 'HS_MASTER_CATEGORY',
       showPackagingAttributes: false,
       materialRows: null,
     },

@@ -81,6 +81,20 @@ export const getPurchaseOrderById = async (id) => {
 };
 
 /**
+ * What a PO naming these orders may buy: the variants and items on their BOMs, and the orders whose BOM
+ * lists nothing yet. A save is held to the same scope.
+ * @param {number[]} orderIds
+ * @returns {Promise<{variantIds: number[], itemIds: number[], ordersWithoutBom: string[]}>}
+ */
+export const getPoBomScope = async (orderIds, config = {}) => {
+  const response = await axiosInstance.get(`${ENDPOINTS.PURCHASE_ORDERS}/bom-scope`, {
+    ...config,
+    params: { orderIds: orderIds.join(',') },
+  });
+  return response.data;
+};
+
+/**
  * Create a new purchase order
  * @param {Object} poData - Purchase order data
  * @returns {Promise<Object>} Created purchase order
@@ -286,25 +300,6 @@ export const reorderStages = async (lineItemId, stages) => {
   return response.data;
 };
 
-// ==================== E-WAY BILL ====================
-
-const EWAY_BILL_ENDPOINT = '/eway-bill';
-
-export const generateEwayBill = async (data) => {
-  const response = await axiosInstance.post(`${EWAY_BILL_ENDPOINT}/generate`, data);
-  return response.data;
-};
-
-export const cancelEwayBill = async (data) => {
-  const response = await axiosInstance.post(`${EWAY_BILL_ENDPOINT}/cancel`, data);
-  return response.data;
-};
-
-export const rejectEwayBill = async (data) => {
-  const response = await axiosInstance.post(`${EWAY_BILL_ENDPOINT}/reject`, data);
-  return response.data;
-};
-
 export default {
   getPurchaseOrders,
   searchPurchaseOrders,
@@ -319,7 +314,4 @@ export default {
   updateStageCompletion,
   addStagesToLineItem,
   reorderStages,
-  generateEwayBill,
-  cancelEwayBill,
-  rejectEwayBill,
 };

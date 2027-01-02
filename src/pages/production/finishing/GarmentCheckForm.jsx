@@ -9,6 +9,7 @@ import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import { listProcessIssues, getGarmentCheck, saveGarmentCheck } from '../../../services/production/finishingService';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { buildGarmentCheckRowColumns, garmentCheckNo } from './garmentCheckColumns';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const BACK = '/production/finishing?tab=external-process';
 const FieldLabel = ({ children }) => (
@@ -117,7 +118,7 @@ const GarmentCheckForm = () => {
           </div>
           <div>
             <FieldLabel>Check date</FieldLabel>
-            <DatePicker format="DD-MMM-YYYY" allowClear={false} value={dayjs(check.checkDate)}
+            <DatePicker format={DATE_INPUT_FORMATS} allowClear={false} value={dayjs(check.checkDate)}
               onChange={(d) => patch({ checkDate: d.format('YYYY-MM-DD') })} />
           </div>
           <div>

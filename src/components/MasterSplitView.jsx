@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Row, Col, Card, Button, Table, Typography, Input, Drawer } from 'antd';
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { App, Row, Col, Card, Button, Table, Typography, Input, Drawer } from 'antd';
+import { PlusOutlined, SearchOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import { useTheme } from '../context/ThemeContext';
 import useResponsive from '../hooks/useResponsive';
 import { useMasterAssistant } from '../pages/master/genie/masterGenieContext';
@@ -23,19 +23,47 @@ const MasterSplitView = ({
   rowKey = "id",
   searchPlaceholder = "Search...",
   onSearch,
+  searchFilter,
   assistant,
   orderBy,
+  isDirty = false,
 }) => {
+  const { modal } = App.useApp();
   const [searchText, setSearchText] = useState('');
+  // Opt-in: a master that passes its unsaved-changes flag gets a confirm before a row click or Add replaces
+  // the open form, which used to drop the edits without a word (U299). Laya's own open/close is not asked.
+  const confirmDiscard = (proceed) => {
+    if (!isDirty) { proceed(); return; }
+    modal.confirm({
+      title: 'Unsaved Changes',
+      icon: <ExclamationCircleOutlined />,
+      content: 'You have unsaved changes in the open form that will be lost. Do you want to continue?',
+      okText: 'Discard',
+      okType: 'danger',
+      cancelText: 'Stay',
+      onOk: proceed,
+    });
+  };
   const search = (text) => { setSearchText(text); onSearch?.(text); };
+  // Opt-in filtering here: a master that passes `searchFilter(record, query)` (query is the
+  // search text in lower case) hands over all its rows, and the search box's text is applied
+  // to whatever rows it has now. A master that filtered in its own state reset to every row
+  // after a save or delete while the box still showed the search (U300). `onSearch` still
+  // tells a master that filters itself (or on the server) about each change.
   // Opt-in stable order for masters whose API returns rows without an ORDER BY: PostgreSQL
   // writes an updated row elsewhere, so an edit would otherwise move it in the list.
   // orderBy names an immutable numeric key (normally the id); masters that have a defined
   // order of their own (sort order, name, slab ladder) leave it unset.
   const rows = useMemo(() => {
-    if (!orderBy || !Array.isArray(data)) return data;
-    return [...data].sort((a, b) => (a?.[orderBy] ?? 0) - (b?.[orderBy] ?? 0));
-  }, [data, orderBy]);
+    if (!Array.isArray(data)) return data;
+    let out = data;
+    if (searchFilter && searchText) {
+      const query = searchText.toLowerCase();
+      out = out.filter((record) => searchFilter(record, query));
+    }
+    if (!orderBy) return out;
+    return [...out].sort((a, b) => (a?.[orderBy] ?? 0) - (b?.[orderBy] ?? 0));
+  }, [data, searchFilter, searchText, orderBy]);
   // Laya AI on the Master Data page: `assistant` = { form, markDirty, fillable?, refresh? }.
   useMasterAssistant(assistant ? {
     rows, columns, searchText, search,
@@ -81,7 +109,7 @@ const MasterSplitView = ({
           style={{ flex: '1 1 180px', maxWidth: 280, minWidth: 0 }}
         />
         {onAdd && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={onAdd} style={{ flexShrink: 0 }} data-laya="add">
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => confirmDiscard(onAdd)} style={{ flexShrink: 0 }} data-laya="add">
             {addLabel}
           </Button>
         )}
@@ -97,7 +125,14 @@ const MasterSplitView = ({
           size="middle"
           scroll={{ x: 'max-content' }}
           onRow={(record) => ({
-            onClick: () => onSelectRow(record),
+            onClick: () => confirmDiscard(() => onSelectRow(record)),
+            // A row opens from the keyboard too: Tab to it, then Enter or Space
+            tabIndex: 0,
+            onKeyDown: (e) => {
+              if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+              e.preventDefault();
+              confirmDiscard(() => onSelectRow(record));
+            },
             style: {
               cursor: 'pointer',
               backgroundColor: record[rowKey] === selectedId ? selectedBg : 'transparent'
@@ -106,7 +141,7 @@ const MasterSplitView = ({
         />
       </div>
       <div style={{ padding: '8px 16px', borderTop: `1px solid ${borderColor}`, textAlign: 'right', color: textMutedColor }}>
-         Total: {data.length}
+         Total: {rows.length}
       </div>
     </Card>
   );

@@ -15,7 +15,8 @@ export const useTwinRefresh = ({ load, reset, branchKey, ready }) => {
   useEffect(() => {
     if (!ready) return undefined;
     reset();
-    load(ALL_TIERS);
+    // The two tiers separately: the floor is drawn as soon as the fast sources answer, and the slow ones fill in
+    ALL_TIERS.forEach((tier) => load([tier]));
     const fast = setInterval(() => { if (!document.hidden) load(['fast']); }, TIER_MS.fast);
     const slow = setInterval(() => { if (!document.hidden) load(['slow']); }, TIER_MS.slow);
     return () => {

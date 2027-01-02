@@ -7,8 +7,20 @@ import useSewingMasters from '../../../hooks/useSewingMasters';
 import { getActiveParts } from '../../../services/master/partsService';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveReplacement } from '../../../services/production/sewingService';
+import { incompleteRowMessage, rowComplete } from '../shared/incompleteRows';
+import { rowKeyOf, withRowKey, withoutRowKeys } from '../shared/rowKeys';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
-const blankPart = () => ({ size: null, serialNo: '', partId: null, reason: null, pieces: null });
+const blankPart = () => withRowKey({ size: null, serialNo: '', partId: null, reason: null, pieces: null });
+
+/** What a rejected part needs before it can go to cutting; the bundle serial is optional. */
+const PART_FIELDS = [
+  { key: 'size', label: 'size' },
+  { key: 'serialNo', label: 'serial / bundle #', optional: true },
+  { key: 'partId', label: 'part' },
+  { key: 'reason', label: 'damage reason' },
+  { key: 'pieces', label: 'pieces', filled: (v) => Number(v) > 0 },
+];
 
 /** PRD 4.8 — raise a parts replacement request to cutting for rejected pieces. */
 const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
@@ -32,7 +44,7 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
     if (!open || partOptions.length) return;
     getActiveParts()
       .then((parts) => setPartOptions(parts.map((p) => ({ value: p.id, label: p.partName }))))
-      .catch(() => message.error('Failed to load the parts master'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load the parts master'));
   }, [open, partOptions.length, message]);
 
   const setPart = useCallback((idx, field, val) => {
@@ -83,7 +95,10 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
 
   const handleSave = async () => {
     if (!orderId) return message.warning('Select the order');
-    const valid = parts.filter((p) => p.size && p.partId && p.reason && p.pieces > 0);
+    // A half-filled row is refused and named rather than dropped; a row nothing was entered in is left out
+    const incomplete = incompleteRowMessage(parts, PART_FIELDS);
+    if (incomplete) return message.warning(incomplete);
+    const valid = parts.filter((p) => rowComplete(p, PART_FIELDS));
     if (!valid.length) return message.warning('Add at least one rejected part');
     setSaving(true);
     try {
@@ -92,13 +107,13 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
         lineId,
         requestDate: dayjs().format('YYYY-MM-DD'),
         requestedBy: requestedBy || null,
-        parts: valid,
+        parts: withoutRowKeys(valid),
       });
       message.success(`${saved.requestNo} sent to cutting — ${saved.totalPieces} pcs`);
       setParts([]); setOrderId(null); setLineId(null); setRequestedBy('');
       onSaved();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save the request');
+      toastUnlessHandled(message, e, 'Failed to save the request');
     } finally { setSaving(false); }
   };
 
@@ -133,7 +148,7 @@ const PartsReplacementDrawer = ({ open, orders, onClose, onSaved }) => {
           Add Rejected Part
         </Button>
       </Space>
-      <Table rowKey={(r) => parts.indexOf(r)} size="small" columns={columns} dataSource={parts} pagination={false}
+      <Table rowKey={rowKeyOf} size="small" columns={columns} dataSource={parts} pagination={false}
         locale={{ emptyText: 'Log each rejected piece with its bundle serial for traceability' }} />
     </Drawer>
   );

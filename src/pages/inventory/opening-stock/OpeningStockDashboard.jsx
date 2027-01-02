@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   App, Card, Table, Tag, Button, Space, Typography, Row, Col, Statistic, Alert, Tabs,
@@ -19,6 +19,8 @@ import {
 import { hasPermission } from '../../../utils/permissions';
 import { useBranch } from '../../../context/BranchContext';
 import { useBranchColumn } from '../../../components/branch/BranchField';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import rowViewColumn from '../rowViewColumn';
 
 const { Text } = Typography;
 
@@ -55,7 +57,7 @@ const OpeningStockDashboard = () => {
     try {
       setStatus(await getOpeningStockStatus());
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to load status');
+      toastUnlessHandled(message, err, 'Failed to load status');
     } finally {
       setLoadingStatus(false);
     }
@@ -72,7 +74,7 @@ const OpeningStockDashboard = () => {
       setBatches(res.content || []);
       setTotal(res.totalElements || 0);
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to load batches');
+      toastUnlessHandled(message, err, 'Failed to load batches');
     } finally {
       setLoadingBatches(false);
     }
@@ -85,7 +87,12 @@ const OpeningStockDashboard = () => {
   // all ops via the isAdminRole() bypass in permissions.js.
   const canAddBatch = hasPermission('opening-stock', 'add');
 
-  const columns = [
+  const openBatch = useCallback(
+    (record) => navigate(`/inventory/opening-stock/${record.batchType.toLowerCase()}/${record.id}`),
+    [navigate],
+  );
+
+  const columns = useMemo(() => [
     { title: 'Batch #', dataIndex: 'batchNumber', width: 140, render: (v) => <Text strong>{v}</Text> },
     { title: 'Type', dataIndex: 'batchType', width: 120,
       render: (v) => <Tag color={v === 'FABRIC' ? 'blue' : 'purple'}>{v}</Tag> },
@@ -103,7 +110,8 @@ const OpeningStockDashboard = () => {
       render: (v) => v ? dayjs(v).format('DD-MMM-YYYY HH:mm') : '—' },
     { title: 'By', dataIndex: 'createdByName', width: 120,
       render: (v) => v || '—' },
-  ];
+    rowViewColumn(openBatch, (r) => r.batchNumber),
+  ], [branchColumn, openBatch]);
 
   return (
     <div className="animate-fade-in-up">
@@ -197,9 +205,9 @@ const OpeningStockDashboard = () => {
           }}
           onRow={(record) => ({
             style: { cursor: 'pointer' },
-            onClick: () => navigate(`/inventory/opening-stock/${record.batchType.toLowerCase()}/${record.id}`),
+            onClick: () => openBatch(record),
           })}
-          scroll={{ x: 1100 }}
+          scroll={{ x: 1190 }}
         />
       </Card>
     </div>

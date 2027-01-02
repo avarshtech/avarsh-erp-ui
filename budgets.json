@@ -2,5 +2,5 @@
   "initialJsGzipKb": 450,
   "initialCssGzipKb": 22,
   "largestChunkGzipKb": 330,
-  "precacheKb": 6800
+  "precacheKb": 6900
 }

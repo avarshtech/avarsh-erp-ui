@@ -641,7 +641,7 @@ grep -n "overlayStyle\|overlayInnerStyle\|overlayClassName" <file>  # → styles
 grep -n "bodyStyle\|headStyle\|headerStyle\|footerStyle\|maskStyle" <file>  # → styles.*
 grep -n "dropdownRender\|onDropdownVisibleChange" <file>  # → popupRender / onOpenChange
 grep -n "dropdownClassName\|popupClassName" <file>        # → classNames.popup.root (BOTH are deprecated)
-grep -n "addonAfter\|addonBefore" <file>   # → InputNumber only: suffix= / prefix=
+grep -n "addonAfter\|addonBefore" <file>   # → Input and InputNumber: suffix= / prefix=, or Space.Compact
 grep -n "iconPosition" <file>      # → Button: iconPlacement=
 grep -n "tabPosition" <file>       # → Tabs: tabPlacement=
 grep -n "<List\b\|List\.Item" <file>   # → List itself is deprecated (6.2.2): plain ul/li or a Table

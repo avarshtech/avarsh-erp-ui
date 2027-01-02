@@ -5,6 +5,7 @@ import { FormSelect } from '../../../components/form';
 import { getActiveProcesses } from '../../../services/master/processService';
 import { getProcessWorkOrders, getProcessVendors, createProcessIssue } from '../../../services/production/finishingService';
 import GarmentIssueFromPo from './GarmentIssueFromPo';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const EMPTY_PO = { jobWorkPoId: null, qty: {} };
 
@@ -119,10 +120,10 @@ const GarmentIssueDrawer = ({ open, onClose, onSaved }) => {
                   filterOption={(input, option) => option.value.toLowerCase().includes(input.toLowerCase())} />
               </Form.Item>
               <Form.Item name="issueDate" label="Issue Date" rules={[{ required: true, message: 'Issue date is required' }]}>
-                <DatePicker format="DD-MMM-YYYY" />
+                <DatePicker format={DATE_INPUT_FORMATS} />
               </Form.Item>
               <Form.Item name="expectedReturnDate" label="Due Back">
-                <DatePicker format="DD-MMM-YYYY" />
+                <DatePicker format={DATE_INPUT_FORMATS} />
               </Form.Item>
             </>
           )}

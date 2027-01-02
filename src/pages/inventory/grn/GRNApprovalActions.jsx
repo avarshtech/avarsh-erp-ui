@@ -19,6 +19,7 @@ import {
   canRequestGRNReversal,
   canApproveGRNReversal,
 } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /**
  * GRN approval action buttons — renders in the GRN view modal footer.
@@ -63,7 +64,7 @@ const GRNApprovalActions = ({ grn, onUpdated }) => {
       onUpdated?.(updated);
       closeAction();
     } catch (err) {
-      message.error(err?.response?.data?.message || err?.message || 'Action failed');
+      toastUnlessHandled(message, err, 'Action failed');
     } finally { setBusy(false); }
   };
 
@@ -147,7 +148,7 @@ const GRNApprovalActions = ({ grn, onUpdated }) => {
 
   // After an engine decision the GRN status changed server-side — refetch it
   const refreshGrn = async () => {
-    try { onUpdated?.(await getFabricGRN(grn.id)); } catch { /* parent keeps stale copy */ }
+    try { onUpdated?.(await getFabricGRN(grn.id)); } catch { onUpdated?.(null); }
   };
 
   return (

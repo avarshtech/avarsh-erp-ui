@@ -7,13 +7,16 @@ import StatusTag from '../../../components/StatusTag';
 import { ActionButton } from '../../../components/buttons';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 import {
   EXPDOC_MODULE, INCOTERMS, SHIPMENT_STATUS, SHIPMENT_STATUS_LABELS,
 } from '../../../utils/expDocConstants';
 import { SHIPMENT_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { useStore } from '../../../context/StoreContext';
 import { getBuyers } from '../../../services/master/buyerService';
-import { getShipment, createShipment, updateShipment } from '../../../services/expdoc/expDocService';
+import {
+  getShipment, createShipment, updateShipment, reopenShipment,
+} from '../../../services/expdoc/expDocService';
 import { notifyValueOf } from './shipmentParties';
 import { savedTicksOf } from './shipmentPos';
 import useShipmentParties from './useShipmentParties';
@@ -46,7 +49,9 @@ const valuesOf = (shipment) => {
  * The consignee is the buyer itself, read from the real buyer master; the notify
  * party is that buyer's bank or one of its shipping locations (useShipmentParties).
  * The form sends ids and the server builds what prints. A CLOSED shipment opens
- * read-only: every document on it is released.
+ * read-only: it has its invoice and every document on it is released. Whoever may
+ * update shipments can reopen it from its banner, for a correction its documents
+ * do not make.
  */
 const ShipmentForm = () => {
   const { id } = useParams();
@@ -66,6 +71,8 @@ const ShipmentForm = () => {
   const canUpdate = hasPermission(EXPDOC_MODULE.SHIPMENTS, isEdit || record ? 'update' : 'add');
   const isClosed = record?.status === SHIPMENT_STATUS.CLOSED;
   const canEdit = canUpdate && !isClosed;
+  // A closed shipment is a saved one, so this is export-shipments:update
+  const canReopen = canUpdate && isClosed;
   // Documents raised against the shipment name its consignee, so it is fixed once there are any
   const consigneeLocked = Boolean(record) && (record.packingListCount || 0) + (record.invoiceCount || 0) > 0;
 
@@ -174,6 +181,23 @@ const ShipmentForm = () => {
     }
   }, [form, message, isEdit, id, record, partiesPayload, navigate, clearDirty, reloadBuyers]);
 
+  // Decision 7's remedy: the server puts a closed shipment back to OPEN, and the form adopts it as it does a save
+  const handleReopen = useCallback(async () => {
+    setSaving(true);
+    try {
+      const reopened = await reopenShipment(record);
+      setRecord(reopened);
+      form.setFieldsValue(valuesOf(reopened));
+      setIsDirty(false);
+      clearDirty();
+      message.success(`${reopened.shipmentNo} reopened.`);
+    } catch (e) {
+      toastUnlessHandled(message, e, 'The shipment could not be reopened');
+    } finally {
+      setSaving(false);
+    }
+  }, [form, message, record, clearDirty]);
+
   if (loadError) {
     return (
       <Result
@@ -214,8 +238,11 @@ const ShipmentForm = () => {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          title="Closed: every packing list and invoice on this shipment is released"
+          title="Closed: it has its invoice, and every packing list and invoice on it is released"
           description="It opens for editing again when one of them is cancelled or revised."
+          action={canReopen ? (
+            <ActionButton action="undo" text="Reopen" size="small" loading={saving} onClick={handleReopen} />
+          ) : undefined}
         />
       )}
 

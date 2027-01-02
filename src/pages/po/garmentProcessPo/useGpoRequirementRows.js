@@ -15,7 +15,11 @@ const useGpoRequirementRows = ({ enabled, refresh }) => {
   useEffect(() => {
     if (!key) return undefined;
     let alive = true;
-    gpoRequirementRows().then((rows) => { if (alive) setState({ key, rows }); }).catch(() => {});
+    // A failed read is recorded as an empty answer, as useGpoRequirementCells does: the picker stops loading and the
+    // interceptor has said why (U178)
+    gpoRequirementRows()
+      .then((rows) => { if (alive) setState({ key, rows }); })
+      .catch(() => { if (alive) setState({ key, rows: NONE }); });
     return () => { alive = false; };
   }, [key]);
 

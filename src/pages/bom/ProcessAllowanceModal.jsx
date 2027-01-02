@@ -1,8 +1,9 @@
 import { Modal, Table, InputNumber, Typography, Space, Tag, Button, Tooltip, Row, Col, Card, Select } from 'antd';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { HolderOutlined } from '@ant-design/icons';
+import { HolderOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
 import { numericInputProps } from '../../utils/inputHelpers';
-import { calcPurchaseQty, calcPurchaseWidth, CONSUMPTION_MODE, buildOrderQtyGrid, calcMatrixTotal } from '../../utils/bomConstants';
+import { formatAmount } from '../../utils/formatters';
+import { calcPurchaseQty, calcPurchaseWidth, CONSUMPTION_MODE, buildOrderQtyGrid, calcMatrixTotal, variantPurchaseWidths } from '../../utils/bomConstants';
 
 const { Text } = Typography;
 
@@ -33,8 +34,10 @@ const ProcessAllowanceModal = ({
   const [qfValues, setQfValues] = useState({}); // { processId: { val, scope, field } }
   const isMatrix = consumptionMode === CONSUMPTION_MODE.SIZE_WISE || consumptionMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
 
+  // Rebuild the rows on every open, even for an empty list: the modal stays mounted between
+  // lines, so keeping the old rows would show (and Apply) the previous line's allowances.
   useEffect(() => {
-    if (open && processes.length > 0) {
+    if (open) {
       setRows(
         processes.map((p, idx) => ({
           processId: p.id,
@@ -103,6 +106,18 @@ const ProcessAllowanceModal = ({
     dragOverItem.current = null;
   }, []);
 
+  /** Moves a process one place earlier (-1) or later (+1) in the series: the keyboard's way to reorder. */
+  const moveRow = (idx, delta) => {
+    setRows((prev) => {
+      const to = idx + delta;
+      if (to < 0 || to >= prev.length) return prev;
+      const updated = [...prev];
+      const [moved] = updated.splice(idx, 1);
+      updated.splice(to, 0, moved);
+      return updated.map((r, i) => ({ ...r, sortOrder: i }));
+    });
+  };
+
   // Aggregate allowances across all processes
   const totalShrinkage = rows.reduce((s, r) => s + (Number(r.shrinkageInches) || 0), 0);
   const totalLossPercent = rows.reduce((s, r) => s + (Number(r.processLossPercent) || 0), 0);
@@ -110,6 +125,11 @@ const ProcessAllowanceModal = ({
   const totalShipmentPercent = rows.reduce((s, r) => s + (Number(r.shipmentAllowancePercent) || 0), 0);
 
   const purchaseWidth = calcPurchaseWidth(finishedWidth, totalShrinkage);
+  const isVariantPerSize = consumptionMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
+  const variantWidths = isVariantPerSize
+    ? variantPurchaseWidths(sizes, variantMapping, availableVariants, totalShrinkage)
+    : [];
+  const inches = (n) => formatAmount(Number(n) || 0, { maxDecimals: 2 });
   const purchaseQty = calcPurchaseQty(baseQty, totalLossPercent, totalRejPercent + totalShipmentPercent);
 
   const columns = [
@@ -125,7 +145,8 @@ const ProcessAllowanceModal = ({
       width: 160,
       render: (text) => <Text strong>{text}</Text>,
     },
-    // Shrinkage & Process Loss — fabric only
+    // Shrinkage — fabric only. Process loss applies to trims too (calcLinePurchaseQty adds it in
+    // every mode), so it is shown and editable for both.
     ...(isFabric ? [
       {
         title: 'Shrinkage',
@@ -146,27 +167,27 @@ const ProcessAllowanceModal = ({
           />
         ),
       },
-      {
-        title: 'Process Loss',
-        dataIndex: 'processLossPercent',
-        width: 140,
-        render: (value, record) => (
-          <InputNumber
-            min={0}
-            max={100}
-            step={0.5}
-            precision={2}
-            controls={false}
-            style={{ width: '100%' }}
-            value={value}
-            onChange={(v) => updateRow(record.processId, 'processLossPercent', v)}
-            onBlur={(e) => handleBlur(record.processId, 'processLossPercent', e)}
-            suffix="%"
-            {...numericInputProps}
-          />
-        ),
-      },
     ] : []),
+    {
+      title: 'Process Loss',
+      dataIndex: 'processLossPercent',
+      width: 140,
+      render: (value, record) => (
+        <InputNumber
+          min={0}
+          max={100}
+          step={0.5}
+          precision={2}
+          controls={false}
+          style={{ width: '100%' }}
+          value={value}
+          onChange={(v) => updateRow(record.processId, 'processLossPercent', v)}
+          onBlur={(e) => handleBlur(record.processId, 'processLossPercent', e)}
+          suffix="%"
+          {...numericInputProps}
+        />
+      ),
+    },
     {
       title: 'Rejection (%)',
       dataIndex: 'rejectionPercent',
@@ -288,7 +309,7 @@ const ProcessAllowanceModal = ({
         <div style={{ marginBottom: 20 }}>
           <div style={{ marginBottom: 8 }}>
             <Text strong style={{ fontSize: 13 }}>Process Execution Series</Text>
-            <Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>Drag to reorder the execution sequence</Text>
+            <Text type="secondary" style={{ fontSize: 11, marginLeft: 8 }}>Drag, or use the arrows, to reorder the execution sequence</Text>
           </div>
           <div style={{
             display: 'flex',
@@ -330,6 +351,16 @@ const ProcessAllowanceModal = ({
                     {idx + 1}
                   </Tag>
                   <Text style={{ fontSize: 12 }}>{r.processName}</Text>
+                  <Button
+                    type="text" size="small" aria-label={`Move ${r.processName} earlier`} disabled={idx === 0}
+                    icon={<LeftOutlined style={{ fontSize: 10 }} />} onClick={() => moveRow(idx, -1)}
+                    style={{ padding: 0, width: 'auto', minWidth: 0, height: 'auto' }}
+                  />
+                  <Button
+                    type="text" size="small" aria-label={`Move ${r.processName} later`} disabled={idx === rows.length - 1}
+                    icon={<RightOutlined style={{ fontSize: 10 }} />} onClick={() => moveRow(idx, 1)}
+                    style={{ padding: 0, width: 'auto', minWidth: 0, height: 'auto' }}
+                  />
                 </div>
                 {idx < rows.length - 1 && (
                   <div style={{
@@ -382,6 +413,42 @@ const ProcessAllowanceModal = ({
           }}>
             <Tag color="blue" style={{ fontSize: 11, marginRight: 8 }}>{rIdx + 1}</Tag>
             <Text strong style={{ fontSize: 14 }}>{r.processName}</Text>
+          </div>
+          {/* Shrinkage and process loss belong to the process, not the size: one value each,
+              as in simple mode, and the loss is added to every size's requirement. Shrinkage is
+              fabric-only; process loss applies to trims too. */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginBottom: 14 }}>
+            {isFabric && (
+              <Space size={8}>
+                <Text style={{ fontSize: 12, fontWeight: 600 }}>Shrinkage</Text>
+                <InputNumber
+                  size="small"
+                  min={0} step={0.25} precision={2} controls={false}
+                  style={{ width: 100 }}
+                  aria-label={`${r.processName} shrinkage`}
+                  value={r.shrinkageInches}
+                  onChange={(v) => updateRow(r.processId, 'shrinkageInches', v)}
+                  onBlur={(e) => handleBlur(r.processId, 'shrinkageInches', e)}
+                  suffix="in"
+                  {...numericInputProps}
+                />
+              </Space>
+            )}
+            <Space size={8}>
+              <Text style={{ fontSize: 12, fontWeight: 600 }}>Process Loss</Text>
+              <InputNumber
+                size="small"
+                min={0} max={100} step={0.5} precision={2} controls={false}
+                style={{ width: 100 }}
+                aria-label={`${r.processName} process loss`}
+                value={r.processLossPercent}
+                onChange={(v) => updateRow(r.processId, 'processLossPercent', v)}
+                onBlur={(e) => handleBlur(r.processId, 'processLossPercent', e)}
+                suffix="%"
+                {...numericInputProps}
+              />
+            </Space>
+            <Text type="secondary" style={{ fontSize: 11 }}>Applies to every size</Text>
           </div>
           <div style={{ overflowX: 'auto', marginBottom: 14 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
@@ -518,18 +585,42 @@ const ProcessAllowanceModal = ({
         }}
       >
         <Space orientation="vertical" size={4} style={{ width: '100%' }}>
-          {isFabric && (
+          {isFabric && !isVariantPerSize && (
             <Text>
-              <Text strong>Purchase Width</Text> = Finished Width ({finishedWidth}") + Shrinkage ({totalShrinkage}") ={' '}
+              <Text strong>Purchase Width</Text> = Finished Width ({inches(finishedWidth)}") + Shrinkage ({inches(totalShrinkage)}") ={' '}
               <Text strong style={{ color: 'var(--primary-color, #6366f1)' }}>
-                {purchaseWidth}"
+                {inches(purchaseWidth)}"
               </Text>
             </Text>
+          )}
+          {/* Variant-per-size: each size has its own variant, so each variant has its own finished width */}
+          {isFabric && isVariantPerSize && (
+            <Space orientation="vertical" size={2} style={{ width: '100%' }}>
+              <Text>
+                <Text strong>Purchase Width</Text> = Finished Width + Shrinkage ({inches(totalShrinkage)}")
+              </Text>
+              {variantWidths.length === 0 && (
+                <Text type="secondary" style={{ fontSize: 12 }}>Map a variant to each size to see its purchase width.</Text>
+              )}
+              {variantWidths.map((g) => (
+                <div key={g.variantId} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{getVariantLabel(g.variantId)} ({g.sizes.join(', ')})</Text>
+                  {g.width == null ? (
+                    <Text type="secondary" style={{ fontSize: 12 }}>No width on this variant</Text>
+                  ) : (
+                    <Text style={{ fontSize: 12 }}>
+                      {inches(g.width)}" + {inches(totalShrinkage)}" ={' '}
+                      <Text strong style={{ fontSize: 12, color: 'var(--primary-color, #6366f1)' }}>{inches(g.purchaseWidth)}"</Text>
+                    </Text>
+                  )}
+                </div>
+              ))}
+            </Space>
           )}
           {isMatrix ? (() => {
             const totalConsumption = calcMatrixTotal(consumptionMatrix, buildOrderQtyGrid(orderLineSummary)) || 0;
             const oqg = buildOrderQtyGrid(orderLineSummary);
-            let totalRejection = 0, totalShipment = 0;
+            let totalLoss = 0, totalRejection = 0, totalShipment = 0;
             sizes.forEach((size) => {
               let sizeReq = 0;
               Object.entries(consumptionMatrix || {}).forEach(([color, szMap]) => {
@@ -540,6 +631,7 @@ const ProcessAllowanceModal = ({
                 rejPct += Number(r.sizeAllowances?.[size]?.rejectionPercent ?? r.rejectionPercent) || 0;
                 shipPct += Number(r.sizeAllowances?.[size]?.shipmentAllowancePercent ?? r.shipmentAllowancePercent) || 0;
               });
+              totalLoss += sizeReq * (totalLossPercent / 100);
               totalRejection += sizeReq * (rejPct / 100);
               totalShipment += sizeReq * (shipPct / 100);
             });
@@ -547,20 +639,24 @@ const ProcessAllowanceModal = ({
               <Space orientation="vertical" size={2} style={{ width: '100%' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text>Total Consumption</Text>
-                  <Text>{totalConsumption.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  <Text>{formatAmount(totalConsumption, { maxDecimals: 2 })}</Text>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>+ Process loss ({formatAmount(totalLossPercent, { maxDecimals: 2 })}%)</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{formatAmount(totalLoss, { maxDecimals: 2 })}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>+ Rejection</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{totalRejection.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{formatAmount(totalRejection, { maxDecimals: 2 })}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>+ Shipment</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{totalShipment.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>{formatAmount(totalShipment, { maxDecimals: 2 })}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color, #e8e8e8)', paddingTop: 6, marginTop: 4 }}>
                   <Text strong>Purchase Qty</Text>
                   <Text strong style={{ fontSize: 15, color: 'var(--primary-color, #6366f1)' }}>
-                    {(totalConsumption + totalRejection + totalShipment).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    {formatAmount(totalConsumption + totalLoss + totalRejection + totalShipment, { maxDecimals: 2 })}
                   </Text>
                 </div>
               </Space>
@@ -568,11 +664,11 @@ const ProcessAllowanceModal = ({
           })() : (
             <Text>
               <Text strong>Purchase Qty</Text> = Base Qty ({baseQty.toLocaleString('en-IN')})
-              {isFabric && <> + Loss ({((baseQty * totalLossPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })})</>}
-              {' '}+ Rejection ({((baseQty * totalRejPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })})
-              {' '}+ Shipment ({((baseQty * totalShipmentPercent) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}) ={' '}
+              {' '}+ Loss ({formatAmount((baseQty * totalLossPercent) / 100, { maxDecimals: 2 })})
+              {' '}+ Rejection ({formatAmount((baseQty * totalRejPercent) / 100, { maxDecimals: 2 })})
+              {' '}+ Shipment ({formatAmount((baseQty * totalShipmentPercent) / 100, { maxDecimals: 2 })}) ={' '}
               <Text strong style={{ color: 'var(--primary-color, #6366f1)' }}>
-                {purchaseQty.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                {formatAmount(purchaseQty, { maxDecimals: 2 })}
               </Text>
             </Text>
           )}

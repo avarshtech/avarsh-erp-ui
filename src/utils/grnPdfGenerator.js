@@ -3,6 +3,7 @@ import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/ad
 import { getSupplierById } from '../services/master/supplierService';
 import { getPurchaseOrderByIdAnyStatus } from '../services/inventory/inventoryService';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
+import { escInline, openPrintWindow } from './printDoc';
 
 /**
  * GRN PDF Generator — Modern, rich UI/UX document for both Fabric and Accessories GRNs.
@@ -10,6 +11,8 @@ import sristiLogo from '../assets/images/sristi_logo.jpeg';
  * Usage:
  *   import { generateGRNPdf } from '../utils/grnPdfGenerator';
  *   await generateGRNPdf(grnData);
+ *
+ * Resolves to false when the browser blocked the print window.
  */
 
 // ─── Number to Indian Rupee Words (reused pattern from poPdfGenerator) ────────
@@ -72,16 +75,6 @@ const formatDate = (dateStr) => {
 const formatDateTime = (dateStr) => {
   if (!dateStr) return '—';
   return dayjs(dateStr).format('DD-MMM-YYYY HH:mm:ss');
-};
-
-const escapeHtml = (val) => {
-  if (val === null || val === undefined) return '';
-  return String(val)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 };
 
 // ─── Build line item rows (type-aware) ────────────────────────────────────────
@@ -158,12 +151,13 @@ const computeTotals = (rows, isIgst) => {
   let totalSgst = 0;
   let totalCgst = 0;
   let totalIgst = 0;
-  let totalQty = 0;
+  // Quantity per unit: kilograms, metres and pieces are never added together (U247)
+  const qtyByUom = new Map();
   const gstBreakupMap = {};
 
   rows.forEach((r) => {
     subtotal += r.taxable;
-    totalQty += r.qty;
+    qtyByUom.set(r.uom, (qtyByUom.get(r.uom) || 0) + r.qty);
     totalSgst += r.sgstAmt;
     totalCgst += r.cgstAmt;
     totalIgst += r.igstAmt;
@@ -182,7 +176,10 @@ const computeTotals = (rows, isIgst) => {
   const grandTotal = subtotal + totalSgst + totalCgst + totalIgst;
   const gstBreakup = Object.values(gstBreakupMap).sort((a, b) => a.percent - b.percent);
 
-  return { subtotal, totalSgst, totalCgst, totalIgst, grandTotal, totalQty, gstBreakup };
+  return {
+    subtotal, totalSgst, totalCgst, totalIgst, grandTotal, gstBreakup,
+    qtyByUom: [...qtyByUom].map(([uom, qty]) => ({ uom, qty })),
+  };
 };
 
 // ─── Build full HTML Document ─────────────────────────────────────────────────
@@ -215,13 +212,13 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
   let lineItemsRows = '';
   rows.forEach((r) => {
     const descParts = [];
-    if (r.description) descParts.push(`<strong>${escapeHtml(r.description)}</strong>`);
-    if (r.itemCode) descParts.push(`<span class="item-code">Code: ${escapeHtml(r.itemCode)}</span>`);
-    if (r.color) descParts.push(`<span class="attr">Color: ${escapeHtml(r.color)}</span>`);
-    if (r.size) descParts.push(`<span class="attr">Size: ${escapeHtml(r.size)}</span>`);
-    if (r.hsn) descParts.push(`<span class="attr">HSN/SAC: ${escapeHtml(r.hsn)}</span>`);
-    if (r.gsm) descParts.push(`<span class="attr">GSM: ${escapeHtml(r.gsm)}</span>`);
-    if (r.width) descParts.push(`<span class="attr">Width: ${escapeHtml(r.width)}"</span>`);
+    if (r.description) descParts.push(`<strong>${escInline(r.description)}</strong>`);
+    if (r.itemCode) descParts.push(`<span class="item-code">Code: ${escInline(r.itemCode)}</span>`);
+    if (r.color) descParts.push(`<span class="attr">Color: ${escInline(r.color)}</span>`);
+    if (r.size) descParts.push(`<span class="attr">Size: ${escInline(r.size)}</span>`);
+    if (r.hsn) descParts.push(`<span class="attr">HSN/SAC: ${escInline(r.hsn)}</span>`);
+    if (r.gsm) descParts.push(`<span class="attr">GSM: ${escInline(r.gsm)}</span>`);
+    if (r.width) descParts.push(`<span class="attr">Width: ${escInline(r.width)}"</span>`);
 
     let gstColumns = '';
     if (isIgst) {
@@ -241,7 +238,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
         <td class="num">${r.sl}</td>
         <td class="desc">${descParts.join('<br>')}</td>
         <td class="num">${formatQty(r.qty, 2)}</td>
-        <td>${escapeHtml(r.uom)}</td>
+        <td>${escInline(r.uom)}</td>
         <td class="num">${formatCurrency(r.rate)}</td>
         <td class="num">${formatCurrency(r.taxable)}</td>
         ${gstColumns}
@@ -263,6 +260,11 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
     `;
   });
 
+  // One total per unit, each with its unit: one line's unit under a sum of mixed units misread the receipt
+  const qtyTotals = totals.qtyByUom.length
+    ? totals.qtyByUom.map((t) => `${formatQty(t.qty, 2)} ${escInline(t.uom)}`).join(' · ')
+    : formatQty(0, 2);
+
   const gstHeaderCols = isIgst
     ? `<th>IGST %</th><th>IGST Amt</th>`
     : `<th>CGST %</th><th>CGST Amt</th><th>SGST %</th><th>SGST Amt</th>`;
@@ -271,7 +273,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>GRN ${escapeHtml(grn.grnNumber || '')}</title>
+<title>GRN ${escInline(grn.grnNumber || '')}</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -546,7 +548,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
 </style>
 </head>
 <body>
-  <div class="watermark">${escapeHtml(watermarkText)}</div>
+  <div class="watermark">${escInline(watermarkText)}</div>
   <div class="page">
 
     <!-- Header -->
@@ -554,19 +556,19 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
       <div class="brand">
         <img src="${sristiLogo}" alt="Logo" onerror="this.style.display='none'">
         <div class="company-info">
-          <h1>${escapeHtml(companyName)}</h1>
-          <div class="addr">${escapeHtml(companyAddr)}</div>
+          <h1>${escInline(companyName)}</h1>
+          <div class="addr">${escInline(companyAddr)}</div>
           <div class="gstin">
-            <strong>PAN:</strong> ${escapeHtml(orgPan)} &nbsp;&nbsp;
-            <strong>GSTIN:</strong> ${escapeHtml(orgGstin)} &nbsp;&nbsp;
-            <strong>State Code:</strong> ${escapeHtml(orgStateCode)}
+            <strong>PAN:</strong> ${escInline(orgPan)} &nbsp;&nbsp;
+            <strong>GSTIN:</strong> ${escInline(orgGstin)} &nbsp;&nbsp;
+            <strong>State Code:</strong> ${escInline(orgStateCode)}
           </div>
         </div>
       </div>
       <div class="doc-meta">
         <div class="doc-title">GOODS RECEIPT NOTE</div>
         <div class="doc-sub">
-          <strong>GRN #:</strong> ${escapeHtml(grn.grnNumber || '—')}<br>
+          <strong>GRN #:</strong> ${escInline(grn.grnNumber || '—')}<br>
           <strong>Date:</strong> ${formatDate(grn.grnDate)}<br>
           <strong>Generated:</strong> ${formatDateTime(new Date())}
         </div>
@@ -578,28 +580,28 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
     <div class="meta-grid">
       <div class="meta-card">
         <h3>GRN Details</h3>
-        <div class="row"><div class="label">GRN Number</div><div class="value mono">${escapeHtml(grn.grnNumber || '—')}</div></div>
+        <div class="row"><div class="label">GRN Number</div><div class="value mono">${escInline(grn.grnNumber || '—')}</div></div>
         <div class="row"><div class="label">GRN Date</div><div class="value">${formatDate(grn.grnDate)}</div></div>
-        <div class="row"><div class="label">PO Number</div><div class="value mono">${escapeHtml(grn.poNumber || '—')}</div></div>
-        <div class="row"><div class="label">Style #</div><div class="value">${escapeHtml(grn.styleNumber || '—')}</div></div>
-        <div class="row"><div class="label">Buyer</div><div class="value">${escapeHtml(grn.buyerName || '—')}</div></div>
-        ${garmentName ? `<div class="row"><div class="label">Garment</div><div class="value">${escapeHtml(garmentName)}</div></div>` : ''}
-        ${season ? `<div class="row"><div class="label">Season</div><div class="value">${escapeHtml(season)}</div></div>` : ''}
-        <div class="row"><div class="label">Challan / Invoice #</div><div class="value mono">${escapeHtml(grn.challanNo || '—')}</div></div>
+        <div class="row"><div class="label">PO Number</div><div class="value mono">${escInline(grn.poNumber || '—')}</div></div>
+        <div class="row"><div class="label">Style #</div><div class="value">${escInline(grn.styleNumber || '—')}</div></div>
+        <div class="row"><div class="label">Buyer</div><div class="value">${escInline(grn.buyerName || '—')}</div></div>
+        ${garmentName ? `<div class="row"><div class="label">Garment</div><div class="value">${escInline(garmentName)}</div></div>` : ''}
+        ${season ? `<div class="row"><div class="label">Season</div><div class="value">${escInline(season)}</div></div>` : ''}
+        <div class="row"><div class="label">Challan / Invoice #</div><div class="value mono">${escInline(grn.challanNo || '—')}</div></div>
         <div class="row"><div class="label">Invoice Date</div><div class="value">${formatDate(grn.invoiceDate)}</div></div>
         <div class="row"><div class="label">DC Date</div><div class="value">${formatDate(grn.deliveryChallanDate)}</div></div>
-        <div class="row"><div class="label">Vehicle #</div><div class="value">${escapeHtml(grn.vehicleNumber || '—')}</div></div>
-        <div class="row"><div class="label">Transporter</div><div class="value">${escapeHtml(grn.transporter || '—')}</div></div>
+        <div class="row"><div class="label">Vehicle #</div><div class="value">${escInline(grn.vehicleNumber || '—')}</div></div>
+        <div class="row"><div class="label">Transporter</div><div class="value">${escInline(grn.transporter || '—')}</div></div>
       </div>
       <div class="meta-card">
         <h3>Supplier</h3>
-        <div class="row"><div class="label">Name</div><div class="value"><strong>${escapeHtml(supplierName || '—')}</strong></div></div>
-        ${supplierAddr ? `<div class="row"><div class="label">Address</div><div class="value">${escapeHtml(supplierAddr)}</div></div>` : ''}
-        ${supplierGstin ? `<div class="row"><div class="label">GSTIN</div><div class="value mono">${escapeHtml(supplierGstin)}</div></div>` : ''}
-        ${supplierPan ? `<div class="row"><div class="label">PAN</div><div class="value mono">${escapeHtml(supplierPan)}</div></div>` : ''}
-        ${supplierStateCode ? `<div class="row"><div class="label">State Code</div><div class="value">${escapeHtml(supplierStateCode)}</div></div>` : ''}
-        ${grn.createdByName ? `<div class="row"><div class="label">Created By</div><div class="value">${escapeHtml(grn.createdByName)}</div></div>` : ''}
-        ${grn.remarks ? `<div class="row"><div class="label">Remarks</div><div class="value">${escapeHtml(grn.remarks)}</div></div>` : ''}
+        <div class="row"><div class="label">Name</div><div class="value"><strong>${escInline(supplierName || '—')}</strong></div></div>
+        ${supplierAddr ? `<div class="row"><div class="label">Address</div><div class="value">${escInline(supplierAddr)}</div></div>` : ''}
+        ${supplierGstin ? `<div class="row"><div class="label">GSTIN</div><div class="value mono">${escInline(supplierGstin)}</div></div>` : ''}
+        ${supplierPan ? `<div class="row"><div class="label">PAN</div><div class="value mono">${escInline(supplierPan)}</div></div>` : ''}
+        ${supplierStateCode ? `<div class="row"><div class="label">State Code</div><div class="value">${escInline(supplierStateCode)}</div></div>` : ''}
+        ${grn.createdByName ? `<div class="row"><div class="label">Created By</div><div class="value">${escInline(grn.createdByName)}</div></div>` : ''}
+        ${grn.remarks ? `<div class="row"><div class="label">Remarks</div><div class="value">${escInline(grn.remarks)}</div></div>` : ''}
       </div>
     </div>
 
@@ -626,7 +628,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
     <div class="totals-row">
       <div class="words-box">
         <div class="label">Amount in Words</div>
-        <div class="words">${escapeHtml(amountInWords)}</div>
+        <div class="words">${escInline(amountInWords)}</div>
       </div>
       <table class="gst">
         <thead>
@@ -651,7 +653,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
     <div class="grand-total">
       <div>
         <div class="gt-label">Total Receiving</div>
-        <div class="gt-qty">${formatQty(totals.totalQty, 2)} ${rows[0]?.uom || ''}</div>
+        <div class="gt-qty">${qtyTotals}</div>
       </div>
       <div class="gt-value">INR ${formatCurrency(totals.grandTotal)}</div>
     </div>
@@ -660,7 +662,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
     <div class="signatures">
       <div class="sig-block">
         <div class="sig-title">Prepared By</div>
-        <div class="sig-sub">${escapeHtml(grn.createdByName || '')}</div>
+        <div class="sig-sub">${escInline(grn.createdByName || '')}</div>
       </div>
       <div class="sig-block">
         <div class="sig-title">Checked By</div>
@@ -668,7 +670,7 @@ const buildGRNHtml = (grn, rows, totals, org, supplier, po, isIgst) => {
       </div>
       <div class="sig-block">
         <div class="sig-title">Authorised Signatory</div>
-        <div class="sig-sub">${escapeHtml(companyName)}</div>
+        <div class="sig-sub">${escInline(companyName)}</div>
       </div>
     </div>
 
@@ -728,19 +730,9 @@ export const generateGRNPdf = async (grnData, options = {}) => {
 
     const html = buildGRNHtml(grnData, rows, totals, org, supplier, po, isIgst);
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      console.error('Pop-up blocked. Please allow pop-ups to print the GRN.');
-      return;
-    }
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.onload = () => {
-      setTimeout(() => printWindow.print(), 500);
-    };
-    setTimeout(() => {
-      try { printWindow.print(); } catch { /* ignore */ }
-    }, 2000);
+    // Printed once, when the window has loaded; false when the browser blocked the pop-up, so the
+    // caller can say so (U247)
+    return openPrintWindow(html, { delayMs: 500 });
   } catch (error) {
     console.error('Failed to generate GRN PDF:', error);
     throw error;

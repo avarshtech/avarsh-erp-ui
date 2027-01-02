@@ -36,7 +36,16 @@ import {
 import { hasPermission } from '../../utils/permissions';
 import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
-import { EMAIL_REGEX, GSTIN_REGEX, IFSC_REGEX, PAN_REGEX, SWIFT_REGEX } from '../../utils/partyValidation';
+import { EMAIL_REGEX, GSTIN_REGEX, IFSC_REGEX, PAN_REGEX, PARTY_NAME_MESSAGE, PARTY_NAME_REGEX, SWIFT_REGEX } from '../../utils/partyValidation';
+import { toastUnlessHandled } from '../../utils/apiError';
+
+/** Enter or Space opens the supplier, as a click does. */
+const onActivate = (open) => (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    open();
+  }
+};
 
 const { Text, Title } = Typography;
 
@@ -92,8 +101,8 @@ const SupplierMaster = () => {
       }
       setSuppliers(data);
       setData('suppliers', data);
-    } catch {
-      message.error('Failed to load suppliers');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load suppliers');
       setSuppliers([]);
     } finally {
       setLoading(false);
@@ -319,7 +328,8 @@ const SupplierMaster = () => {
       sorter: (a, b) => (a.name || '').localeCompare(b.name || ''),
       ellipsis: true,
       render: (name, record) => (
-        <Text strong style={{ color: 'var(--primary-color)', cursor: 'pointer' }} onClick={() => handleView(record)}>{name}</Text>
+        <Text strong role="button" tabIndex={0} aria-label={`View ${name}`} style={{ color: 'var(--primary-color)', cursor: 'pointer' }}
+          onClick={() => handleView(record)} onKeyDown={onActivate(() => handleView(record))}>{name}</Text>
       ),
     },
     {
@@ -622,7 +632,7 @@ const SupplierMaster = () => {
                 label="Supplier Name"
                 rules={[
                   { required: true, message: 'Supplier Name is required' },
-                  { pattern: /^[a-zA-Z\s]+$/, message: 'Only letters and spaces allowed' },
+                  { pattern: PARTY_NAME_REGEX, message: PARTY_NAME_MESSAGE },
                 ]}
               >
                 <Input

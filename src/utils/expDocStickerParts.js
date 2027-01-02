@@ -18,7 +18,7 @@ import { esc } from './printDoc';
 import { resolveBinding, formatBound } from './expDocTemplateSchema';
 import { round, readPath } from './expDocCalc';
 import { isTemplateBinding } from './expDocHtmlBlocks';
-import { barcodeSvg } from './barcode1d';
+import { barcodeSvg, gtin12AsEan13 } from './barcode1d';
 import { BARCODE_SYMBOLOGY, STICKER_LINE_KIND } from './expDocConstants';
 
 /** A document value, as the "Template only" preview can hide it. */
@@ -188,7 +188,9 @@ const barcodeHtml = (line, full, printBarcodes) => {
   }
   const opts = { heightMm: bounded(cfg.heightMm, 6, 40) || 12, showText: cfg.showText !== false };
   const one = (value, size) => {
-    const svg = value == null || value === '' ? null : barcodeSvg(symbology, value, opts);
+    // A size's EAN comes from the order as a whole code: a buyer's UPC-A prints as its own EAN-13 (Phase 3a)
+    const code = perSize && symbology === 'EAN13' ? gtin12AsEan13(value) : value;
+    const svg = code == null || code === '' ? null : barcodeSvg(symbology, code, opts);
     if (svg) return `<span class="bc">${svg}</span>`;
     const what = size == null ? `"${value ?? ''}"` : `size ${size}${value ? ` ("${value}")` : ''}`;
     return `<span class="bc-err">${esc(`Barcode unavailable for ${what}`)}</span>`;

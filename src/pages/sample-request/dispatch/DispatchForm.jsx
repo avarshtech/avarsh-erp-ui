@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import { createDispatch, updateDispatch, markDispatched } from '../../../services/sample-request/sampleRequestService';
 import { uploadFile } from '../../../services/core/fileService';
 import useSampleMasters from '../../../hooks/useSampleMasters';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import { DELIVERY_METHODS, DISPATCH_STATUS, getDispatchStatusLabel } from '../../../utils/sampleRequestConstants';
 import { SR_DISPATCH_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { hasPermission, getCurrentUser } from '../../../utils/permissions';
@@ -55,6 +56,10 @@ const DispatchForm = () => {
   const [invoicing, setInvoicing] = useState(false);
   const [dispatching, setDispatching] = useState(false);
   const [dirty, setDirty] = useState(false);
+  // The sidebar, browser Back and closing the tab ask before unsaved input (staged challan
+  // files included) is dropped. A save clears it before moving on.
+  const { clearDirty } = useUnsavedChanges(dirty);
+  const leave = useCallback((path) => { clearDirty(); navigate(path); }, [clearDirty, navigate]);
 
   const canSave = id ? hasPermission('sample-dispatches', 'update') : hasPermission('sample-dispatches', 'add');
   // Mark as Dispatched saves the draft first, then sends the parcel: the save's right and dispatch
@@ -147,9 +152,9 @@ const DispatchForm = () => {
     try {
       const saved = await persistDraft();
       message.success(`${saved.dispatchNo} saved as draft`);
-      navigate(LIST_PATH);
+      leave(LIST_PATH);
     } catch (e) { toastUnlessHandled(message, e, 'Failed to save'); } finally { setSaving(false); }
-  }, [persistDraft, message, navigate]);
+  }, [persistDraft, message, leave]);
 
   const handleGenerateInvoice = useCallback(async () => {
     if (record?.id && !dirty) {
@@ -160,9 +165,9 @@ const DispatchForm = () => {
     try {
       const saved = await persistDraft();
       message.success(`${saved.dispatchNo} saved as draft`);
-      navigate(`/sample-requests/invoices/new?dispatchId=${saved.id}`);
+      leave(`/sample-requests/invoices/new?dispatchId=${saved.id}`);
     } catch (e) { toastUnlessHandled(message, e, 'Failed to save draft'); } finally { setInvoicing(false); }
-  }, [record, dirty, persistDraft, message, navigate]);
+  }, [record, dirty, persistDraft, message, navigate, leave]);
 
   const handleMarkDispatched = useCallback(async () => {
     try { await form.validateFields(); } catch { return; /* validation errors shown inline */ }
@@ -186,7 +191,7 @@ const DispatchForm = () => {
           }
           const done = await markDispatched(saved.id, saved.version);
           message.success(`${done.dispatchNo} dispatched — ${done.srCount} SR(s) moved to Dispatched`);
-          navigate(LIST_PATH);
+          leave(LIST_PATH);
         } catch (e) {
           if (e.code === 'INVOICE_REQUIRED') {
             modal.warning(invoiceRequiredModal(e));
@@ -196,7 +201,7 @@ const DispatchForm = () => {
         } finally { setDispatching(false); }
       },
     });
-  }, [form, modal, persistDraft, message, navigate]);
+  }, [form, modal, persistDraft, message, leave]);
 
   const handleCancel = useCallback(() => {
     if (!dirty) { navigate(LIST_PATH); return; }
@@ -205,9 +210,9 @@ const DispatchForm = () => {
       content: 'Unsaved changes to this dispatch will be lost.',
       okText: 'Discard',
       okButtonProps: { danger: true },
-      onOk: () => navigate(LIST_PATH),
+      onOk: () => leave(LIST_PATH),
     });
-  }, [dirty, modal, navigate]);
+  }, [dirty, modal, navigate, leave]);
 
   const initialValues = useMemo(() => ({
     deliveryMethod: record?.deliveryMethod || DELIVERY_METHODS.COURIER,

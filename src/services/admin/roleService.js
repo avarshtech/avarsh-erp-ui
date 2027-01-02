@@ -11,10 +11,11 @@ const ENDPOINTS = {
 
 /**
  * Get all roles
+ * @param {Object} [config] - axios request options, e.g. `{ silent: true }` for a caller that reports the failure itself
  * @returns {Promise<Array>} Response with roles array
  */
-export const getRoles = async () => {
-  const response = await axiosInstance.get(ENDPOINTS.ROLES);
+export const getRoles = async (config = {}) => {
+  const response = await axiosInstance.get(ENDPOINTS.ROLES, config);
   return response.data;
 };
 

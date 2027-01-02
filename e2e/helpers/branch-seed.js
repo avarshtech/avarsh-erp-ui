@@ -53,7 +53,8 @@ export async function restoreSingleBranch(api) {
 /** A unit at this branch, created if the branch has none yet; `extra` (type, address…) goes on the create. */
 export async function ensureUnit(api, branchId, { unitCode, unitName, ...extra }) {
   const { data: all } = await api.get('/units');
-  const existing = (all || []).find((f) => f.unitCode === unitCode);
+  // The API's unit carries no unitCode, so an existing unit is found by its name (unique per company).
+  const existing = (all || []).find((f) => f.unitCode === unitCode || f.unitName === unitName);
   if (existing) return existing;
   const { data, status } = await api.post('/units', {
     unitCode, unitName, branchId, isActive: true, ...extra,

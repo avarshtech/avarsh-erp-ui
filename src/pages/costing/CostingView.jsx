@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   App,
   Card,
@@ -21,6 +21,7 @@ import {
 import { RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
+import { toastUnlessHandled } from '../../utils/apiError';
 import dayjs from 'dayjs';
 import {
   getCostSheetById,
@@ -43,8 +44,10 @@ import {
 import { getCurrencySymbol } from '../../utils/orderConstants';
 import { hasPermission, canReviseCostSheet } from '../../utils/permissions';
 import { useTheme } from '../../context/ThemeContext';
-import { generateCostingPdf } from '../../utils/costingPdfGenerator';
+import { generateCostingPdf, PRINT_BLOCKED } from '../../utils/costingPdfGenerator';
 import CostingPdfPreviewModal from './CostingPdfPreviewModal';
+import { SectionNote, CostingAttachments } from './view/CostingViewExtras';
+import { costingViewColumns } from './view/viewColumns';
 import { ActionButton } from '../../components/buttons';
 import StatusTag from '../../components/StatusTag';
 import PageHeader from '../../components/PageHeader';
@@ -100,6 +103,11 @@ const CostingView = () => {
   // the user and goes through the approval engine's level checks.
   const [searchParams, setSearchParams] = useSearchParams();
   const [highlightApproval, setHighlightApproval] = useState(false);
+  // Opened from My Approvals (?from=approvals): back, and the end of an approval action, return
+  // there with its filters (PageHeader and listPath add the query it last had).
+  const fromApprovals = searchParams.get('from') === 'approvals';
+  const returnPath = fromApprovals ? '/approvals' : '/costing/list';
+  const returnAfterDecision = () => (fromApprovals ? navigate(listPath('/approvals')) : loadData());
   useEffect(() => {
     const action = searchParams.get('action');
     if (action && data && !loading) {
@@ -117,16 +125,21 @@ const CostingView = () => {
     loadData();
   }, [id]);
 
+  // Only the latest load lands: moving from /costing/A to /costing/B before A answers must not
+  // show A under B's URL, where the actions would use B's id.
+  const loadSeq = useRef(0);
   const loadData = async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
       const cs = await getCostSheetById(id);
-      setData(cs);
-    } catch {
-      message.error('Failed to load cost sheet');
-      navigate(listPath('/costing/list'));
+      if (seq === loadSeq.current) setData(cs);
+    } catch (e) {
+      if (seq !== loadSeq.current) return;
+      toastUnlessHandled(message, e, 'Failed to load cost sheet');
+      navigate(listPath(returnPath));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
@@ -136,8 +149,8 @@ const CostingView = () => {
       const dup = await duplicateCostSheet(id);
       message.success(`Duplicated as ${dup.costingId}`);
       navigate(`/costing/edit/${dup.id}`);
-    } catch {
-      message.error('Failed to duplicate cost sheet');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to duplicate cost sheet');
     } finally {
       setDuplicating(false);
     }
@@ -148,9 +161,9 @@ const CostingView = () => {
     try {
       await approveCostSheet(id);
       message.success('Cost sheet approved');
-      loadData();
+      returnAfterDecision();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to approve cost sheet');
+      toastUnlessHandled(message, err, 'Failed to approve cost sheet');
     } finally {
       setApproving(false);
     }
@@ -168,8 +181,9 @@ const CostingView = () => {
       message.success('Cost sheet reverted to draft for revision');
       setReviseModalOpen(false);
       loadData();
-    } catch {
-      message.error('Failed to revise cost sheet');
+    } catch (e) {
+      // A version conflict has its own dialog; the interceptor has shown any other refusal
+      toastUnlessHandled(message, e, 'Failed to revise cost sheet');
     } finally {
       setRevising(false);
     }
@@ -183,7 +197,7 @@ const CostingView = () => {
       setRevertOpen(false);
       loadData();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to revert approval');
+      toastUnlessHandled(message, err, 'Failed to revert approval');
     } finally {
       setReverting(false);
     }
@@ -200,9 +214,9 @@ const CostingView = () => {
       message.success('Cost sheet rejected');
       setRejectModalOpen(false);
       setRejectReason('');
-      loadData();
+      returnAfterDecision();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to reject cost sheet');
+      toastUnlessHandled(message, err, 'Failed to reject cost sheet');
     } finally {
       setRejecting(false);
     }
@@ -211,13 +225,17 @@ const CostingView = () => {
   const handlePrint = async () => {
     setPrinting(true);
     try {
-      await generateCostingPdf(data);
-    } catch {
-      message.error('Failed to generate print document');
+      if (!(await generateCostingPdf(data))) message.warning(PRINT_BLOCKED);
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to generate print document');
     } finally {
       setPrinting(false);
     }
   };
+
+  // The row tables' columns, built once per currency (a hook, so above the loading return)
+  const { fabricColumns, importFabricColumns, localTrimColumns, importedTrimColumns, mfgColumns, overheadColumns } =
+    useMemo(() => costingViewColumns(data?.currency), [data?.currency]);
 
   if (loading || !data) {
     return (
@@ -286,6 +304,14 @@ const CostingView = () => {
     return calcFinalPriceUsd(data.finalPrice, data.quoteCurrency, data.actualRate);
   })();
 
+  // B.1 local fabric (costing currency) and B.2 import fabric (USD); rows saved before the split are local.
+  const fabricRows = data.fabricRows || [];
+  const localFabricRows = fabricRows.filter((r) => !r.imported);
+  const importFabricRows = fabricRows.filter((r) => r.imported);
+  const localFabricCost = localFabricRows.reduce((s, r) => s + (Number(r.netCost) || 0), 0);
+  const belowTarget = Number(data.targetPrice) > 0 && Number(finalPriceUsd) > 0
+    && Math.round(finalPriceUsd * 100) < Math.round(Number(data.targetPrice) * 100);
+
   const sectionHeaderStyle = (color) => ({
     background: isDarkMode
       ? `linear-gradient(135deg, ${color}22 0%, ${color}11 100%)`
@@ -293,83 +319,6 @@ const CostingView = () => {
     borderRadius: 8,
     border: `1px solid ${isDarkMode ? `${color}33` : `${color}22`}`,
   });
-
-  const renderSizes = (v) => {
-    if (!v) return '-';
-    const arr = v.split(',').map((s) => s.trim()).filter(Boolean);
-    if (arr.length <= 1) return v;
-    return <span>{arr[0]} <Tag style={{ marginLeft: 2 }}>+{arr.length - 1}</Tag></span>;
-  };
-
-  // Unit `consumption` is expressed in — the item's secondary UOM. Prefer the symbol
-  // ("GMS") over uomName, which renders as the full word ("KILOGRAMS") and previously made
-  // the view disagree with the form.
-  const consumptionUomOf = (record) =>
-    String(record.uomSymbol || record.uom || record.uomName || '').toUpperCase();
-
-  /** Rate plus the purchase unit it is quoted per: "₹ 600.00 / kg". */
-  const rateWithUom = (value, record, currency) => {
-    const rateUom = record.primaryUomSymbol || record.primaryUom || '';
-    const amount = formatCurrency(value, currency);
-    return rateUom ? `${amount} / ${rateUom}` : amount;
-  };
-
-  const fabricColumns = [
-    { title: 'S.No', width: 50, align: 'center', render: (_, __, i) => i + 1 },
-    { title: 'Sizes', dataIndex: 'sizes', width: 160, align: 'center', render: renderSizes },
-    { title: 'Fabric Name', dataIndex: 'fabricType', width: 240, align: 'center' },
-    { title: 'Classification', dataIndex: 'classification', width: 120, align: 'center' },
-    { title: 'Description', dataIndex: 'description', align: 'center' },
-    { title: 'Consumption', dataIndex: 'consumption', width: 130, align: 'center', render: (v, record) => v != null ? `${v.toFixed(4)} ${consumptionUomOf(record)}`.trim() : '-' },
-    // The rate is quoted per PURCHASE unit while consumption is in the secondary unit, so
-    // spell the unit out — an unlabelled ₹600 beside 59.33 GMS reads as an error otherwise.
-    { title: `Price (${getCurrencySymbol(data.currency)})`, dataIndex: 'fabricPrice', width: 130, align: 'center', render: (v, record) => rateWithUom(v, record, data.currency) },
-    { title: 'Width (Std)', dataIndex: 'fabricWidthStd', width: 100, align: 'center' },
-    { title: 'Width (Vendor)', dataIndex: 'fabricWidthVendor', width: 110, align: 'center' },
-    { title: 'Supplier', dataIndex: 'vendorName', width: 150, align: 'center', ellipsis: true },
-    { title: 'Allowance %', dataIndex: 'allowancePct', width: 100, align: 'center', render: (v) => `${v || 0}%` },
-    { title: 'Wastage %', dataIndex: 'wastagePct', width: 100, align: 'center', render: (v) => `${v || 0}%` },
-    { title: 'Net Cost', dataIndex: 'netCost', width: 120, align: 'center', render: (v) => <Text strong style={{ color: 'var(--success-color)' }}>{formatCurrency(v, data.currency)}</Text> },
-  ];
-
-  const localTrimColumns = [
-    { title: 'S.No', width: 50, align: 'center', render: (_, __, i) => i + 1 },
-    { title: 'Sizes', dataIndex: 'sizes', width: 160, align: 'center', render: renderSizes },
-    { title: 'Item', dataIndex: 'item', align: 'center' },
-    { title: 'Code', dataIndex: 'code', width: 130, align: 'center' },
-    { title: 'Size', dataIndex: 'size', width: 90, align: 'center' },
-    { title: 'Consumption', dataIndex: 'consumption', width: 130, align: 'center', render: (v, record) => v != null ? `${v} ${consumptionUomOf(record)}`.trim() : '-' },
-    { title: `Cost (${getCurrencySymbol(data.currency)})`, dataIndex: 'cost', width: 130, align: 'center', render: (v, record) => rateWithUom(v, record, data.currency) },
-    { title: `Price (${getCurrencySymbol(data.currency)})`, dataIndex: 'price', width: 120, align: 'center', render: (v) => <Text strong>{formatCurrency(v, data.currency)}</Text> },
-  ];
-
-  const importedTrimColumns = [
-    { title: 'S.No', width: 50, align: 'center', render: (_, __, i) => i + 1 },
-    { title: 'Sizes', dataIndex: 'sizes', width: 160, align: 'center', render: renderSizes },
-    { title: 'Item', dataIndex: 'item', align: 'center' },
-    { title: 'Code', dataIndex: 'code', width: 130, align: 'center' },
-    { title: 'Size', dataIndex: 'size', width: 90, align: 'center' },
-    { title: 'Consumption', dataIndex: 'consumption', width: 130, align: 'center', render: (v, record) => v != null ? `${v} ${consumptionUomOf(record)}`.trim() : '-' },
-    { title: 'Cost ($ USD)', dataIndex: 'costUsd', width: 130, align: 'center', render: (v, record) => rateWithUom(v, record, 'USD') },
-    { title: 'Price ($ USD)', dataIndex: 'priceUsd', width: 120, align: 'center', render: (v) => <Text strong>{formatCurrency(v, 'USD')}</Text> },
-  ];
-
-  const mfgColumns = [
-    { title: 'S.No', width: 50, align: 'center', render: (_, __, i) => i + 1 },
-    { title: 'Sizes', dataIndex: 'sizes', width: 160, align: 'center', render: renderSizes },
-    { title: 'Process', dataIndex: 'process', width: 200, align: 'center' },
-    { title: 'Vendor', dataIndex: 'vendorName', width: 160, align: 'center', ellipsis: true },
-    { title: `Cost (${getCurrencySymbol(data.currency)})`, dataIndex: 'cost', width: 130, align: 'center', render: (v) => formatCurrency(v, data.currency) },
-    { title: 'Comments', dataIndex: 'comments', align: 'center' },
-  ];
-
-  const overheadColumns = [
-    { title: 'S.No', width: 50, align: 'center', render: (_, __, i) => i + 1 },
-    { title: 'Sizes', dataIndex: 'sizes', width: 160, align: 'center', render: renderSizes },
-    { title: 'Description', dataIndex: 'description', width: 200, align: 'center' },
-    { title: `Cost (${getCurrencySymbol(data.currency)})`, dataIndex: 'cost', width: 130, align: 'center', render: (v) => formatCurrency(v, data.currency) },
-    { title: 'Comments', dataIndex: 'comments', align: 'center' },
-  ];
 
   const summaryRowStyle = {
     background: isDarkMode ? 'rgba(99, 102, 241, 0.08)' : 'rgba(99, 102, 241, 0.04)',
@@ -382,29 +331,26 @@ const CostingView = () => {
       label: <Text strong style={{ fontSize: 15, color: '#6366f1' }}>General Details</Text>,
       style: sectionHeaderStyle('#6366f1'),
       children: (
-        <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }}>
-          <Descriptions.Item label="Costing ID"><Text strong>{data.costingId}</Text></Descriptions.Item>
-          <Descriptions.Item label="Status">
-            <StatusTag status={data.status} config={COSTING_STATUS_CONFIG} getLabel={getStatusLabel} />
-          </Descriptions.Item>
-          <Descriptions.Item label="Buyer"><Text strong>{data.buyerName}</Text></Descriptions.Item>
-          <Descriptions.Item label="Style #">{data.styleNo}</Descriptions.Item>
-          <Descriptions.Item label="Garment Name">{data.garmentName}</Descriptions.Item>
-          <Descriptions.Item label="Season">{data.season || '-'}</Descriptions.Item>
-          <Descriptions.Item label="Costing Type"><Tag color="blue">{data.costingType || 'FOB'}</Tag></Descriptions.Item>
-          <Descriptions.Item label="Pricing Unit">{data.pricingUnit === 'DOZEN' ? 'Per Dozen' : 'Per Piece'}</Descriptions.Item>
-          <Descriptions.Item label="Costing Currency">{data.currency}</Descriptions.Item>
-          <Descriptions.Item label="Quote Currency">{data.quoteCurrency}</Descriptions.Item>
-          <Descriptions.Item label="Actual Rate">{data.actualRate}</Descriptions.Item>
-          <Descriptions.Item label="Today's Rate">{data.todaysRate}</Descriptions.Item>
-          <Descriptions.Item label="Sizes">{(data.sizes || []).join(', ') || '-'}</Descriptions.Item>
-          {data.scenarioName && (
-            <Descriptions.Item label="Scenario"><Tag color="purple">{data.scenarioName}</Tag></Descriptions.Item>
-          )}
-          {data.rejectionReason && (
-            <Descriptions.Item label="Rejection Reason" span={3}><Text type="danger">{data.rejectionReason}</Text></Descriptions.Item>
-          )}
-        </Descriptions>
+        <Descriptions bordered size="small" column={{ xs: 1, sm: 2, md: 3 }} items={[
+          { key: 'costingId', label: 'Costing ID', children: <Text strong>{data.costingId}</Text> },
+          { key: 'status', label: 'Status', children: <StatusTag status={data.status} config={COSTING_STATUS_CONFIG} getLabel={getStatusLabel} /> },
+          { key: 'buyer', label: 'Buyer', children: <Text strong>{data.buyerName}</Text> },
+          { key: 'styleNo', label: 'Style #', children: data.styleNo },
+          { key: 'garmentName', label: 'Garment Name', children: data.garmentName },
+          { key: 'season', label: 'Season', children: data.season || '-' },
+          { key: 'costingType', label: 'Costing Type', children: <Tag color="blue">{data.costingType || 'FOB'}</Tag> },
+          { key: 'pricingUnit', label: 'Pricing Unit', children: data.pricingUnit === 'DOZEN' ? 'Per Dozen' : 'Per Piece' },
+          { key: 'currency', label: 'Costing Currency', children: data.currency },
+          { key: 'quoteCurrency', label: 'Quote Currency', children: data.quoteCurrency },
+          { key: 'actualRate', label: 'Actual Rate', children: data.actualRate },
+          { key: 'importRate', label: 'Import Rate', children: data.importRate ?? '-' },
+          { key: 'todaysRate', label: "Today's Rate", children: data.todaysRate },
+          { key: 'sizes', label: 'Sizes', children: (data.sizes || []).join(', ') || '-' },
+          data.scenarioName && { key: 'scenario', label: 'Scenario', children: <Tag color="purple">{data.scenarioName}</Tag> },
+          data.rejectionReason && {
+            key: 'rejectionReason', label: 'Rejection Reason', span: 3, children: <Text type="danger">{data.rejectionReason}</Text>,
+          },
+        ].filter(Boolean)} />
       ),
     },
     {
@@ -417,24 +363,56 @@ const CostingView = () => {
       ),
       style: sectionHeaderStyle('var(--info-color)'),
       children: (
-        <Table
-          dataSource={data.fabricRows}
-          columns={fabricColumns}
-          pagination={false}
-          size="small"
-          rowKey="key"
-          scroll={{ x: 1440 }}
-          summary={() => (
-            <Table.Summary fixed>
-              <Table.Summary.Row style={summaryRowStyle}>
-                <Table.Summary.Cell index={0} colSpan={11}><Text strong>Total Fabric Cost</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={11}>
-                  <Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalFabricCost, data.currency)}</Text>
-                </Table.Summary.Cell>
-              </Table.Summary.Row>
-            </Table.Summary>
+        <>
+          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>B.1 — Local Fabric ({getCurrencySymbol(data.currency)})</Text>
+          <Table
+            dataSource={localFabricRows}
+            columns={fabricColumns}
+            pagination={false}
+            size="small"
+            rowKey="id"
+            scroll={{ x: 1440 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={11}><Text strong>Local Fabric Total</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={11}>
+                    <Text strong>{formatCurrency(localFabricCost, data.currency)}</Text>
+                  </Table.Summary.Cell>
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          <Divider style={{ margin: '16px 0' }} />
+          <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>B.2 — Import Fabric (USD)</Text>
+          <Table
+            dataSource={importFabricRows}
+            columns={importFabricColumns}
+            pagination={false}
+            size="small"
+            rowKey="id"
+            scroll={{ x: 1440 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={11}><Text strong>Import Fabric Total (USD)</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={11}>
+                    <Text strong>{formatCurrency(data.totalImportedFabricCostUsd, 'USD')}</Text>
+                  </Table.Summary.Cell>
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          {importFabricRows.length > 0 && (
+            <Text type="secondary" style={{ display: 'block', marginTop: 8, fontSize: 12 }} data-testid="view-import-fabric-conversion">
+              {formatCurrency(data.totalImportedFabricCostUsd, 'USD')} × {data.importRate ? `Import Rate ${Number(data.importRate)}` : 'Exchange Rate'} ({getCurrencySymbol(data.currency)} per USD) = {formatCurrency(data.totalImportedFabricCost, data.currency)}
+            </Text>
           )}
-        />
+          <Card size="small" style={{ marginTop: 16, background: isDarkMode ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.04)' }}>
+            <Text strong>Total Fabric Cost: {formatCurrency(data.totalFabricCost, data.currency)}</Text>
+          </Card>
+          <SectionNote note={data.fabricNotes} />
+        </>
       ),
     },
     {
@@ -449,7 +427,7 @@ const CostingView = () => {
       children: (
         <>
           <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>Local Accessories</Text>
-          <Table dataSource={data.localTrims} columns={localTrimColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 860 }}
+          <Table dataSource={data.localTrims} columns={localTrimColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 860 }}
             summary={() => (
               <Table.Summary fixed>
                 <Table.Summary.Row style={summaryRowStyle}>
@@ -461,7 +439,7 @@ const CostingView = () => {
           />
           <Divider style={{ margin: '16px 0' }} />
           <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>Imported Accessories</Text>
-          <Table dataSource={data.importedTrims} columns={importedTrimColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 860 }}
+          <Table dataSource={data.importedTrims} columns={importedTrimColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 860 }}
             summary={() => (
               <Table.Summary fixed>
                 <Table.Summary.Row style={summaryRowStyle}>
@@ -474,6 +452,7 @@ const CostingView = () => {
           <Card size="small" style={{ marginTop: 16, background: isDarkMode ? 'rgba(139, 92, 246, 0.08)' : 'rgba(139, 92, 246, 0.04)' }}>
             <Text strong>Total Accessories Cost: {formatCurrency(data.totalAccessoriesCost, data.currency)}</Text>
           </Card>
+          <SectionNote note={data.trimsNotes} />
         </>
       ),
     },
@@ -487,17 +466,20 @@ const CostingView = () => {
       ),
       style: sectionHeaderStyle('#f59e0b'),
       children: (
-        <Table dataSource={data.manufacturingRows} columns={mfgColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
-          summary={() => (
-            <Table.Summary fixed>
-              <Table.Summary.Row style={summaryRowStyle}>
-                <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Manufacturing Cost</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalManufacturingCost, data.currency)}</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={4} />
-              </Table.Summary.Row>
-            </Table.Summary>
-          )}
-        />
+        <>
+          <Table dataSource={data.manufacturingRows} columns={mfgColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 640 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Manufacturing Cost</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalManufacturingCost, data.currency)}</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} />
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          <SectionNote note={data.manufacturingNotes} />
+        </>
       ),
     },
     {
@@ -510,17 +492,20 @@ const CostingView = () => {
       ),
       style: sectionHeaderStyle('#ef4444'),
       children: (
-        <Table dataSource={data.overheadRows} columns={overheadColumns} pagination={false} size="small" rowKey="key" scroll={{ x: 640 }}
-          summary={() => (
-            <Table.Summary fixed>
-              <Table.Summary.Row style={summaryRowStyle}>
-                <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Markup Cost</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalMarkupCost, data.currency)}</Text></Table.Summary.Cell>
-                <Table.Summary.Cell index={4} />
-              </Table.Summary.Row>
-            </Table.Summary>
-          )}
-        />
+        <>
+          <Table dataSource={data.overheadRows} columns={overheadColumns} pagination={false} size="small" rowKey="id" scroll={{ x: 640 }}
+            summary={() => (
+              <Table.Summary fixed>
+                <Table.Summary.Row style={summaryRowStyle}>
+                  <Table.Summary.Cell index={0} colSpan={3}><Text strong>Total Markup Cost</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={3}><Text strong style={{ color: 'var(--primary-color)' }}>{formatCurrency(data.totalMarkupCost, data.currency)}</Text></Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} />
+                </Table.Summary.Row>
+              </Table.Summary>
+            )}
+          />
+          <SectionNote note={data.overheadNotes} />
+        </>
       ),
     },
     {
@@ -559,11 +544,18 @@ const CostingView = () => {
               <Statistic title="Agent Commission" value={data.agentCommissionPct} suffix="%" styles={{ content: { fontSize: 16 } }} />
             </Col>
             <Col xs={12} md={4}>
-              <Statistic title="Profit" value={data.profitPct} suffix="%" styles={{ content: { fontSize: 16 } }} />
+              <Statistic title="Profit" value={data.profitPct} suffix="%"
+                styles={{ content: { fontSize: 16, ...(Number(data.profitPct) < 0 ? { color: 'var(--error-color, #ff4d4f)' } : {}) } }} />
             </Col>
             <Col xs={12} md={5}>
               <Statistic title="Overhead Charges" value={data.totalOverheadCharges} precision={2} prefix={getCurrencySymbol(data.currency)} styles={{ content: { fontSize: 16, color: '#64748b' } }} />
             </Col>
+            {Number(data.targetPrice) > 0 && (
+              <Col xs={12} md={5}>
+                <Statistic title="Target ($)" value={data.targetPrice} precision={2} prefix="$"
+                  styles={{ content: { fontSize: 16, ...(belowTarget ? { color: 'var(--error-color, #ff4d4f)' } : {}) } }} />
+              </Col>
+            )}
           </Row>
           <Divider style={{ margin: '16px 0' }} />
           <Row gutter={[16, 16]} align="middle">
@@ -631,13 +623,19 @@ const CostingView = () => {
         </Card>
       ),
     },
+    {
+      key: 'attachments',
+      label: <Text strong style={{ fontSize: 15, color: '#64748b' }}>Images & Attachments</Text>,
+      style: sectionHeaderStyle('#64748b'),
+      children: <CostingAttachments costSheetId={data.id} />,
+    },
   ];
 
   return (
     <div className="animate-fade-in-up">
       <PageHeader
         title="View Cost Sheet"
-        backPath="/costing/list"
+        backPath={returnPath}
         subtitle={data.date ? dayjs(data.date).format('DD-MMM-YYYY') : undefined}
         status={
           <Space>
@@ -672,7 +670,7 @@ const CostingView = () => {
                 entityId={data.id}
                 docLabel="Cost Sheet"
                 docNumber={data.costingId}
-                onActionComplete={() => loadData()}
+                onActionComplete={returnAfterDecision}
                 fallback={canApprove ? (
                   <Space>
                     <ActionButton action="approve" text="Approve" onClick={handleApprove} loading={approving} />
@@ -721,7 +719,7 @@ const CostingView = () => {
       <ApprovalHistoryPanel entityType="COST_SHEET" entityId={data.id} style={{ marginBottom: 16 }} />
 
       <Collapse
-        defaultActiveKey={['general', 'fabric', 'trims', 'manufacturing', 'overhead', 'summary']}
+        defaultActiveKey={['general', 'fabric', 'trims', 'manufacturing', 'overhead', 'summary', 'attachments']}
         items={collapseItems}
       />
 
@@ -795,6 +793,8 @@ const CostingView = () => {
                     </Text>
                   </div>
                   <Input.TextArea
+                    name="reviseReason"
+                    aria-label="Revision reason"
                     rows={4}
                     placeholder="Describe what changes or corrections are needed. Be specific about pricing, materials, or other concerns that need revision..."
                     value={reviseReason}
@@ -876,6 +876,8 @@ const CostingView = () => {
           Please provide a reason for rejecting this cost sheet.
         </Text>
         <Input.TextArea
+          name="rejectReason"
+          aria-label="Rejection reason"
           rows={3}
           placeholder="Reason for rejection..."
           value={rejectReason}

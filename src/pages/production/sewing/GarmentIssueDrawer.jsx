@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import useModuleSelection from '../../../hooks/useModuleSelection';
 import { saveGarmentIssue, getIssueOpeningLines } from '../../../services/production/sewingService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 /** PRD 4.4 — size-wise issue with Order / Prev Issued / Current / Total / Balance columns. */
 const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
@@ -26,7 +27,7 @@ const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
     let current = true;
     getIssueOpeningLines(orderId)
       .then((next) => { if (current) setLines(next); })
-      .catch(() => { if (current) message.error('Failed to load the size-wise balances'); });
+      .catch((e) => { if (current) toastUnlessHandled(message, e, 'Failed to load the size-wise balances'); });
     return () => { current = false; };
   }, [open, orderId, message]);
 
@@ -70,11 +71,11 @@ const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
         lines: entered.map((l) => ({ size: l.size, currentQty: l.currentQty })),
       });
       message.success(`${saved.issueNo}: ${saved.totalQty} pcs issued${
-        saved.overIssuedSizes?.length ? ' (over-issue — PM approval required)' : ''}`);
+        saved.overIssuedSizes?.length ? ` (over-issued on size(s) ${saved.overIssuedSizes.join(', ')})` : ''}`);
       setLines([]); setOrderId(null);
       onSaved();
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to save issue');
+      toastUnlessHandled(message, e, 'Failed to save issue');
     } finally { setSaving(false); }
   };
 
@@ -107,7 +108,7 @@ const GarmentIssueDrawer = ({ open, orders, onClose, onSaved }) => {
       </div>
       {overIssued.length > 0 && (
         <Alert type="warning" showIcon style={{ marginBottom: 12 }}
-          title={`Over-issuance on size(s) ${overIssued.map((l) => l.size).join(', ')} — requires Production Manager approval`} />
+          title={`Over-issuance on size(s) ${overIssued.map((l) => l.size).join(', ')} — more than the order quantity will be issued`} />
       )}
       <Table rowKey="size" size="small" columns={columns} dataSource={lines} pagination={false}
         locale={{ emptyText: 'Select an order to load its size-wise balances' }} />

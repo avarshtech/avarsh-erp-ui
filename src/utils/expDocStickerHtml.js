@@ -134,14 +134,21 @@ const paperSpec = (paper) => (Object.hasOwn(PAPER_SPECS, paper) ? PAPER_SPECS[pa
 const selectFaces = (layout, faceKeys) => (layout?.faces || []).filter((f) => f && (!faceKeys || faceKeys.includes(f.key)));
 
 /**
+ * The style a carton prints (`style.*`): its style number's record, as the server answers a run's
+ * context with them (`ctx.styles`); else its own packing entry's (`ctx.styleByEntry`, keyed by
+ * `carton.sourceEntryId`), as the template preview's samples carry them; else the context's own.
+ */
+const styleOf = (carton, ctx) => ctx.styles?.[String(carton?.styleNo ?? '').trim()]
+  ?? ctx.styleByEntry?.[carton?.sourceEntryId] ?? ctx.style ?? {};
+
+/**
  * Render one sticker face for one carton.
  *
- * The carton prints against the run's context plus itself and its own packing entry's
- * style (`ctx.styleByEntry`, keyed by `carton.sourceEntryId`); `ask:` lines read the
- * run's answers (`ctx.ask`). `printBarcodes: false` leaves barcode lines blank.
+ * The carton prints against the run's context plus itself and its style (styleOf); `ask:`
+ * lines read the run's answers (`ctx.ask`). `printBarcodes: false` leaves barcode lines blank.
  */
 export const renderStickerFace = (face, carton, ctx = {}, { printBarcodes = true } = {}) => {
-  const full = { ...ctx, carton, style: ctx.styleByEntry?.[carton?.sourceEntryId] ?? ctx.style ?? {} };
+  const full = { ...ctx, carton, style: styleOf(carton, ctx) };
   const lines = (face.lines || []).filter(Boolean);
   const render = Object.hasOwn(RENDER, face.render) ? RENDER[face.render] : linesHtml;
   const box = face.border === true || face.render === FACE_RENDER.TABLE ? ' box' : '';

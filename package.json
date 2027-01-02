@@ -15,7 +15,7 @@
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:lockfile": "node scripts/check-lockfile.mjs",
     "parity:check": "node scripts/expdoc-parity/checkFixtures.mjs",
-    "lint": "eslint . --max-warnings 76",
+    "lint": "eslint . --max-warnings 76 --concurrency auto",
     "lint:prune": "eslint . --prune-suppressions",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -49,13 +49,14 @@
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
     "antd": "^6.2.2",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "dayjs": "^1.11.23",
+    "html-to-image": "^1.11.13",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-quill-new": "^3.8.3",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.7",
     "three": "^0.186.1",
     "workbox-cacheable-response": "^7.4.1",
     "workbox-expiration": "^7.4.1",
@@ -70,13 +71,21 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "@vitest/coverage-v8": "^5.0.2",
+    "@vitest/coverage-v8": "^5.0.5",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "vite": "^7.3.6",
     "vite-plugin-pwa": "^1.3.0",
-    "vitest": "^5.0.2"
+    "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "@sentry/bundler-plugins": {
+      "glob": "^14.0.8"
+    },
+    "workbox-build": {
+      "glob": "^14.0.8"
+    }
   }
 }

@@ -39,8 +39,8 @@ export const fetchAndCacheOrganisation = async () => {
       return org;
     }
     return null;
-  } catch (error) {
-    console.warn('Failed to fetch organisation info:', error);
+  } catch {
+    // The interceptor has reported the failure; callers treat null as "not loaded".
     return null;
   }
 };

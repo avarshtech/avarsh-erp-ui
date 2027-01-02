@@ -9,6 +9,7 @@ import { EL_ENCASHMENT_STATUS, EMPLOYEE_CATEGORY } from '../../../utils/hrConsta
 import { hasPermission } from '../../../utils/permissions';
 import PageHeader from '../../../components/PageHeader';
 import { formatRupees } from '../../../utils/formatters';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const statusMap = Object.fromEntries(EL_ENCASHMENT_STATUS.map((s) => [s.value, s]));
 
@@ -64,7 +65,7 @@ const ElEncashmentRunView = () => {
           message.success(`${okText} done`);
           fetchData();
         } catch (err) {
-          message.error(err?.response?.data?.message || `Could not ${okText.toLowerCase()}`);
+          toastUnlessHandled(message, err, `Could not ${okText.toLowerCase()}`);
         } finally {
           setAdvancing(false);
         }

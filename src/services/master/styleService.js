@@ -21,12 +21,15 @@ export const saveStyle = async (data) => {
 };
 
 /**
- * Get all styles.
- * GET /api/v1/styles
+ * Get all styles: active ones, or with `includeInactive` the inactive ones too.
+ * GET /api/v1/styles[?includeInactive=true]
+ * The Style master asks for the inactive ones so a style switched off can be found and switched back
+ * on (U291); pickers keep to active styles. The API honours the flag on the list and the paged list (U288).
+ * @param {{ includeInactive?: boolean }} [options]
  * @returns {Promise<Array>} StyleDTO[]
  */
-export const getStyles = async () => {
-  const response = await axiosInstance.get(ENDPOINTS.STYLES);
+export const getStyles = async ({ includeInactive = false } = {}) => {
+  const response = await axiosInstance.get(ENDPOINTS.STYLES, includeInactive ? { params: { includeInactive: true } } : undefined);
   return response.data ?? [];
 };
 
@@ -47,8 +50,9 @@ export const getStyleById = async (id) => {
  * @param {number|string} id - Style ID
  * @returns {Promise<void>}
  */
-export const deleteStyle = async (id) => {
-  await axiosInstance.delete(`${ENDPOINTS.STYLES}/${id}`);
+export const deleteStyle = async (id, config) => {
+  // `config` carries request options such as `{ silent: true }`: the Style master explains a 409 itself (U288)
+  await axiosInstance.delete(`${ENDPOINTS.STYLES}/${id}`, config);
 };
 
 /**

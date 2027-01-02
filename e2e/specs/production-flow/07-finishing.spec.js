@@ -75,7 +75,8 @@ test.describe('Production flow — finishing', () => {
       const remaining = Number((await rows.nth(i).locator('td').nth(3).innerText()).trim());
       await rows.nth(i).locator('.ant-input-number input').fill(String(remaining));
     }
-    await responseOf(authedPage, 'PUT', new RegExp(`/sewing/garment-issues/${issue.id}/receipt$`),
+    // One request: the server books the receipt on the sewing issue in the same transaction as the note.
+    await responseOf(authedPage, 'POST', /\/finishing\/receivings$/,
       () => drawer.getByRole('button', { name: /Record Receiving/ }).click());
     await successToast(authedPage, new RegExp(`sewing shows ${issue.totalQty} of ${issue.totalQty} received`));
 

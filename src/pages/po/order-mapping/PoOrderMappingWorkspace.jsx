@@ -4,7 +4,7 @@ import { searchMappablePos, listMappingSuppliers } from '../../../services/po/po
 import { hasPermission } from '../../../utils/permissions';
 import { MAPPING_STATUS_OPTIONS } from '../../../utils/poOrderMappingConstants';
 import { getTablePagination } from '../../../utils/paginationConfig';
-import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
+import useServerList from '../../../hooks/useServerList';
 import SearchFilterBar from '../../../components/SearchFilterBar';
 import EmptyState from '../../../components/EmptyState';
 import PoOrderMappingDrawer from './PoOrderMappingDrawer';
@@ -12,6 +12,10 @@ import StockOnlyModal from './StockOnlyModal';
 import { buildColumns } from './PoOrderMappingColumns';
 
 const { Text } = Typography;
+
+const INITIAL_FILTERS = { mappingStatus: undefined, supplierId: undefined, dateRange: null };
+const DEFAULT_SORT = { field: 'poDate', order: 'descend' };
+const NO_ROWS = { content: [], totalElements: 0 };
 
 /**
  * Opened from the Supplier PO list. Lists the General POs a supplier has accepted and
@@ -22,49 +26,26 @@ const { Text } = Typography;
 const PoOrderMappingWorkspace = ({ open, onClose }) => {
   const canUpdate = hasPermission('purchase-orders', 'update');
 
-  const [loading, setLoading] = useState(false);
-  const [data, setData] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [pagination, setPagination] = useState({ current: 1, pageSize: 10, total: 0 });
-  const { searchText, setSearchText, debouncedSearch } = useDebouncedSearch();
-  const [statusFilter, setStatusFilter] = useState(undefined);
-  const [supplierFilter, setSupplierFilter] = useState(undefined);
-  const [dateRange, setDateRange] = useState(null);
-  const [sort, setSort] = useState({ field: 'poDate', direction: 'desc' });
   const [drawerPo, setDrawerPo] = useState(null);
   const [stockOnlyPo, setStockOnlyPo] = useState(null);
 
   useEffect(() => { if (open) listMappingSuppliers().then(setSuppliers).catch(() => {}); }, [open]);
 
-  const fetchData = useCallback(async (page = 1, size = pagination.pageSize, s = sort) => {
-    setLoading(true);
-    try {
-      const res = await searchMappablePos({
-        page: page - 1, size, sort: s.field, direction: s.direction,
-        search: debouncedSearch || undefined,
-        mappingStatus: statusFilter,
-        supplierId: supplierFilter,
-        poDateStart: dateRange?.[0]?.format('YYYY-MM-DD'),
-        poDateEnd: dateRange?.[1]?.format('YYYY-MM-DD'),
-      });
-      setData(res.content);
-      setPagination({ current: res.number + 1, pageSize: res.size, total: res.totalElements });
-    } catch {
-      // axiosInstance already raised the server's message as a toast.
-    } finally {
-      setLoading(false);
-    }
-  }, [pagination.pageSize, sort, debouncedSearch, statusFilter, supplierFilter, dateRange]);
-
-  useEffect(() => { if (open) fetchData(1); }, [open, fetchData]);
-
-  const handleTableChange = (pag, _filters, sorter) => {
-    const next = { field: sorter.field || 'poDate', direction: sorter.order === 'ascend' ? 'asc' : 'desc' };
-    setSort(next);
-    fetchData(pag.current, pag.pageSize, next);
-  };
-
-  const refresh = useCallback(() => fetchData(pagination.current), [fetchData, pagination]);
+  // The shared list hook pages, sorts and filters as one state, so a page change is one request
+  // (U125: a sort object re-created on every page change re-ran the page-1 load, which won).
+  // Nothing is asked for while the drawer is closed; opening it loads the list.
+  const fetchPage = useCallback(async ({ page, size, sort, direction, search, mappingStatus, supplierId, dateRange }) => (open
+    ? searchMappablePos({
+      page: page - 1, size, sort, direction, search,
+      mappingStatus,
+      supplierId,
+      poDateStart: dateRange?.[0]?.format('YYYY-MM-DD'),
+      poDateEnd: dateRange?.[1]?.format('YYYY-MM-DD'),
+    })
+    : NO_ROWS), [open]);
+  const list = useServerList(fetchPage, INITIAL_FILTERS, 'Could not load the General POs to map', { defaultSort: DEFAULT_SORT });
+  const { filters, setFilter, load: refresh } = list;
 
   const columns = useMemo(() => buildColumns({
     onOpen: (r) => setDrawerPo(r),
@@ -87,26 +68,26 @@ const PoOrderMappingWorkspace = ({ open, onClose }) => {
       )}
     >
       <SearchFilterBar
-        searchText={searchText}
-        onSearchChange={(e) => setSearchText(e.target.value)}
+        searchText={list.searchText}
+        onSearchChange={(e) => list.setSearchText(e.target.value)}
         searchPlaceholder="Search PO, supplier, item or order..."
         onRefresh={refresh}
         filters={[
-          { type: 'select', span: { xs: 12, sm: 8, md: 5, lg: 4 }, props: { placeholder: 'Mapping status', value: statusFilter, onChange: setStatusFilter, options: MAPPING_STATUS_OPTIONS } },
-          { type: 'select', span: { xs: 12, sm: 8, md: 5, lg: 4 }, props: { placeholder: 'Supplier', value: supplierFilter, onChange: setSupplierFilter, options: suppliers.map((s) => ({ value: s.id, label: s.name })) } },
-          { type: 'rangePicker', span: { xs: 24, sm: 12, md: 6, lg: 5 }, props: { placeholder: ['PO Date From', 'PO Date To'], value: dateRange, onChange: setDateRange } },
+          { type: 'select', span: { xs: 12, sm: 8, md: 5, lg: 4 }, props: { placeholder: 'Mapping status', value: filters.mappingStatus, onChange: setFilter('mappingStatus'), options: MAPPING_STATUS_OPTIONS } },
+          { type: 'select', span: { xs: 12, sm: 8, md: 5, lg: 4 }, props: { placeholder: 'Supplier', value: filters.supplierId, onChange: setFilter('supplierId'), options: suppliers.map((s) => ({ value: s.id, label: s.name })) } },
+          { type: 'rangePicker', span: { xs: 24, sm: 12, md: 6, lg: 5 }, props: { placeholder: ['PO Date From', 'PO Date To'], value: filters.dateRange, onChange: setFilter('dateRange') } },
         ]}
         style={{ marginBottom: 16 }}
       />
 
       <Table
         columns={columns}
-        dataSource={data}
-        loading={loading}
+        dataSource={list.rows}
+        loading={list.loading}
         rowKey="id"
         scroll={{ x: 1400 }}
-        onChange={handleTableChange}
-        pagination={getTablePagination(pagination, 'general PO')}
+        onChange={list.onTableChange}
+        pagination={getTablePagination({ ...list.pagination, total: list.total }, 'general PO')}
         locale={{ emptyText: <EmptyState title="No General PO to map" description="Only General POs the supplier has accepted, carrying at least one line of order material, appear here." /> }}
       />
 

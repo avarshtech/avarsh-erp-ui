@@ -11,7 +11,7 @@
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { ensureBranch, ensureUnit, headOffice, eligibleOrder, branchHeader } from '../../helpers/branch-seed.js';
-import { loadPoOrder, poOrderReference } from '../../helpers/po-seed.js';
+import { buildGeneralPo, loadPoRefs } from '../../helpers/po-seed.js';
 
 let api;
 let ho;
@@ -20,6 +20,14 @@ let second;
 // Paged lists answer with `content`; a report run answers with `rows`.
 const rowsOf = (data) => (Array.isArray(data) ? data : data?.content || data?.rows || []);
 const today = () => new Date().toISOString().slice(0, 10);
+
+/** A draft PO that can still be saved: the seeded drafts buy items that are on no BOM of their order, and a save refuses those. */
+async function draftPo() {
+  const refs = await loadPoRefs(api);
+  const { data, status } = await api.post('/purchase-orders', buildGeneralPo(refs.localSupplier, refs.item, refs.terms, { orderReferences: refs.orderReferences }));
+  expect(status, JSON.stringify(data)).toBeLessThan(300);
+  return (await api.get(`/purchase-orders/${data.id}`)).data;
+}
 
 test.beforeAll(async () => {
   api = await createAuthenticatedClient();
@@ -50,14 +58,8 @@ test.describe('Purchase orders deliver to a branch', () => {
   });
 
   test('a PO delivered to a branch carries that branch\'s ship-to block', async () => {
-    const { data: drafts } = await api.get('/purchase-orders/search', { size: '100', status: 'Draft' });
-    const candidate = rowsOf(drafts)[0];
-    test.skip(!candidate, 'no draft purchase order in the seed');
-
-    const { data: full } = await api.get(`/purchase-orders/${candidate.id}`);
-    // Every PO must name its order(s) to save; a seeded draft predates that rule
-    const orderReferences = full.orderReferences?.length ? full.orderReferences : [poOrderReference(await loadPoOrder(api))];
-    const { data: moved, status } = await api.put(`/purchase-orders/${candidate.id}`, { ...full, orderReferences, deliveryBranchId: second.id });
+    const po = await draftPo();
+    const { data: moved, status } = await api.put(`/purchase-orders/${po.id}`, { ...po, deliveryBranchId: second.id });
     expect(status).toBe(200);
     expect(moved.deliveryBranchId).toBe(second.id);
     expect(moved.deliveryBranchName).toBe('E2E Tirupur');
@@ -65,7 +67,7 @@ test.describe('Purchase orders deliver to a branch', () => {
     expect(moved.deliveryBranchAddress).toMatch(/Mill Road/);
 
     // an edit that says nothing about the branch leaves the PO where it is
-    const { data: again } = await api.put(`/purchase-orders/${candidate.id}`, { ...moved, deliveryBranchId: null });
+    const { data: again } = await api.put(`/purchase-orders/${po.id}`, { ...moved, deliveryBranchId: null });
     expect(again.deliveryBranchId).toBe(second.id);
   });
 });
@@ -142,18 +144,12 @@ test.describe('Approval flows can route by branch', () => {
     });
     expect(status).toBeLessThan(300);
 
-    const { data: drafts } = await api.get('/purchase-orders/search', { size: '100', status: 'Draft' });
-    const candidate = rowsOf(drafts)[0];
-    test.skip(!candidate, 'no draft purchase order left to submit');
-
-    const { data: full } = await api.get(`/purchase-orders/${candidate.id}`);
-    // Every PO must name its order(s) to save or submit; a seeded draft predates that rule
-    const orderReferences = full.orderReferences?.length ? full.orderReferences : [poOrderReference(await loadPoOrder(api))];
     // Saved at the second branch as it is, then submitted by its own command with the saved version
-    const { data: atSecond } = await api.put(`/purchase-orders/${candidate.id}`, { ...full, orderReferences, deliveryBranchId: second.id });
-    await api.post(`/purchase-orders/${candidate.id}/submit`, { version: atSecond.version });
+    const po = await draftPo();
+    const { data: atSecond } = await api.put(`/purchase-orders/${po.id}`, { ...po, deliveryBranchId: second.id });
+    await api.post(`/purchase-orders/${po.id}/submit`, { version: atSecond.version });
 
-    const { data: requests } = await api.get(`/approval-requests/entity/PURCHASE_ORDER/${candidate.id}`);
+    const { data: requests } = await api.get(`/approval-requests/entity/PURCHASE_ORDER/${po.id}`);
     expect(rowsOf(requests).some((r) => r.approvalFlowId === flow.id)).toBe(true);
 
     // clean up: the flow would otherwise route every later branch PO in the suite

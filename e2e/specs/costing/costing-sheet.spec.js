@@ -105,7 +105,7 @@ test('A material whose item exists lists its variants, and a known name reuses t
   await dropdown(page).locator('.ant-select-item-option').filter({ hasText: `Create "${name}"` }).click();
 
   const drawer = page.locator('.ant-drawer-open');
-  const existing = drawer.locator('.ant-alert').filter({ hasText: 'FAB-SJ-001 already exists' });
+  const existing = drawer.locator('.ant-alert').filter({ hasText: 'Adds a variant to FAB-SJ-001' });
   await expect(existing).toBeVisible({ timeout: 15000 });
   await expect(existing.getByRole('listitem').filter({ hasText: 'FAB-SJ-001-BLK' })).toBeVisible();
   await expect(drawer.getByRole('button', { name: 'Add variant' })).toBeVisible();

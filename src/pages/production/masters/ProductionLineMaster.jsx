@@ -3,6 +3,7 @@ import { App, Form, Input, InputNumber, Select, Switch, Tag } from 'antd';
 import ProductionMasterPanel from './ProductionMasterPanel';
 import { getActiveUnits } from '../../../services/master/unitService';
 import { productionLineApi } from '../../../services/production/productionMasterApi';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const LINE_TYPES = [
   { value: 'SEWING', label: 'Sewing' },
@@ -18,7 +19,7 @@ const ProductionLineMaster = ({ onDirtyChange }) => {
   useEffect(() => {
     getActiveUnits()
       .then(setUnits)
-      .catch(() => message.error('Failed to load the unit list'));
+      .catch((e) => toastUnlessHandled(message, e, 'Failed to load the unit list'));
   }, [message]);
 
   const unitOptions = useMemo(

@@ -8,6 +8,7 @@ import useActionRunner from '../../../hooks/useActionRunner';
 import useEditParam from '../../../hooks/useEditParam';
 import { useBranch } from '../../../context/BranchContext';
 import { JOB_WORK_PO_PATH } from '../../../utils/jobWorkConstants';
+import { listPath } from '../../../utils/listMemory';
 import { validateCpp } from '../../../utils/cutPanelPoCalc';
 import { revisionChanges, ISSUED_FIELDS, REVISION_FIELDS } from '../../../utils/cutPanelPoRevision';
 import { refetchCppLines } from '../../../utils/jobWorkRefetch';
@@ -52,12 +53,16 @@ const CutPanelPoForm = () => {
   const po = useCutPanelPo(id);
   const { clearDirty } = useUnsavedChanges(po.dirty);
   const { allowedBranches, activeBranch, defaultBranch } = useBranch();
-  const [editing, setEditing] = useEditParam();
+  const [editParam, setEditing] = useEditParam();
+  // A new PO is edited until its own URL is in place: the first save has an id before the move to it commits
+  const editing = editParam || !id;
   const baseView = useCppView(po, null, editing);
   const working = baseView?.working ?? null;
   const masters = useJobWorkMasters('Cut Panel', { enabled: Boolean(baseView?.edit.draft || baseView?.edit.delivery || baseView?.edit.terms) });
   const units = useJobWorkUnits(po.doc?.branchId ?? (activeBranch || defaultBranch)?.id, { enabled: Boolean(baseView?.edit.draft || baseView?.edit.delivery) });
   const ctx = useCppContext(working, masters.jobWorkers);
+  // One object while the context stands, so the grid's columns are not rebuilt on every keystroke (U180)
+  const rates = useMemo(() => ({ byKey: ctx?.lastRates, recent: ctx?.recentRates }), [ctx?.lastRates, ctx?.recentRates]);
   const view = useCppView(po, ctx, editing);
   const checks = useMemo(() => (ctx && working ? validateCpp(working, ctx) : null), [working, ctx]);
   const lookup = useCppRequirementLookup({ enabled: Boolean(view?.edit.draft), label: po.doc?.process?.label, refresh: po.doc?.lines.length });
@@ -70,7 +75,7 @@ const CutPanelPoForm = () => {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   if (po.loading) return <Skeleton active paragraph={{ rows: 14 }} />;
-  if (!po.doc) return <Result status="404" title="Cut Panel PO not found" extra={<Button onClick={() => navigate(LIST)}>Back to list</Button>} />;
+  if (!po.doc) return <Result status="404" title="Cut Panel PO not found" extra={<Button onClick={() => navigate(listPath(LIST))}>Back to list</Button>} />;
   const { doc, dispatch } = po;
   // While an amendment is open, its fields go to the amendment, never to the live PO.
   const patch = (p) => dispatch({ type: po.rev && Object.keys(p).every((k) => AMENDABLE.has(k)) ? 'COMMERCIAL' : 'PATCH', patch: p });
@@ -88,7 +93,7 @@ const CutPanelPoForm = () => {
       <JobWorkPoHero
         doc={working} typeLabel="Cut Panel PO" total={view.value.rounded} totalLabel="PO value" dueDate={working.requiredDeliveryDate}
         subtitle="Job work on cut panels against a submitted Cut Panel Requirement — who does it, how much, at what rate"
-        onBack={() => navigate(LIST)}
+        onBack={() => navigate(listPath(LIST))}
         actions={doc.id && (
           <>
             {doc.status !== 'DRAFT' && <Button icon={<PrinterOutlined />} loading={h.printing} onClick={h.print}>Print vendor copy</Button>}
@@ -104,7 +109,7 @@ const CutPanelPoForm = () => {
         masterNote={view.edit.draft && masters.denied.includes('Processes') ? 'SAC 998821, GST 5% and Piece are assumed: the Processes master is not readable with your permissions.' : null}
       />
       <CppVendorSection doc={working} editable={{ vendor: view.edit.delivery, terms: view.edit.terms }} masters={masters} eligibility={ctx?.eligibility} onPatch={patch} />
-      <CppGridSection doc={working} editable={view.edit.lines} ctx={ctx} rates={{ byKey: ctx?.lastRates, recent: ctx?.recentRates }} selectedKeys={po.selectedKeys} h={h.grid} />
+      <CppGridSection doc={working} editable={view.edit.lines} ctx={ctx} rates={rates} selectedKeys={po.selectedKeys} h={h.grid} />
       <CppDeliverySection doc={working} ctx={ctx} value={view.value} units={units} onPatch={patch}
         can={{ delivery: view.edit.delivery, terms: view.edit.terms, notes: view.edit.notes, commercial: view.edit.commercial }}
         onCommercial={(p) => dispatch({ type: 'COMMERCIAL', patch: p })} />

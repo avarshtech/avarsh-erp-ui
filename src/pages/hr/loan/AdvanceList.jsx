@@ -11,6 +11,7 @@ import { hasPermission } from '../../../utils/permissions';
 import { employeeOptions, recordEmployeeLabel } from '../../../utils/hrLabels';
 import PageHeader from '../../../components/PageHeader';
 import { formatRupees } from '../../../utils/formatters';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const statusMap = Object.fromEntries(ADVANCE_STATUS.map((s) => [s.value, s]));
 
@@ -66,7 +67,7 @@ const AdvanceList = () => {
     size: 200,
   })
     .then((r) => setEmployees(Array.isArray(r) ? r : r?.content || []))
-    .catch((err) => message.error(err?.response?.data?.message || 'Could not load employees')), [message]);
+    .catch((err) => toastUnlessHandled(message, err, 'Could not load employees')), [message]);
 
   // onSearch fires on every keystroke, so wait until typing pauses
   const searchTimer = useRef(null);
@@ -87,7 +88,7 @@ const AdvanceList = () => {
       message.success(done);
       fetchData();
     } catch (err) {
-      message.error(err?.response?.data?.message || `Could not ${done.toLowerCase()}`);
+      toastUnlessHandled(message, err, `Could not ${done.toLowerCase()}`);
     }
   }, [message, fetchData]);
 
@@ -234,6 +235,9 @@ const AdvanceList = () => {
         onClose={() => setDrawerOpen(false)}
         size={420}
         destroyOnHidden
+        // destroyOnHidden unmounts the fields but the form store keeps their values, so a cancelled
+        // entry came back on the next New Advance (U363)
+        afterOpenChange={(isOpen) => { if (!isOpen) form.resetFields(); }}
         extra={
           <Space>
             <Button onClick={() => setDrawerOpen(false)}>Cancel</Button>

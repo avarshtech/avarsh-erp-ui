@@ -2,10 +2,13 @@ import axiosInstance from '../core/axiosInstance';
 
 /**
  * Find or create one material: the item for its Category / Sub-category / Item Type and the
- * variant by name within it. Returns {item, variant, itemCreated, variantCreated, classifiersCreated}.
+ * variant by name within it. Returns {item, variant, itemCreated, variantCreated, matchedBy, notice,
+ * classifiersCreated}. Refusals a caller may handle itself: 409 VARIANT_ATTRIBUTE_TWIN (body names
+ * existingVariantId/Code/Name) and 409 EXPECTED_ITEM_MISMATCH. `config` passes through to axios
+ * ({ silent: true } when the caller shows the errors itself).
  */
-export const findOrCreateItem = async (request) => {
-  const { data } = await axiosInstance.post('/items/find-or-create', request);
+export const findOrCreateItem = async (request, config) => {
+  const { data } = await axiosInstance.post('/items/find-or-create', request, config);
   return data;
 };
 

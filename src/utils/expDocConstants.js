@@ -1,10 +1,10 @@
 /**
- * Export Documentation — statuses, transitions, enums and labels.
+ * Export Documentation — statuses, enums and labels. Which status may follow which is
+ * the server's rule (Export Docs Phases 1–3), so no transition table is kept here.
  *
- * Mirrors the shape of sampleRequestConstants.js: a declarative {from: [allowed to]}
- * transition table, SCREAMING_SNAKE status values, and a label map so the UI never
- * shows a raw enum. Colour and icon config lives in statusConfig.js alongside every
- * other module's; only the vocabulary lives here.
+ * Mirrors the shape of sampleRequestConstants.js: SCREAMING_SNAKE status values, and a
+ * label map so the UI never shows a raw enum. Colour and icon config lives in
+ * statusConfig.js alongside every other module's; only the vocabulary lives here.
  */
 
 // ─── RBAC module ids ────────────────────────────────────────────────────────────
@@ -72,13 +72,6 @@ export const PACKING_ENTRY_STATUS = { OPEN: 'OPEN', COMPLETED: 'COMPLETED' };
 
 export const PACKING_ENTRY_STATUS_LABELS = { OPEN: 'Open', COMPLETED: 'Completed' };
 
-export const PACKING_ENTRY_TRANSITIONS = {
-  OPEN: ['COMPLETED'],
-  COMPLETED: ['OPEN'],
-};
-
-export const isPackingEntryEditable = (status) => status === PACKING_ENTRY_STATUS.OPEN;
-
 // ─── Packing list lifecycle (PRD §16) ───────────────────────────────────────────
 // The server's (PlStatus). Revise does NOT transition in place: it creates a new DRAFT
 // row and moves the old one to SUPERSEDED, so buyers keep referencing one plNo across
@@ -102,19 +95,6 @@ export const PL_STATUS_LABELS = {
   SUPERSEDED: 'Superseded',
 };
 
-export const PL_TRANSITIONS = {
-  DRAFT: ['FINAL'],
-  FINAL: ['EXPORTED', 'CANCELLED', 'SUPERSEDED'], // to change it, Revise creates a new draft
-  EXPORTED: ['CANCELLED', 'SUPERSEDED'],
-  CANCELLED: [],
-  SUPERSEDED: [],
-};
-
-export const isPlEditable = (status) => status === PL_STATUS.DRAFT;
-export const isPlDeletable = (status) => status === PL_STATUS.DRAFT;
-export const isPlFinal = (status) =>
-  status === PL_STATUS.FINAL || status === PL_STATUS.EXPORTED;
-
 // ─── Export invoice lifecycle ───────────────────────────────────────────────────
 // Same shape as the packing list, and for the same reason: no approver, one
 // finalise by the author. The invoice number is allocated at FINAL.
@@ -134,20 +114,10 @@ export const INVOICE_STATUS_LABELS = {
   SUPERSEDED: 'Superseded',
 };
 
-export const INVOICE_TRANSITIONS = {
-  DRAFT: ['FINAL'],
-  FINAL: ['EXPORTED', 'CANCELLED', 'SUPERSEDED'],
-  EXPORTED: ['CANCELLED', 'SUPERSEDED'],
-  CANCELLED: [],
-  SUPERSEDED: [],
-};
-
-export const isInvoiceEditable = (status) => status === INVOICE_STATUS.DRAFT;
-
 // ─── Shipment (API /export-docs/shipments) ──────────────────────────────────────
-// OPEN until every live packing list and invoice on it is released, then CLOSED and
-// read-only until one of them is cancelled or revised. Nobody presses Close: the
-// documents decide (services/expdoc/expDocShipmentBridge.js).
+// OPEN until it has a live invoice and every live packing list and invoice on it is
+// released, then CLOSED and read-only until one of them is cancelled or revised. Nobody
+// presses Close: the server moves it as its documents move.
 export const SHIPMENT_STATUS = { OPEN: 'OPEN', CLOSED: 'CLOSED' };
 
 export const SHIPMENT_STATUS_LABELS = { OPEN: 'Open', CLOSED: 'Closed' };
@@ -387,12 +357,6 @@ export const PHASE = {
   INVOICE_APPROVE: 'INVOICE_APPROVE',
 };
 
-// The invoice phases in the order the wizard passes through them, so a screen can
-// ask "everything up to here" without hard-coding the list.
-export const INVOICE_PHASES = [
-  PHASE.INVOICE_CREATE, PHASE.INVOICE_OPEN, PHASE.INVOICE_SAVE, PHASE.INVOICE_APPROVE,
-];
-
 // ─── Field classification (PRD §11.3) ───────────────────────────────────────────
 // The UI must visually distinguish these, not merely model them.
 export const FIELD_CLASS = {
@@ -415,30 +379,14 @@ export const FIELD_CLASS_LABELS = {
 // Only confirmed / in-production orders with unshipped balance may be packed.
 export const PACKABLE_ORDER_STATUSES = ['CONFIRMED', 'IN_PRODUCTION'];
 
-// ─── Defaults, overridable per tenant ───────────────────────────────────────────
+// ─── Calculation constants ──────────────────────────────────────────────────────
+// The same as the server's TenantConfig defaults, and never stored or edited (owner Q5, Export Docs
+// Phase 7): stored totals and V-10's comparisons are made at these scales. The invoice rules (rate
+// deviation %, revision numbering) are the export settings' (/export-docs/settings).
 export const DEFAULT_TENANT_CONFIG = {
-  fourEyesEnabled: true,
   cbmDivisor: 1000000,
   cbmDecimals: 3,
   weightDecimals: 3,
   weightPerPieceDecimals: 5, // the DM 5-decimal requirement (PRD §7.4)
   defaultTolerancePercent: 0,
-  // V-11: how far an invoice rate may drift from the order's FOB price before the
-  // approver is warned. Per PRD §8.5 this is "configurable %", not a fixed rule.
-  rateDeviationPercent: 5,
-  // §17: default revision style for an approved invoice. 'SUFFIX' keeps the number
-  // and appends R1/R2 so the approved series stays gapless (BR-02); the alternative
-  // the PRD allows is cancel-and-reissue.
-  invoiceRevisionMode: 'SUFFIX',
-  /*
-   * §16 / BR-11: an OPTIONAL second approval, by Finance, of the invoice's
-   * financial block — rate, FX, charges, tax, total. Off by default because the PRD
-   * makes it optional; on, an invoice cannot be approved until someone in
-   * `financeRoles` has signed the figures off.
-   *
-   * The ERP has no field-level rights, so this approximates them: rather than
-   * restricting who may EDIT the money, it requires a second person to CONFIRM it.
-   */
-  financeApprovalRequired: false,
-  financeRoles: ['Finance', 'Finance Manager', 'Admin', 'Super Admin'],
 };

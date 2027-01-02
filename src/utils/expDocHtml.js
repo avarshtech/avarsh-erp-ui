@@ -28,6 +28,7 @@ import {
 import {
   PACKING_TYPE_LABELS, SECTION_KEY, MIN_TEXT_PT, TEXT_ROLES, docFontStack, mainTextPt, textSizePt,
 } from './expDocConstants';
+import { fromApi as shipmentFromApi } from '../services/expdoc/shipmentAdapter';
 
 const num = (v, dp = 0) =>
   (Number(v) || 0).toLocaleString('en-IN', { minimumFractionDigits: dp, maximumFractionDigits: dp });
@@ -515,6 +516,14 @@ const money = (v, dp = 2) => (v === null || v === undefined || v === ''
 
 const int = (v) => (Number(v) || 0).toLocaleString('en-IN');
 
+/** A rate as stored, to 4 decimals and at least 2: 8.8667, 8.875, 9.00. */
+const rateText = (v) => (v === null || v === undefined || v === ''
+  ? ''
+  : Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 }));
+
+/** Every buyer PO a line carries, where a PO prints; a line of one PO names it alone. */
+const poNos = (l) => (l.buyerPoNos?.length ? l.buyerPoNos.join(', ') : l.buyerPoNo);
+
 /**
  * Line columns per §8.3 grain.
  *
@@ -538,14 +547,14 @@ const INVOICE_COLUMNS = {
     { key: 'size', label: 'Size', width: '52px', align: 'c', get: (l) => l.size },
   ],
   PER_PO_STYLE: [
-    { key: 'po', label: 'PO No.', width: '84px', get: (l) => l.buyerPoNo },
+    { key: 'po', label: 'PO No.', width: '84px', get: poNos },
     { key: 'style', label: 'Style', width: '92px', get: (l) => l.styleNo },
     { key: 'desc', label: 'Description of Goods', get: (l) => l.description, strong: true, sub: (l) => l.composition },
     { key: 'colour', label: 'Colours', width: '110px', get: (l) => l.colorName },
     { key: 'hs', label: 'HS Code', width: '66px', align: 'c', get: (l) => l.hsCode },
   ],
   PER_ORDER_LINE: [
-    { key: 'order', label: 'Order No.', width: '84px', get: (l) => l.buyerPoNo || l.orderNo },
+    { key: 'order', label: 'Order No.', width: '84px', get: (l) => poNos(l) || l.orderNo },
     { key: 'desc', label: 'Article / Description', get: (l) => l.description, strong: true, sub: (l) => l.composition },
     { key: 'colour', label: 'Colour', width: '78px', get: (l) => l.colorName },
     { key: 'range', label: 'Size Range', width: '64px', align: 'c', get: (l) => l.sizeRange },
@@ -565,7 +574,7 @@ const INVOICE_COLUMNS = {
 /** Quantity / rate / amount close every grain, so they are appended once. */
 const TAIL_COLUMNS = (currency, unit) => [
   { key: 'qty', label: `Quantity<br/>in ${esc(String(unit).toLowerCase())}`, width: '68px', align: 'n', get: (l) => int(l.quantity) },
-  { key: 'rate', label: `Rate<br/>${esc(currency)}<br/>Per ${esc(unit)}`, width: '68px', align: 'n', get: (l) => money(l.rate, 2) },
+  { key: 'rate', label: `Rate<br/>${esc(currency)}<br/>Per ${esc(unit)}`, width: '68px', align: 'n', get: (l) => rateText(l.rate) },
   { key: 'amount', label: `Amount<br/>${esc(currency)}`, width: '84px', align: 'n', get: (l) => money(l.amount, 2) },
 ];
 
@@ -608,10 +617,16 @@ const chargeRow = (label, value, span, currency, negative = false) => (value
 /**
  * Commercial / export invoice.
  *
- * Renders from the approval snapshot once approved (BR-08), so re-printing a
- * six-month-old invoice after the exporter's address changed still yields the
- * document the buyer received. Nothing time-varying appears in the body (§7.6), so
- * two prints of the same version are byte-identical.
+ * Renders from the snapshot the server froze at finalise (BR-08): its lines, header,
+ * template, exporter (the signatory with it, since Export Docs Phase 7) and shipment, so
+ * re-printing a six-month-old invoice after the exporter's address changed still yields the
+ * document the buyer received. A snapshot from before Phase 7 holds no signatory, which then
+ * comes from the live exporter. The declarations are the invoice's as the server answers them
+ * (owner Q4: under LUT the LUT declaration in place of the IGST-paid one): a final invoice's
+ * the ones it froze (worked out from its frozen template and LUT when it was frozen before they
+ * were, whose snapshot then holds none), a draft's those of its tax mode now. A template
+ * preview, whose sample has none, prints the template's own. Nothing time-varying appears in
+ * the body (§7.6), so two prints of the same version are byte-identical.
  */
 /**
  * The references an EDI shipping bill is filed against (`ediAccounts`).
@@ -634,9 +649,11 @@ const ediBlock = (template, exporter) => {
 export const buildExportInvoiceHtml = (inv, options = {}) => {
   const snapshot = inv.finalSnapshot?.payload;
   const source = snapshot ? { ...inv, ...snapshot } : inv;
-  const template = inv.template || {};
-  const exporter = options.exporter || {};
-  const shipment = options.shipment || {};
+  const template = snapshot?.template || inv.template || {};
+  const exporter = { ...(options.exporter || {}), ...(snapshot?.exporter || {}) };
+  // The frozen shipment is the API's record as it was, so it is read as the screens read one (the port labels, the
+  // order numbers, the container count); the live one a draft prints with has been read so already
+  const shipment = snapshot?.shipment ? shipmentFromApi(snapshot.shipment) : (options.shipment || {});
   const band = bandFor(inv.status, Boolean(inv.finalSnapshot), options.draft);
   const draft = band === 'DRAFT';
 
@@ -720,7 +737,7 @@ export const buildExportInvoiceHtml = (inv, options = {}) => {
   const igstBlockHtml = igst && template.igst?.enabled !== false ? `
     <tr>
       <td colspan="${span - 1}" class="n">Exchange rate (1 ${esc(currency)} = INR)</td>
-      <td class="n v">${money(igst.fxRate, 2)}</td>
+      <td class="n v">${rateText(igst.fxRate)}</td>
     </tr>
     <tr>
       <td colspan="${span - 1}" class="n">Taxable value (INR)</td>
@@ -748,7 +765,9 @@ export const buildExportInvoiceHtml = (inv, options = {}) => {
       </td>
     </tr>`;
 
-  const declarations = (template.declarations || [])
+  // The invoice's own first: a snapshot frozen before Phase 7 holds `declarations: null`, which the
+  // spread into `source` would otherwise lay over the ones the server worked out for it
+  const declarations = (inv.declarations ?? snapshot?.declarations ?? template.declarations ?? [])
     .slice()
     .sort((a, b) => (a.order || 0) - (b.order || 0))
     .map((d) => `<div class="muted">${esc(d.text)}</div>`)

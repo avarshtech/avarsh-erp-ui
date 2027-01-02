@@ -7,11 +7,17 @@ import { listIssueTypes, saveIssueType, deleteIssueType } from '../../services/i
 import { BP_MASTERS_MODULE_ID } from '../../utils/billPassingConstants';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
+
+/** The list's search: code or name. */
+const matchesSearch = (r, query) => {
+  const q = query.trim();
+  return (r.name || '').toLowerCase().includes(q) || (r.code || '').toLowerCase().includes(q);
+};
 
 const BpIssueTypeMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -31,9 +37,8 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
     try {
       const list = await listIssueTypes();
       setData(list);
-      setFilteredData(list);
     } catch (e) {
-      message.error(e.message || 'Failed to load issue types');
+      toastUnlessHandled(message, e, 'Failed to load issue types');
     } finally {
       setLoading(false);
     }
@@ -96,7 +101,7 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
       await loadData();
       handleCancel();
     } catch (e) {
-      message.error(e.message || 'Failed to save issue type');
+      toastUnlessHandled(message, e, 'Failed to save issue type');
     } finally {
       setSubmitting(false);
     }
@@ -117,16 +122,11 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
           await loadData();
           handleCancel();
         } catch (e) {
-          message.error(e.message || 'Failed to delete issue type');
+          toastUnlessHandled(message, e, 'Failed to delete issue type');
         }
       },
     });
   }, [modal, selectedId, loadData, handleCancel, message]);
-
-  const handleSearch = useCallback((value) => {
-    const lower = value.trim().toLowerCase();
-    setFilteredData(data.filter((r) => (r.name || '').toLowerCase().includes(lower) || (r.code || '').toLowerCase().includes(lower)));
-  }, [data]);
 
   const isReadOnly = !!selectedId && !canAdd;
 
@@ -136,15 +136,16 @@ const BpIssueTypeMaster = ({ onDirtyChange }) => {
       title="Issue Types"
       subtitle="Bill Passing"
       addLabel="Add Issue Type"
-      data={filteredData}
+      data={data}
       columns={columns}
       loading={loading}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search code or name..."
       renderForm={() => (
         <div style={{ padding: 24 }}>

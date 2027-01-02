@@ -149,9 +149,6 @@ On 2026-10-13, `npx playwright test --list` counted 919 tests in 126 files in
 | `rbac-soak-setup`, `rbac-soak-merch`, `rbac-soak-store`, `rbac-soak-costing` (demo config) | `rbac-soak-setup.js`, `specs/rbac-soak/` | Non-admin roles that exist only in the e2e seed, with their own setup. |
 | `full-flow` (demo config) | `specs/full-flow.spec.js` | A headed, slowed-down demo of costing, order, BOM and PO, with its own login. |
 
-Tests tagged `@dev-server` (three export-docs files) import `/src` modules in the browser, which
-only the dev server serves; CI runs them in its dev-server lane.
-
 ## Fixtures
 
 New specs import `test` and `expect` from `e2e/fixtures.js`:
@@ -198,13 +195,8 @@ e2e/
 
 ## Known failures
 
-As of 2026-10-19 these fail on a clean `dev`. Check this list before you blame your change, and
-delete a row in the commit that fixes it.
-
-| Spec | Cause |
-|---|---|
-| `journey` from `00-contract-smoke.spec.js:105` on | The journey's dataset (`data/garment-dataset.js`, the fixture in `00`) reuses names the e2e seed now owns under its own taxonomy: the seed has "Single Jersey" under "Knit", the journey wants it under "Knits". `ensureMasterRecord` checks by name only, so it skips the item type, and the fabric item cannot be created; every later step follows. Needs the dataset moved onto names of its own. |
-| `export-docs/buyer-templates.spec.js:74`, the font picker step | Flaky: the click can land while the option list re-renders. It passes on a re-run. |
+None listed. Check here before you blame your change: a failure on a clean `dev` gets a row
+(spec and cause), deleted in the commit that fixes it.
 
 Things that look like failures but come from the environment:
 
@@ -214,7 +206,7 @@ Things that look like failures but come from the environment:
   once and the session idles out after 120 minutes, so every spec that uses the saved state
   lands on the login page after that (specs on the `authedPage` fixture are not affected). The
   full suite takes longer than that on a laptop: run it in batches of projects that each finish
-  in under ~90 minutes, since each command runs `setup` again.
+  in under ~90 minutes, since each command runs `setup` again. CI runs it in thirds.
 - An API that has run for hours (after several full projects) slows down until costing
   scenarios and the `journey` pickers fail. Prove a regression on a freshly booted API.
 - Re-running a project on the same database is not always idempotent:
@@ -230,7 +222,8 @@ Things that look like failures but come from the environment:
   worker). Then:
   - every push to `dev`: `--project=smoke`;
   - nightly (02:00 IST, checking out `dev`) and `workflow_dispatch` with `suite: full`: the full
-    suite on the preview build (`--grep-invert @dev-server`), and in a parallel job the smoke
-    project and the `@dev-server` specs on `vite --mode e2e`.
+    suite on the preview build, in three jobs with a third each (`--shard`) and a stack of their
+    own, so no job outlives its login; and in a fourth job the smoke specs again on
+    `vite --mode e2e` (React and antd warnings exist only in development builds).
   The report, `test-results/junit.xml`, traces and both servers' logs are uploaded as artifacts.
   It needs the repository secret `REPO_TOKEN` (read access to erp-purchase).

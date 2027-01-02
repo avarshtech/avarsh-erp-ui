@@ -5,7 +5,8 @@
  *   S1  A full FOB costing: buyer, style and size preset created in place; all five sections;
  *       live price = saved price to the paisa; Save as Draft; Submit → Approved
  *   S2  CMT leaves the fabric out of the making price; per-dozen shows the dozen price
- *   S3  A target price drives the profit; typing a profit clears it; a target below cost is flagged
+ *   S3  The target ($) is a reference: compared with the final price, fills the profit only on
+ *       request; a negative profit still saves, with a warning
  *   S4  Rows limited to some sizes give a per-size breakdown, and the sizes are saved
  *   S5  Copy a costing onto a new style
  *   S6  Save as template keeps the header defaults; using it brings them back
@@ -16,6 +17,7 @@
  *   S11 The rate popover offers the last costing price
  *   S12 Attachments and the garment image stay with a saved sheet
  *   S13 Two tabs on one draft: the stale tab's autosave pauses instead of overwriting
+ *   S14 Import fabric (USD) joins the fabric total at the Import Rate; saved, reloaded and viewed as B.2
  */
 
 import { test, expect } from '@playwright/test';
@@ -29,10 +31,18 @@ const uniq = () => `${Date.now() % 1000000}${Math.floor(Math.random() * 90 + 10)
 const section = (page, key) => page.locator(`[data-genie-anchor="section-${key}"]`);
 const rows = (page, key) => section(page, key).locator('tr.ant-table-row');
 const dropdown = (page) => page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
+/** The open dropdown's options, once it has finished opening: asked for earlier, the page is scrolled to reach one and the click can miss. */
+const openOptions = async (page) => {
+  await expect(dropdown(page)).toBeInViewport();
+  await expect(dropdown(page)).not.toHaveClass(/ant-slide-/);
+  return dropdown(page).locator('.ant-select-item-option');
+};
 const drawer = (page) => page.locator('.ant-drawer-open').last();
+/** A drawer that has slid out may hand the focus back to the picker that opened it, and what is typed elsewhere then lands there. Once it has left the page, that is behind us. */
+const drawerGone = (page) => expect(page.locator('.ant-drawer')).toHaveCount(0);
 const notice = (page, text) => page.locator('.ant-message-notice').filter({ hasText: text });
-const PICKER = { fabric: 'Fabric Name', localTrim: 'Item', importedTrim: 'Item', manufacturing: 'Process', overhead: 'Description' };
-const ADD = { fabric: 'Add Fabric', localTrim: 'Add Local Item', importedTrim: 'Add Imported Item', manufacturing: 'Add Process', overhead: 'Add Overhead' };
+const PICKER = { fabric: 'Fabric Name', importFabric: 'Fabric Name', localTrim: 'Item', importedTrim: 'Item', manufacturing: 'Process', overhead: 'Description' };
+const ADD = { fabric: 'Add Fabric', importFabric: 'Add Import Fabric', localTrim: 'Add Local Item', importedTrim: 'Add Imported Item', manufacturing: 'Add Process', overhead: 'Add Overhead' };
 
 const money = (text) => Number(String(text).replace(/[^\d.-]/g, ''));
 async function panel(page) {
@@ -69,7 +79,7 @@ async function openSheet(page, style) {
   await page.keyboard.type(style.styleNo, { delay: 10 });
   await visibleOption(page, style.styleNo).click({ timeout: 10000 });
   await page.locator('#sizes').click();
-  for (let i = 0; i < 3; i += 1) await dropdown(page).locator('.ant-select-item-option').nth(i).click();
+  for (let i = 0; i < 3; i += 1) await (await openOptions(page)).nth(i).click();
   await page.keyboard.press('Escape');
 }
 
@@ -79,7 +89,7 @@ async function addRow(page, key, { name, qty, rate, cost } = {}) {
   const row = rows(page, key).last();
   await row.locator('.ant-select').filter({ has: page.locator(`input[aria-label="${PICKER[key]}"]`) }).first().click();
   if (name) await page.keyboard.type(name, { delay: 10 });
-  const options = dropdown(page).locator('.ant-select-item-option').filter({ hasNotText: 'Create' });
+  const options = (await openOptions(page)).filter({ hasNotText: 'Create' });
   await (name ? options.filter({ hasText: name }).first() : options.first()).click();
   if (qty != null) await row.locator('input[placeholder="Qty"]').fill(String(qty));
   if (rate != null) await row.locator('input[placeholder="Rate"]').fill(String(rate));
@@ -109,21 +119,21 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   // Buyer, created from the picker.
   await page.locator('#buyerId').click();
   await page.keyboard.type(`Scenario Buyer ${n}`, { delay: 5 });
-  await dropdown(page).locator('.ant-select-item-option').filter({ hasText: 'Create' }).click();
+  await (await openOptions(page)).filter({ hasText: 'Create' }).click();
   await drawer(page).locator('#quickBuyer_contactPerson').fill('Asha');
   await drawer(page).locator('#quickBuyer_email').fill(`buyer${n}@example.com`);
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('.ant-form-item').filter({ has: page.locator('#buyerId') })).toContainText(`Scenario Buyer ${n}`);
+  await drawerGone(page);
 
   // Style, created from the picker; the garment name follows it.
   await page.locator('#styleNo').click();
   await page.keyboard.type(`SCN-${n}`, { delay: 5 });
-  await dropdown(page).locator('.ant-select-item-option').filter({ hasText: 'Create' }).click();
+  await (await openOptions(page)).filter({ hasText: 'Create' }).click();
   await drawer(page).locator('#quickStyle_garmentName').fill('Polo Shirt');
   await drawer(page).locator('button[type="submit"]').click();
   await expect(page.locator('#garmentName')).toHaveValue('Polo Shirt');
-  // The closing drawer hands focus back to the style picker; let it settle before the next field.
-  await expect(page.locator('.ant-drawer-open')).toHaveCount(0);
+  await drawerGone(page);
 
   // Sizes from a size preset created in place.
   // The closing style drawer hands focus back to the style picker a beat late, which can close the
@@ -151,7 +161,7 @@ test('S1 A full FOB costing: masters created in place, all five sections, live =
   await page.getByRole('button', { name: ADD.manufacturing }).click();
   await rows(page, 'manufacturing').last().locator('.ant-select').filter({ has: page.locator('input[aria-label="Process"]') }).click();
   await page.keyboard.type(`Scn Stitch ${n}`, { delay: 5 });
-  await dropdown(page).locator('.ant-select-item-option').filter({ hasText: 'Create' }).click();
+  await (await openOptions(page)).filter({ hasText: 'Create' }).click();
   await drawer(page).locator('#quickProcess_defaultCost').fill('22');
   await drawer(page).locator('button[type="submit"]').click();
   await expect(rows(page, 'manufacturing').last()).toContainText(`Scn Stitch ${n}`);
@@ -211,25 +221,41 @@ test('S2 CMT leaves the fabric out of the making price; per dozen shows the doze
   expect(saved.totalMakingPrice).toBeCloseTo(cmt.making, 2);
 });
 
-test('S3 A target price drives the profit; typing a profit clears it; a target below cost is flagged', async ({ page }) => {
+test('S3 The target ($) is a reference: the price is compared with it, the profit is filled only on request, a loss still saves', async ({ page }) => {
   const style = await newStyle();
   await openSheet(page, style);
   await addRow(page, 'fabric', { qty: 0.5, rate: 200 });
   await page.locator('input[name="agentCommissionPct"]').fill('5');
-  const making = (await panel(page)).making;
-
-  await page.locator('input[name="targetPrice"]').fill(String((making * 1.25).toFixed(2)));
+  await page.locator('input[name="profitPct"]').fill('10');
   await page.keyboard.press('Tab');
-  await expect(page.locator('input[name="profitPct"]')).toHaveValue(/^20/);
+  const { usd } = await panel(page);
+  expect(usd).toBeGreaterThan(0);
 
-  await page.locator('input[name="profitPct"]').fill('12');
+  // A target above the final price (USD): the profit stays as typed, and the gap is shown.
+  const target = (usd * 1.2).toFixed(2);
+  await page.locator('input[name="targetPrice"]').fill(target);
   await page.keyboard.press('Tab');
-  await expect(page.locator('input[name="targetPrice"]')).toHaveValue('');
+  await expect(page.locator('input[name="profitPct"]')).toHaveValue(/^10/);
+  await expect(page.getByTestId('target-check-target')).toContainText(`below the target $${target}`);
 
-  await page.locator('input[name="targetPrice"]').fill(String((making * 0.8).toFixed(2)));
+  // On request, the profit is set so the final price meets the target; the target stays.
+  await page.getByTestId('profit-to-target').click();
+  await expect(page.getByTestId('target-check-target')).toContainText('meets the target');
+  expect((await panel(page)).usd).toBeCloseTo(Number(target), 1);
+  await expect(page.locator('input[name="targetPrice"]')).toHaveValue(target);
+
+  // A negative profit is a loss: flagged, and the draft still saves, with a warning.
+  await page.locator('input[name="profitPct"]').fill('-5');
   await page.keyboard.press('Tab');
+  await expect(page.getByTestId('target-check-profit')).toContainText('Profit is -5%');
+  const resp = await saveDraft(page);
+  expect(resp.ok()).toBeTruthy();
+  const saved = await resp.json();
+  expect(Number(saved.profitPct)).toBe(-5);
+  expect(Number(saved.targetPrice)).toBeCloseTo(Number(target), 2);
+  await expect(notice(page, 'This costing is at a loss')).toBeVisible();
   await page.locator('.genie-launcher').click();
-  await expect(page.getByRole('dialog', { name: 'Laya AI' }).getByText('The target price is below cost')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Laya AI' }).getByText('the costing is at a loss')).toBeVisible();
 });
 
 test('S4 Rows limited to some sizes give a per-size breakdown, and the sizes are saved', async ({ page }) => {
@@ -240,11 +266,11 @@ test('S4 Rows limited to some sizes give a per-size breakdown, and the sizes are
 
   const small = await addRow(page, 'fabric', { qty: 0.2, rate: 300 });
   await small.locator('.ant-select').filter({ has: page.locator('input[aria-label="Sizes"]') }).click();
-  await dropdown(page).locator('.ant-select-item-option').nth(0).click();
+  await (await openOptions(page)).nth(0).click();
   await page.keyboard.press('Escape');
   const big = await addRow(page, 'fabric', { qty: 0.3, rate: 300 });
   await big.locator('.ant-select').filter({ has: page.locator('input[aria-label="Sizes"]') }).click();
-  await dropdown(page).locator('.ant-select-item-option').nth(1).click();
+  await (await openOptions(page)).nth(1).click();
   await page.keyboard.press('Escape');
 
   await expect(page.getByText(/Section F/)).toBeVisible();
@@ -442,4 +468,42 @@ test('S13 Two tabs on one draft: the stale tab pauses its autosave instead of ov
   await client.dispose();
   expect(Number(stored.profitPct)).toBe(9);
   await other.close();
+});
+
+test('S14 Import fabric (USD) joins the fabric total at the Import Rate, and saves, reloads and views as B.2', async ({ page }) => {
+  const style = await newStyle();
+  await openSheet(page, style);
+  await page.locator('#actualRate').fill('84');
+  await page.keyboard.press('Tab');
+  // ISS-1001: the imports convert at the Import Rate beside the Actual Rate, not at the Actual Rate.
+  await page.locator('#importRate').fill('91');
+  await page.keyboard.press('Tab');
+  await addRow(page, 'fabric', { qty: 0.5, rate: 200 });
+  await addRow(page, 'importFabric', { qty: 1, rate: 3 });
+
+  // $3.00 at 91 = ₹273.00; fabric = ₹100 local + ₹273 import.
+  await expect(page.getByTestId('import-fabric-conversion')).toContainText('× Import Rate (₹ per USD) 91 = ₹ 273.00');
+  await expect(page.getByTestId('fabric-total-breakup')).toContainText('Total fabric ₹ 373.00');
+  expect((await panel(page)).fabric).toBeCloseTo(373, 2);
+
+  const saved = await (await saveDraft(page)).json();
+  expect(saved.fabricRows.filter((r) => r.imported)).toHaveLength(1);
+  expect(saved.fabricRows.filter((r) => !r.imported)).toHaveLength(1);
+  expect(Number(saved.totalFabricCost)).toBeCloseTo(373, 2);
+  expect(Number(saved.totalImportedFabricCostUsd)).toBeCloseTo(3, 2);
+  expect(Number(saved.totalImportedFabricCost)).toBeCloseTo(273, 2);
+  expect(Number(saved.importRate)).toBe(91);
+  expect(Number(saved.actualRate)).toBe(84);
+
+  // Reloaded, each row is back in its own section.
+  await navigateWithAuth(page, `/costing/edit/${saved.id}`);
+  await expect(page.locator('#importRate')).toHaveValue('91.00', { timeout: 15000 });
+  await expect(rows(page, 'importFabric')).toHaveCount(1, { timeout: 15000 });
+  await expect(rows(page, 'fabric')).toHaveCount(1);
+  expect((await panel(page)).fabric).toBeCloseTo(373, 2);
+
+  // The view shows B.1 and B.2 apart, with the conversion.
+  await navigateWithAuth(page, `/costing/${saved.id}`);
+  await expect(page.getByText('B.2 — Import Fabric (USD)')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('view-import-fabric-conversion')).toContainText('$ 3.00 × Import Rate 91 (₹ per USD) = ₹ 273.00');
 });

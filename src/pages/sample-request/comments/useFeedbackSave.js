@@ -14,7 +14,7 @@ import { toastUnlessHandled } from '../../../utils/apiError';
  * the buyer's verdict along with it.
  */
 const useFeedbackSave = ({
-  sr, form, importSource, unmappedValues, pendingFiles, setPendingFiles, setAttachments, onChanged, onClose,
+  sr, form, importSource, unmappedValues, pendingFiles, setPendingFiles, setAttachments, onSaved, onChanged, onClose,
 }) => {
   const { message } = App.useApp();
 
@@ -52,14 +52,16 @@ const useFeedbackSave = ({
 
   const saveDraft = useCallback(async () => {
     try {
-      await saveFeedbackDraft(sr.id, buildDto(form.getFieldsValue()));
+      // The record the save returns is adopted (onSaved), so the next save sends its version
+      const updated = await saveFeedbackDraft(sr.id, buildDto(form.getFieldsValue()));
       await uploadPending();
       message.success('Comment record saved — status unchanged');
+      onSaved?.(updated);
       onChanged?.();
     } catch (e) {
       toastUnlessHandled(message, e, 'Failed to save');
     }
-  }, [sr.id, form, buildDto, uploadPending, onChanged, message]);
+  }, [sr.id, form, buildDto, uploadPending, onSaved, onChanged, message]);
 
   // Decisions are terminal for this SR — a revision is raised separately, so no special confirm
   const save = useCallback(async () => {
@@ -69,12 +71,13 @@ const useFeedbackSave = ({
       const updated = await recordFeedback(sr.id, buildDto(values));
       await uploadPending();
       message.success(`Comments saved — ${updated.srNo} is now ${getSrStatusLabel(updated.status)}`);
+      onSaved?.(updated);
       onChanged?.();
       onClose?.();
     } catch (e) {
       toastUnlessHandled(message, e, 'Failed to save comments');
     }
-  }, [sr.id, form, buildDto, uploadPending, onChanged, onClose, message]);
+  }, [sr.id, form, buildDto, uploadPending, onSaved, onChanged, onClose, message]);
 
   return { saveDraft, save };
 };

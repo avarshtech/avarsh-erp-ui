@@ -9,10 +9,13 @@
  */
 import { seedApprovedCosting, loadOrderRefs, buildOrderPayload } from './order-seed.js';
 import { loadBomRefs, buildBomPayload } from './bom-seed.js';
-import { loadPoRefs, buildGeneralPo } from './po-seed.js';
+import { loadPoRefs, loadPoItem, buildGeneralPo } from './po-seed.js';
 import { fabricGrnPayload, fabricQcPayload, refreshPO, submitGrn, submitQc, approveQc } from './grn-qc-data.js';
 
 export const FLOW_MARK = 'E2E production flow';
+
+/** Over the 100 characters a receipt's fabric type holds. */
+const LONG_FABRIC = '100% Combed Cotton Compact Yarn Single Jersey 180 GSM, bio-washed, silicone finished, 72 inch open width, reactive dyed';
 
 const ok = (res, what) => {
   if (res.status >= 300) throw new Error(`${what} → ${res.status} ${JSON.stringify(res.data)}`);
@@ -47,11 +50,15 @@ export async function buildUpstreamChain(api, { stamp, fabricQty = 200, buyerId 
   ok(await api.patch(`/production/pp-status/${order.id}`, { status: 'COMPLETED' }), 'complete PP sample');
 
   const poRefs = await loadPoRefs(api);
-  const draft = buildGeneralPo(poRefs.localSupplier, poRefs.item, poRefs.terms, {
+  // The PO buys the fabric the flow's BOM lists: a PO buys only its orders' BOM variants (API PoBomScope)
+  const fabric = await loadPoItem(api, bomRefs.item.id, bomRefs.item.variantId);
+  const draft = buildGeneralPo(poRefs.localSupplier, fabric, poRefs.terms, {
     qty: fabricQty, unitPrice: 120,
     orderReferences: [{ orderId: order.id, orderNo: order.orderNo, styleName: order.styleNo }],
   });
   draft.remarks = `${FLOW_MARK} ${stamp}`;
+  // As long as real master names make it: the cutting room receives these rolls (retest, 19 December 2026)
+  draft.lineItems.forEach((line) => { line.description = `${line.itemName} — ${LONG_FABRIC}`; });
   let po = ok(await api.post('/purchase-orders', draft), 'create supplier PO');
   const poNow = ok(await api.get(`/purchase-orders/${po.id}`), 'read supplier PO');
   po = ok(await api.post(`/purchase-orders/${po.id}/submit`, { version: poNow.version }), 'submit supplier PO');

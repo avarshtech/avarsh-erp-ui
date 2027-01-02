@@ -1,9 +1,12 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Badge, Drawer, Popover, Segmented, Button, Space, Spin, Typography, App as AntdApp } from 'antd';
 import { BellOutlined, CheckOutlined, DeleteOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import useResponsive from '../hooks/useResponsive';
 import SwipeableNotificationItem from './SwipeableNotificationItem';
+import {
+  FILTER, notificationFilters, categoryOf, filterRows,
+} from './notificationFilters';
 import {
   getNotifications,
   getUnreadCount,
@@ -14,35 +17,13 @@ import {
   deleteAllRead,
 } from '../services/core/notificationService';
 import { getAccessToken } from '../services/auth/sessionStore';
-import { USE_MOCK_EXPDOC_DATA } from '../services/expdoc/expDocEnv';
-import {
-  listExpDocNotifications,
-  markExpDocNotificationRead,
-  markExpDocNotificationUnread,
-  deleteExpDocNotification,
-  markAllExpDocNotificationsRead,
-  deleteReadExpDocNotifications,
-} from '../services/expdoc/expDocService';
 
 const { Text } = Typography;
 
-/*
- * Export Documentation raises its events into a mock store while its backend is
- * being built (PRD §23). They carry the API's own row shape and an id prefixed
- * `expdoc-`, which is how every handler below knows which service owns a row.
- * When the topics land on the server this whole seam is one flag away from gone.
- */
-const isExpDoc = (row) => String(row?.id ?? '').startsWith('expdoc-');
-
-const loadExpDoc = async () => {
-  if (!USE_MOCK_EXPDOC_DATA) return [];
-  try {
-    const res = await listExpDocNotifications({ size: 50 });
-    return res.content || [];
-  } catch {
-    return [];
-  }
-};
+/** How often the unread count is re-read while the window is in view. */
+const COUNT_REFRESH_MS = 2 * 60 * 1000;
+/** How long a swiped-away notification can be brought back before it is deleted. */
+const UNDO_MS = 5000;
 
 const NotificationCenter = () => {
   const navigate = useNavigate();
@@ -53,48 +34,96 @@ const NotificationCenter = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState('All');
+  const [filter, setFilter] = useState(FILTER.ALL);
+  // Approvals and Export (the Export Docs category) load their category's rows from the server; All and
+  // Unread the newest of all
+  const category = categoryOf(filter);
 
   /*
-   * One fetch, two services.
+   * The 50 newest rows, of a category or of all.
    *
    * Neither of these sets state: they return data, and every setState below happens
    * in a promise callback or a user event. An effect that calls a state-setting
    * function synchronously re-renders before it has anything new to show.
    */
-  const fetchMerged = useCallback(async () => {
-    let api = [];
+  const fetchRows = useCallback(async (which) => {
+    let rows = [];
     try {
-      const data = await getNotifications(0, 50);
-      api = data.content || data || [];
+      const data = await getNotifications(0, 50, which ? { category: which } : {});
+      rows = data.content || data || [];
     } catch {
       // API not ready
     }
-    const mock = await loadExpDoc();
-    // One list, newest first, whichever service produced the row.
-    return [...api, ...mock].sort(
+    // Newest first
+    return [...rows].sort(
       (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
     );
   }, []);
 
+  // Resolves to the count, or null when it could not be read (logged out, offline, API
+  // down), in which case the badge keeps what it showed.
   const fetchCount = useCallback(async () => {
-    if (!getAccessToken()) return 0; // Skip if logged out
-    let apiCount = 0;
+    if (!getAccessToken()) return null; // Skip if logged out
     try {
-      const data = await getUnreadCount();
-      apiCount = typeof data === 'number' ? data : data.count || 0;
+      const data = await getUnreadCount({ silent: true });
+      return typeof data === 'number' ? data : data.count || 0;
     } catch {
-      // Silently fail — API might not be ready yet
+      return null;
     }
-    const mock = await loadExpDoc();
-    return apiCount + mock.filter((n) => !n.isRead).length;
   }, []);
 
+  // The unread count is read on load, whenever the window comes back into view, every
+  // couple of minutes while it is in view, and each time the panel opens. Push only adds to
+  // it, so without push (no permission, or a browser without it) a count read once per
+  // session never showed anything new.
   useEffect(() => {
     let alive = true;
-    fetchCount().then((n) => { if (alive) setUnreadCount(n); });
-    return () => { alive = false; };
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      fetchCount().then((n) => { if (alive && n != null) setUnreadCount(n); });
+    };
+    refresh();
+    const timer = setInterval(refresh, COUNT_REFRESH_MS);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [fetchCount]);
+
+  // A system notification the user clicked opens its page with ?notificationId= (sw.js), and
+  // is marked read here, where the token is. Not toasted when it fails: the user only opened
+  // a page. The id then leaves the address, from the route as it is by then, so that the
+  // page's own clean-up of its parameters (e.g. viewId, action) is not undone.
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedId = searchParams.get('notificationId');
+  const latestRoute = useRef(null);
+  useEffect(() => {
+    latestRoute.current = { searchParams, setSearchParams, state: location.state };
+  });
+  const linksRead = useRef(new Set());
+  useEffect(() => {
+    if (!linkedId || linksRead.current.has(linkedId)) return;
+    linksRead.current.add(linkedId);
+    markAsRead(linkedId, { silent: true })
+      .then(() => {
+        setNotifications((prev) => prev.map((n) => (String(n.id) === linkedId ? { ...n, isRead: true } : n)));
+        return fetchCount();
+      })
+      .then((n) => { if (n != null) setUnreadCount(n); })
+      .catch(() => {})
+      .finally(() => {
+        const route = latestRoute.current;
+        if (route?.searchParams.get('notificationId') !== linkedId) return;
+        const next = new URLSearchParams(route.searchParams);
+        next.delete('notificationId');
+        route.setSearchParams(next, { replace: true, state: route.state });
+      });
+  }, [linkedId, fetchCount]);
 
   // Listen for push notifications received while app is in foreground
   // (SW forwards them via postMessage instead of showing a system notification)
@@ -103,23 +132,25 @@ const NotificationCenter = () => {
       if (event.data?.type === 'PUSH_RECEIVED') {
         // Increment count locally — no API call needed since the push IS the new notification
         setUnreadCount((prev) => prev + 1);
-        if (open) fetchMerged().then(setNotifications);
+        if (open) fetchRows(category).then(setNotifications);
       }
     };
     navigator.serviceWorker?.addEventListener('message', handler);
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
-  }, [open, fetchMerged]);
+  }, [open, category, fetchRows]);
 
-  // Fetch notifications when the panel opens. The spinner is raised by the click
-  // that opened it, which is a user event rather than a render.
+  // Fetch notifications when the panel opens, or a filter asks for another category. The
+  // spinner is raised by the click that opened it or picked the filter, a user event rather
+  // than a render.
   useEffect(() => {
     if (!open) return undefined;
     let alive = true;
-    fetchMerged()
+    fetchRows(category)
       .then((rows) => { if (alive) { setNotifications(rows); setLoading(false); } })
       .catch(() => { if (alive) setLoading(false); });
+    fetchCount().then((n) => { if (alive && n != null) setUnreadCount(n); });
     return () => { alive = false; };
-  }, [open, fetchMerged]);
+  }, [open, category, fetchRows, fetchCount]);
 
   /** Opening the panel starts a load; closing it does not. */
   const toggleOpen = useCallback((next) => {
@@ -127,15 +158,32 @@ const NotificationCenter = () => {
     setOpen(next);
   }, []);
 
-  const filteredNotifications = useMemo(() => {
-    if (filter === 'Unread') return notifications.filter((n) => !n.isRead);
-    if (filter === 'Approvals') return notifications.filter((n) => n.type?.includes('REQUEST'));
-    return notifications;
-  }, [notifications, filter]);
+  /** A filter of another category starts a load; between All and Unread the rows loaded serve both. */
+  const changeFilter = useCallback((next) => {
+    if (categoryOf(next) !== category) setLoading(true);
+    setFilter(next);
+  }, [category]);
+
+  // Rows swiped away wait here for UNDO_MS before the delete is sent.
+  const [hiddenIds, setHiddenIds] = useState(() => new Set());
+  const pendingDeletes = useRef(new Map());
+  useEffect(() => {
+    const timers = pendingDeletes.current;
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, []);
+
+  const visibleNotifications = useMemo(
+    () => (hiddenIds.size ? notifications.filter((n) => !hiddenIds.has(n.id)) : notifications),
+    [notifications, hiddenIds],
+  );
+  const filteredNotifications = useMemo(() => filterRows(visibleNotifications, filter), [visibleNotifications, filter]);
+  // 'Mark all read' follows the rows on screen as well as the count, so an unread row is
+  // never shown beside a disabled button.
+  const hasUnread = unreadCount > 0 || visibleNotifications.some((n) => !n.isRead);
 
   const handleMarkAsRead = useCallback(async (id) => {
     try {
-      await (isExpDoc({ id }) ? markExpDocNotificationRead(id) : markAsRead(id));
+      await markAsRead(id);
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
       setUnreadCount((prev) => Math.max(0, prev - 1));
     } catch {
@@ -145,7 +193,7 @@ const NotificationCenter = () => {
 
   const handleMarkAsUnread = useCallback(async (id) => {
     try {
-      await (isExpDoc({ id }) ? markExpDocNotificationUnread(id) : markAsUnread(id));
+      await markAsUnread(id);
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: false } : n)));
       setUnreadCount((prev) => prev + 1);
     } catch {
@@ -156,7 +204,7 @@ const NotificationCenter = () => {
   const handleDelete = useCallback(async (id) => {
     try {
       const wasUnread = notifications.find((n) => n.id === id && !n.isRead);
-      await (isExpDoc({ id }) ? deleteExpDocNotification(id) : deleteNotification(id));
+      await deleteNotification(id);
       setNotifications((prev) => prev.filter((n) => n.id !== id));
       if (wasUnread) setUnreadCount((prev) => Math.max(0, prev - 1));
     } catch {
@@ -164,9 +212,53 @@ const NotificationCenter = () => {
     }
   }, [notifications, message]);
 
+  const unhide = useCallback((id) => {
+    setHiddenIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
+  /**
+   * A swipe to the left: the row disappears at once and a toast offers Undo; the delete is
+   * sent only when the toast runs out. A vertical scroll that started on a row could once
+   * delete it outright.
+   */
+  const handleSwipeDelete = useCallback((id) => {
+    if (pendingDeletes.current.has(id)) return;
+    const key = `notification-undo-${id}`;
+    setHiddenIds((prev) => new Set(prev).add(id));
+    const timer = setTimeout(async () => {
+      pendingDeletes.current.delete(id);
+      message.destroy(key);
+      await handleDelete(id);
+      unhide(id);
+    }, UNDO_MS);
+    pendingDeletes.current.set(id, timer);
+    const undo = () => {
+      clearTimeout(pendingDeletes.current.get(id));
+      pendingDeletes.current.delete(id);
+      message.destroy(key);
+      unhide(id);
+    };
+    message.open({
+      key,
+      type: 'info',
+      duration: UNDO_MS / 1000,
+      content: (
+        <span>
+          Notification deleted
+          <Button type="link" size="small" onClick={undo}>Undo</Button>
+        </span>
+      ),
+    });
+  }, [handleDelete, message, unhide]);
+
   const handleMarkAllAsRead = useCallback(async () => {
     try {
-      await Promise.all([markAllAsRead(), markAllExpDocNotificationsRead()]);
+      await markAllAsRead();
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
     } catch {
@@ -176,7 +268,7 @@ const NotificationCenter = () => {
 
   const handleClearRead = useCallback(async () => {
     try {
-      await Promise.all([deleteAllRead(), deleteReadExpDocNotifications()]);
+      await deleteAllRead();
       setNotifications((prev) => prev.filter((n) => !n.isRead));
     } catch {
       message.error('Failed to clear notifications');
@@ -212,7 +304,7 @@ const NotificationCenter = () => {
           Notifications {unreadCount > 0 && <Badge count={unreadCount} size="small" style={{ marginLeft: 6 }} />}
         </span>
         <Space size={4}>
-          <Button type="text" size="small" icon={<CheckOutlined />} onClick={handleMarkAllAsRead} disabled={unreadCount === 0}>
+          <Button type="text" size="small" icon={<CheckOutlined />} onClick={handleMarkAllAsRead} disabled={!hasUnread}>
             Mark all read
           </Button>
         </Space>
@@ -223,8 +315,8 @@ const NotificationCenter = () => {
         <Segmented
           className="notification-panel-tabs"
           value={filter}
-          onChange={setFilter}
-          options={['All', 'Unread', 'Approvals']}
+          onChange={changeFilter}
+          options={notificationFilters()}
           block
           size="small"
         />
@@ -239,14 +331,14 @@ const NotificationCenter = () => {
         ) : filteredNotifications.length === 0 ? (
           <div className="notification-panel-empty">
             <BellOutlined />
-            <Text type="secondary">No {filter === 'All' ? '' : filter.toLowerCase()} notifications</Text>
+            <Text type="secondary">No {filter === FILTER.ALL ? '' : filter.toLowerCase()} notifications</Text>
           </div>
         ) : (
           filteredNotifications.map((notification) => (
             <SwipeableNotificationItem
               key={notification.id}
               notification={notification}
-              onDelete={handleDelete}
+              onDelete={handleSwipeDelete}
               onMarkRead={handleMarkAsRead}
               onMarkUnread={handleMarkAsUnread}
               onClick={handleClick}
@@ -258,10 +350,10 @@ const NotificationCenter = () => {
       </div>
 
       {/* Footer */}
-      {notifications.length > 0 && (
+      {visibleNotifications.length > 0 && (
         <div className="notification-panel-footer">
           <Text type="secondary" style={{ fontSize: 12 }}>
-            {notifications.length} notification{notifications.length !== 1 ? 's' : ''}
+            {visibleNotifications.length} notification{visibleNotifications.length !== 1 ? 's' : ''}
           </Text>
           <Button type="link" size="small" icon={<DeleteOutlined />} onClick={handleClearRead} danger>
             Clear read

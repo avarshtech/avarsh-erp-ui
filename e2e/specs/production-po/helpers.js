@@ -1,5 +1,6 @@
 // Shared utilities for the production-po specs.
 import { expect } from '@playwright/test';
+import { openedDropdown } from '../../helpers/antd-helpers.js';
 import { formField } from '../../helpers/ui-master.js';
 
 /**
@@ -12,6 +13,7 @@ export async function selectOptionByText(page, label, text, scope = page) {
   await field.locator('.ant-select').first().click();
   const option = page.locator('.ant-select-dropdown:visible .ant-select-item-option', { hasText: text }).first();
   await option.waitFor({ state: 'visible', timeout: 10000 });
+  await openedDropdown(page);
   await option.click();
   await page.waitForTimeout(300);
 }

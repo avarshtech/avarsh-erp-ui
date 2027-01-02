@@ -2,6 +2,8 @@ import { memo, useState } from 'react';
 import { App, Button, Input, InputNumber, Popconfirm, Space, Tag, Typography } from 'antd';
 import { CalculatorOutlined, DeleteOutlined, EditOutlined, PercentageOutlined } from '@ant-design/icons';
 import usePaintedWork from '../../../hooks/usePaintedWork';
+import { CPR_RECALC_CONFIRM } from '../../../utils/cutPanelConstants';
+import useDocumentAllowance from './useDocumentAllowance';
 
 const { Text } = Typography;
 
@@ -17,7 +19,7 @@ const CprGridToolbar = memo(function CprGridToolbar({
   defaultAllowance, overriddenCount, selectedCount, deviation, onRecalcAll, onApplyAllowance, onApplyReason, onRemoveSelected,
 }) {
   const { modal } = App.useApp();
-  const [pct, setPct] = useState(defaultAllowance);
+  const [pct, setPct] = useDocumentAllowance(defaultAllowance);
   const [reason, setReason] = useState('');
   const [applying, runApply] = usePaintedWork();
   const [reasoning, runReason] = usePaintedWork();
@@ -65,7 +67,7 @@ const CprGridToolbar = memo(function CprGridToolbar({
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
       <Space wrap>
-        <Popconfirm title="Recalculate every line from the order quantity?" description="All manual quantity edits are replaced." okText="Recalculate" onConfirm={() => runGrid(onRecalcAll)}>
+        <Popconfirm {...CPR_RECALC_CONFIRM} onConfirm={() => runGrid(onRecalcAll)}>
           <Button icon={<CalculatorOutlined />}>Recalculate from Order Qty</Button>
         </Popconfirm>
         <Space.Compact>

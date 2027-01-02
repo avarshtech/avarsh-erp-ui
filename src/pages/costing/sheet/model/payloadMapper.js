@@ -1,8 +1,8 @@
 import dayjs from 'dayjs';
-import { SECTION_CONFIG, SECTION_KEYS } from './sectionConfig';
+import { SECTION_KEYS, rowsOfSection, sectionsToPayloadRows } from './sectionConfig';
 import { hydrateRows } from './rowFactory';
 
-const MASTER_ID = { fabric: 'variantId', localTrim: 'variantId', importedTrim: 'variantId', manufacturing: 'processId', overhead: 'overheadId' };
+const MASTER_ID = { fabric: 'variantId', importFabric: 'variantId', localTrim: 'variantId', importedTrim: 'variantId', manufacturing: 'processId', overhead: 'overheadId' };
 const FIGURES = ['consumption', 'fabricPrice', 'cost', 'costUsd'];
 
 /** A row with no master picked and no figure typed — an "Add" click that was never used. */
@@ -22,7 +22,7 @@ const splitSeason = (season) =>
 /** CostSheetRequest from the header form values, the sheet state and its computed totals. */
 export function toPayload({ values, sheet, totals, meta, todaysRate, labels, status }) {
   const { commercial, notes } = sheet;
-  const rows = Object.fromEntries(SECTION_KEYS.map((k) => [SECTION_CONFIG[k].payloadKey, strip(k, sheet.sections[k])]));
+  const rows = sectionsToPayloadRows(sheet.sections, strip);
   return {
     version: meta.version,
     costingId: meta.costingId,
@@ -37,6 +37,8 @@ export function toPayload({ values, sheet, totals, meta, todaysRate, labels, sta
     currency: values.currency,
     quoteCurrency: values.quoteCurrency,
     actualRate: values.actualRate,
+    // A USD sheet converts nothing, so it keeps no Import Rate.
+    importRate: values.currency === 'USD' ? null : values.importRate ?? null,
     todaysRate,
     sizes: values.sizes || [],
     costingType: values.costingType,
@@ -75,13 +77,14 @@ export function fromResponse(cs) {
       currency: cs.currency,
       quoteCurrency: cs.quoteCurrency,
       actualRate: cs.actualRate,
+      importRate: cs.importRate ?? null,
       sizes: cs.sizes,
       costingType: cs.costingType || 'FOB',
       pricingUnit: cs.pricingUnit || 'PIECE',
       scenarioName: cs.scenarioName || '',
     },
     sheet: {
-      sections: Object.fromEntries(SECTION_KEYS.map((k) => [k, hydrateRows(k, cs[SECTION_CONFIG[k].payloadKey])])),
+      sections: Object.fromEntries(SECTION_KEYS.map((k) => [k, hydrateRows(k, rowsOfSection(k, cs))])),
       notes: {
         fabric: cs.fabricNotes || '', trims: cs.trimsNotes || '',
         manufacturing: cs.manufacturingNotes || '', overhead: cs.overheadNotes || '',

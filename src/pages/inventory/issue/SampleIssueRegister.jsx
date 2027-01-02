@@ -160,11 +160,14 @@ const SampleIssueRegister = ({ issueType = 'FABRIC', onIssueTypeChange }) => {
   const columns = useMemo(() => side.columns({
     showType: activeKey === ALL,
     onView: (record) => setViewDrawer({ open: true, record }),
-    onPrint: (record) => side.print(record),
+    // A blocked pop-up is said, not left to look like nothing happened (U247)
+    onPrint: async (record) => {
+      if ((await side.print(record)) === false) message.warning('Allow pop-ups to print the issue slip');
+    },
     onCancel: (record) => setCancelModal({ open: true, record }),
     onOpenSr: openSr,
     canCancel,
-  }), [side, activeKey, canCancel, openSr]);
+  }), [side, activeKey, canCancel, openSr, message]);
 
   const renderTable = useCallback((data, typeName) => (
     <Table

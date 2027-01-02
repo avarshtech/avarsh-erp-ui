@@ -16,7 +16,10 @@
 import { test, expect } from '@playwright/test';
 import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { seedApprovedCosting, loadOrderRefs, buildOrderPayload } from '../../helpers/order-seed.js';
-import { loadPoRefs, buildGeneralPo } from '../../helpers/po-seed.js';
+import {
+  loadPoRefs, loadPoVariant, buildGeneralPo, E2E_PO_ITEM_CODE, E2E_OWN_ORDER_VARIANT_CODE,
+} from '../../helpers/po-seed.js';
+import { bomForPo } from '../../helpers/bom-seed.js';
 import { antTableWaitForData } from '../../helpers/antd-helpers.js';
 import { ensureSessionActive, goToListPage, navigateWithAuth } from '../../helpers/navigation.js';
 
@@ -46,7 +49,11 @@ test.beforeAll(async () => {
   order = ok(await api.post('/orders', buildOrderPayload(costing, refs)), 'create order');
 
   const poRefs = await loadPoRefs(api);
-  const draft = buildGeneralPo(poRefs.localSupplier, poRefs.item, poRefs.terms, {
+  // A PO buys only the variants on its orders' BOMs, so the order gets a BOM listing the PO's fabric first: white,
+  // on no seeded BOM, so the order never becomes a mapping candidate for the seed's lines
+  const fabric = await loadPoVariant(api, E2E_PO_ITEM_CODE, E2E_OWN_ORDER_VARIANT_CODE);
+  await bomForPo(api, order, fabric);
+  const draft = buildGeneralPo(poRefs.localSupplier, fabric, poRefs.terms, {
     orderReferences: [{ orderId: order.id, orderNo: order.orderNo }],
   });
   po = ok(await api.post('/purchase-orders', draft), 'create po');

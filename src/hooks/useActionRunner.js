@@ -34,8 +34,9 @@ const useActionRunner = (scope = null) => {
       const list = e?.response?.data?.errors;
       const listed = Array.isArray(list) && list.length > 0;
       if (listed) setErrors(list);
-      // A `silent` request left the toast to us: the action bar shows a list, anything else is toasted here
-      if (e?.config?.silent) {
+      // A `silent` request left the toast to us: the action bar shows a list, anything else is toasted here.
+      // Not a version conflict: the interceptor opens the conflict dialog whatever the request said (U179).
+      if (e?.config?.silent && !e.isOptimisticLockConflict) {
         if (!listed) message.error(errorText(e, 'The action could not be completed'));
       } else {
         toastUnlessHandled(message, e, 'The action could not be completed');

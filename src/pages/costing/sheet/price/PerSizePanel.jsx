@@ -1,17 +1,17 @@
 import { Card, Checkbox, Col, Divider, InputNumber, Row, Tag, Typography } from 'antd';
 import { formatCurrency } from '../../../../utils/costingConstants';
 import { getCurrencySymbol } from '../../../../utils/orderConstants';
-import { numericInputProps } from '../../../../utils/inputHelpers';
+import { numericInputProps, signedNumericInputProps } from '../../../../utils/inputHelpers';
 import { useSheet } from '../CostingSheetContext';
 
 const { Text } = Typography;
 
-function SizeInput({ size, field, label, value, step = 0.5 }) {
+function SizeInput({ size, field, label, value, step = 0.5, min = 0, max }) {
   const { dispatch } = useSheet();
   return (
     <div style={{ marginBottom: 4 }}>
       <Text type="secondary" style={{ fontSize: 11 }}>{label}</Text>
-      <InputNumber name={`${field}-${size}`} value={value} min={0} step={step} size="small" style={{ width: '100%' }} {...numericInputProps}
+      <InputNumber name={`${field}-${size}`} value={value} min={min} max={max} step={step} size="small" style={{ width: '100%' }} {...(min < 0 ? signedNumericInputProps : numericInputProps)}
         onChange={(v) => dispatch({ type: 'SET_SIZE_OVERRIDE', size, patch: { [field]: v } })} />
     </div>
   );
@@ -45,8 +45,8 @@ export default function PerSizePanel() {
               {!syncPercentages && (
                 <div style={{ marginTop: 8 }}>
                   <SizeInput size={p.size} field="agentCommissionPct" label="Agent %" value={p.agentPct} />
-                  <SizeInput size={p.size} field="profitPct" label="Profit %" value={p.profitPct} />
-                  <SizeInput size={p.size} field="targetPrice" label="Target Price" value={p.targetPrice} step={0.01} />
+                  <SizeInput size={p.size} field="profitPct" label="Profit %" value={p.profitPct} min={-100} max={100} />
+                  <SizeInput size={p.size} field="targetPrice" label="Target ($)" value={p.targetPrice} step={0.01} />
                 </div>
               )}
               <Divider style={{ margin: '6px 0' }} />

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -12,7 +12,6 @@ const MODULE_ID = 'master-data';
 const SubCategoryMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { categories, subCategories, addItem, updateItem, removeItem } = useStore();
-  const [filteredData, setFilteredData] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -27,13 +26,14 @@ const SubCategoryMaster = ({ onDirtyChange }) => {
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
 
-  useEffect(() => {
-    setFilteredData(subCategories);
-  }, [subCategories]);
+  // Category names by id: one lookup per row instead of a scan of the list
+  const categoryNames = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const getCategoryName = useCallback((id) => categoryNames.get(id) || 'Unknown', [categoryNames]);
+  // The list's search: name or category name
+  const matchesSearch = useCallback((item, query) => item.name?.toLowerCase().includes(query)
+    || getCategoryName(item.categoryId).toLowerCase().includes(query), [getCategoryName]);
 
-  const getCategoryName = (id) => categories.find(c => c.id === id)?.name || 'Unknown';
-
-  const columns = [
+  const columns = useMemo(() => [
     { 
       title: 'Name', 
       dataIndex: 'name', 
@@ -44,7 +44,7 @@ const SubCategoryMaster = ({ onDirtyChange }) => {
       dataIndex: 'categoryId', 
       render: (id) => <Tag color="blue">{getCategoryName(id)}</Tag> 
     },
-  ];
+  ], [getCategoryName]);
 
   const handleAdd = () => {
     if (!canAdd) {
@@ -155,14 +155,6 @@ const SubCategoryMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(subCategories.filter(item => 
-      item.name?.toLowerCase().includes(lower) || 
-      getCategoryName(item.categoryId).toLowerCase().includes(lower)
-    ));
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -171,14 +163,15 @@ const SubCategoryMaster = ({ onDirtyChange }) => {
       title="Sub Categories"
       subtitle="Item"
       addLabel="Add Sub Category"
-      data={filteredData}
+      data={subCategories}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       renderForm={() => (
           <div style={{ padding: 24 }}>
             <div className="master-form-header" style={{

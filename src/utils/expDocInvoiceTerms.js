@@ -1,52 +1,13 @@
 /**
- * What an export invoice takes from the orders on its packing lists (owner, 2026-11-17): the
- * orders' currency and payment terms, and the HS code of each order's style. `orderTerms` is the
- * shipment's GET /export-docs/shipments/{id}/order-terms. Pure, so the rules are tested apart
- * from the document store.
+ * How an export invoice's exchange rate reads on screen (owner, 2026-11-17: the CBIC customs export rate in force
+ * on the invoice date). Pure.
+ *
+ * The server takes an invoice's terms from its orders (erp-purchase exportdoc/rules/InvoiceTerms) and decides
+ * whether its rate blocks finalise (InvoiceFx). The browser's copies of the terms rules were retired after Export
+ * Docs Phase 8; the cases the server's port was proven with stay in the API's parity fixtures
+ * (expDocInvoiceTerms.retired.json). CUSTOMS_RATE_STALE_DAYS stays in the live fixture, so it keeps matching
+ * InvoiceFx's.
  */
-
-const fmt = (value) => String(value ?? '').trim();
-
-/** orderId -> its terms row. */
-export const termsByOrder = (orderTerms = []) => new Map((orderTerms || []).map((t) => [Number(t.orderId), t]));
-
-/** The orders the packing lists' rows came from, first seen first: [{ orderId, orderNo }]. */
-export const ordersOfPls = (pls = []) => {
-  const seen = new Map();
-  pls.forEach((pl) => (pl.sections || []).forEach((s) => (s.rows || []).forEach((r) => {
-    const id = Number(r.orderId);
-    if (Number.isInteger(id) && id > 0 && !seen.has(id)) seen.set(id, { orderId: id, orderNo: r.orderNo ?? null });
-  })));
-  return [...seen.values()];
-};
-
-/**
- * The invoice's currency and payment terms, or `{ error }` with the sentence to show. An invoice is
- * in one currency: an order without one, or orders that disagree, are refused rather than guessed.
- */
-export const resolveInvoiceTerms = (orders, orderTerms) => {
-  if (!orders.length) return { error: 'These packing lists name no order, so the invoice currency cannot be read.' };
-  const byId = termsByOrder(orderTerms);
-  const rows = [];
-  for (const o of orders) {
-    const t = byId.get(o.orderId);
-    if (!t) return { error: `Order ${o.orderNo || o.orderId} is no longer on this shipment. Reload the shipment and try again.` };
-    if (!fmt(t.currency)) {
-      return { error: `Order ${t.orderNo || o.orderNo} has no currency. It comes from the order's cost sheet: set it there, then create the invoice.` };
-    }
-    rows.push({ ...t, currency: fmt(t.currency).toUpperCase() });
-  }
-  const currencies = [...new Set(rows.map((r) => r.currency))];
-  if (currencies.length > 1) {
-    const which = rows.map((r) => `${r.currency} on ${r.orderNo}`).join(', ');
-    return { error: `An invoice is in one currency, and these orders are not (${which}).` };
-  }
-  const terms = [...new Set(rows.map((r) => fmt(r.paymentTerms)).filter(Boolean))];
-  return { currency: currencies[0], paymentTerms: terms.join('; ') || null };
-};
-
-/** The HS code an invoice line starts with: its order's style code, else none for staff to fill. */
-export const hsCodeOfOrder = (byOrder, orderId) => fmt(byOrder.get(Number(orderId))?.hsCode) || null;
 
 /** CBIC notifies twice a month, so a rate in force for longer has probably been replaced. */
 export const CUSTOMS_RATE_STALE_DAYS = 16;
@@ -80,21 +41,4 @@ export const invoiceFxStatus = (inv) => {
     };
   }
   return { tag: 'rate master', color: 'default', tooltip: 'Taken from the rate master before customs rates were kept.', warning: null };
-};
-
-/**
- * The buyer's most recent document in `docs` (held oldest first, as the store loads them), matched
- * by buyer id, else by name; `except` leaves one out. A new document starts with that one's
- * settings (discount, tolerance) so a standing term is not retyped.
- */
-export const latestOfBuyer = (docs = [], { buyerId, buyerName } = {}, except = null) => {
-  const name = fmt(buyerName).toLowerCase();
-  for (let i = docs.length - 1; i >= 0; i -= 1) {
-    const d = docs[i];
-    if (except != null && d.id === except) continue;
-    const sameId = buyerId != null && d.buyerId != null && Number(d.buyerId) === Number(buyerId);
-    const sameName = buyerId == null && name && fmt(d.buyerName).toLowerCase() === name;
-    if (sameId || sameName) return d;
-  }
-  return null;
 };

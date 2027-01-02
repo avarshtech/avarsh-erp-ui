@@ -47,7 +47,9 @@ const TnaPlanPage = () => {
   const activityCode = params.get('activity');
 
   const load = useCallback(() => {
-    Promise.all([getPlan(planId), getSettings()])
+    // The settings only tune the banners (PlanBanners has defaults), so a failed settings read never
+    // stops the plan opening (UI audit A003).
+    Promise.all([getPlan(planId), getSettings().catch(() => null)])
       .then(([p, s]) => { setPlan(p); setSettings(s); })
       .catch(() => message.error('Failed to load the plan'))
       .finally(() => setLoading(false));

@@ -14,6 +14,8 @@ import { useBranch } from '../../../context/BranchContext';
 import { searchTransfers } from '../../../services/inventory/stockTransferService';
 import { formatNumber } from '../../../utils/formatters';
 import { TRANSFER_STATUS, TRANSFER_STATUS_CONFIG, TRANSFER_STATUS_OPTIONS, getTransferStatusLabel } from './transferConstants';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -50,7 +52,7 @@ const StockTransferList = () => {
       });
       setData(res || EMPTY_PAGE);
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to load stock transfers');
+      toastUnlessHandled(message, e, 'Failed to load stock transfers');
     } finally {
       setLoading(false);
     }
@@ -118,7 +120,7 @@ const StockTransferList = () => {
             value={status}
             onChange={setStatus}
           />
-          <RangePicker value={dateRange} onChange={setDateRange} format="DD-MMM-YYYY" allowClear />
+          <RangePicker value={dateRange} onChange={setDateRange} format={DATE_INPUT_FORMATS} allowClear />
           <Button icon={<ReloadOutlined />} onClick={fetchData}>Refresh</Button>
         </Space>
         <Table

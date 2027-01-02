@@ -1,0 +1,15 @@
+# OSV-Scanner's configuration for package-lock.json, read by the OSV scan workflow (osv-scan.yml).
+# The scanner reads this file only from the scanned lockfile's own directory.
+#
+# Ignore an advisory here only when it cannot be reached in this app, and give every entry:
+# - a reason that says why it cannot be reached, and what keeps it that way;
+# - an ignoreUntil date, no more than three months ahead. When the date passes, the scan reports the
+#   advisory again, so someone checks whether a fixed release has shipped, and renews the entry or
+#   upgrades.
+
+[[IgnoredVulns]]
+# quill 2.0.3, through react-quill-new: XSS through Quill's HTML export (getSemanticHTML).
+# No fixed quill release yet.
+id = "GHSA-v3m3-f69x-jf25"
+ignoreUntil = 2027-03-07
+reason = "Not reachable here. The flaw is the unescaped html() of quill's formula and video blots. Every Quill in this app is built with formats: RICH_TEXT_FORMATS (src/utils/sanitizeRichText.js), which leaves both out, so Quill never registers them. src/utils/sanitizeRichText.test.js fails if either is added."

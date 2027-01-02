@@ -57,7 +57,9 @@ const SalaryStructureDrawer = ({ open, onClose, employeeId, employeeName, curren
       };
 
       if (isEdit) {
-        await updateSalaryStructure(editData.id, payload);
+        // The version it was opened with: validateFields() returns only the form's fields, so
+        // without this the server skipped its optimistic-lock check and a concurrent edit was lost
+        await updateSalaryStructure(editData.id, { ...payload, version: editData.version ?? null });
         message.success('Salary structure updated');
       } else {
         await createSalaryStructure(payload);

@@ -1,9 +1,8 @@
 /**
  * Carton packing entry — issues and read-only decoration.
  *
- * Pure: no I/O. Shared by the live packing service (production/packingService.js)
- * and the Export Documentation mock, which still binds its own seeded entries, so
- * the two apply one set of rules.
+ * Pure: no I/O. Shared by the packing service (production/packingService.js) and the
+ * virtual factory's twin output, so the two apply one set of rules.
  */
 import { PACKING_ENTRY_STATUS, PACKING_TYPE } from './expDocConstants';
 import {
@@ -17,7 +16,7 @@ import {
  * These are the rules that need only the rows themselves — V-02 (range overlap),
  * V-03 (gaps), V-06 (structural nonsense) and V-07 (gross below net), plus an
  * advisory V-08. The document-level catalogue needs packing-list context and
- * lives in expDocValidation.js.
+ * runs on the server (erp-purchase exportdoc/validation).
  */
 export const entryIssues = (entry) => {
   const issues = [];

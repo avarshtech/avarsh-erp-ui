@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import QuickCreateDrawer from './QuickCreateDrawer';
 
 const QuickCreateContext = createContext(null);
@@ -12,12 +12,19 @@ const QuickCreateContext = createContext(null);
  */
 export function QuickCreateProvider({ children }) {
   const [request, setRequest] = useState(null);
+  const lastId = useRef(0);
 
-  const open = useCallback((type, options = {}) => setRequest({ type, ...options, id: Date.now() }), []);
+  const open = useCallback((type, options = {}) => setRequest({ type, ...options, id: ++lastId.current }), []);
   const close = useCallback(() => setRequest(null), []);
-  const done = useCallback((record, extra) => {
-    request?.onCreated?.(record, extra);
-    setRequest(null);
+  // Bound to the request whose form is on screen. A save that returns after the user closed
+  // that drawer (or opened another) still hands its record to its own caller, but closes only
+  // its own drawer: before, it shut whatever drawer was open by then.
+  const done = useMemo(() => {
+    const finished = request;
+    return (record, extra) => {
+      finished?.onCreated?.(record, extra);
+      setRequest((current) => (current && current.id === finished?.id ? null : current));
+    };
   }, [request]);
 
   const value = useMemo(() => ({ open }), [open]);

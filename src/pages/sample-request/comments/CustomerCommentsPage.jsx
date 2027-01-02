@@ -16,7 +16,10 @@ import RecordLink from '../../../components/RecordLink';
 import ViewDialog from '../../../components/ViewDialog';
 import { ActionButton } from '../../../components/buttons';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
+import useDraftSaveShortcut from '../useDraftSaveShortcut';
 import FeedbackCapture from './FeedbackCapture';
+import { feedbackStateOf } from './feedbackState';
 
 const { Text } = Typography;
 
@@ -31,7 +34,7 @@ const CLOSED_DIALOG = { open: false, id: null, srNo: null };
 
 /** Customer Comments (R2) — buyer feedback captured per SR on its own page. */
 const CustomerCommentsPage = () => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState([]);
@@ -47,8 +50,12 @@ const CustomerCommentsPage = () => {
   // The capture form lives in the dialog body; its two actions are driven from
   // the footer through this ref, with the loading state owned here.
   const captureRef = useRef(null);
+  const footerRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  // Comments typed, imported or attached in the dialog and not saved yet
+  const [captureDirty, setCaptureDirty] = useState(false);
+  useUnsavedChanges(dialog.open && captureDirty);
 
   const canUpdate = hasPermission('sample-comments', 'update');
 
@@ -84,19 +91,26 @@ const CustomerCommentsPage = () => {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  // Only the latest load may land: a request opened and closed within the round trip must not
+  // overwrite the one opened after it (which would leave the dialog on its skeleton).
+  const detailSeq = useRef(0);
   const loadDetail = useCallback(async (id) => {
+    const seq = ++detailSeq.current;
     setDetailLoading(true);
     try {
       const record = await getSampleRequest(id);
-      setDetail(record);
+      if (seq === detailSeq.current) setDetail(record);
     } catch (e) {
+      if (seq !== detailSeq.current) return;
       toastUnlessHandled(message, e, 'Failed to load sample request');
       setDialog(CLOSED_DIALOG);
-    } finally { setDetailLoading(false); }
+    } finally { if (seq === detailSeq.current) setDetailLoading(false); }
   }, [message]);
 
   useEffect(() => {
     if (dialog.open && dialog.id != null) loadDetail(dialog.id);
+    // Closing (or opening another request) retires whatever is still in flight
+    return () => { detailSeq.current += 1; };
   }, [dialog.open, dialog.id, loadDetail]);
 
   const openDialog = useCallback((record) => {
@@ -108,10 +122,31 @@ const CustomerCommentsPage = () => {
     setDetail(null);
     setSaving(false);
     setSavingDraft(false);
+    setCaptureDirty(false);
   }, []);
+
+  // A draft save answers with the request; adopting it keeps the next save on the version the
+  // server holds now, rather than the one the dialog opened with.
+  const adoptSaved = useCallback((updated) => {
+    setDetail((prev) => (prev && updated?.id === prev.id ? updated : prev));
+  }, []);
+
+  // Close, the X, Esc and a click outside ask before unsaved comments are dropped
+  const requestClose = useCallback(() => {
+    if (!captureDirty) { closeDialog(); return; }
+    modal.confirm({
+      title: 'Discard changes?',
+      content: 'The comments entered here are not saved and will be lost.',
+      okText: 'Discard',
+      okButtonProps: { danger: true },
+      onOk: closeDialog,
+    });
+  }, [captureDirty, closeDialog, modal]);
 
   // Never render a previous SR's feedback while the next one loads
   const fresh = detail && detail.id === dialog.id ? detail : null;
+  // Labelled by whether the decision closed the request, never by a decision a draft happens to hold
+  const freshFeedback = fresh ? feedbackStateOf(fresh) : null;
   // Terminal SRs are read-only — the footer then offers Close only
   const feedbackEditable = Boolean(fresh && EDITABLE_STATUSES.includes(fresh.status) && canUpdate);
 
@@ -122,6 +157,13 @@ const CustomerCommentsPage = () => {
       await (which === 'draft' ? captureRef.current?.saveDraft() : captureRef.current?.save());
     } finally { setBusy(false); }
   }, []);
+
+  // Ctrl+S in the dialog saves a draft. The app-wide shortcut presses the dialog's primary
+  // button, Save Comments, which records the buyer's decision and closes the request for good.
+  useDraftSaveShortcut(() => { if (!saving && !savingDraft) runSave('draft'); }, {
+    enabled: feedbackEditable,
+    within: footerRef,
+  });
 
   const statusOptions = useMemo(
     () => COMMENT_STATUSES.map((s) => ({ value: s, label: getSrStatusLabel(s) })),
@@ -171,9 +213,8 @@ const CustomerCommentsPage = () => {
     {
       title: 'Feedback', key: 'feedback', width: 115,
       render: (_, record) => {
-        // List rows carry feedbackState, not the feedback record (U335)
-        const state = record.feedbackState
-          ?? (record.feedback ? (record.feedback.decision ? 'RECORDED' : 'DRAFT') : 'NONE');
+        // List rows carry feedbackState, not the feedback record (U335); a draft's decision is not a record
+        const state = feedbackStateOf(record);
         if (state === 'RECORDED') {
           return <Tag color="green" style={{ whiteSpace: 'nowrap', marginInlineEnd: 0 }}>Recorded</Tag>;
         }
@@ -253,7 +294,7 @@ const CustomerCommentsPage = () => {
 
       <ViewDialog
         open={dialog.open}
-        onClose={closeDialog}
+        onClose={requestClose}
         width={1040}
         // No `loading` — ViewDialog would swap children for a generic blob and
         // the structured skeleton below would never paint
@@ -262,19 +303,21 @@ const CustomerCommentsPage = () => {
           status: (
             <>
               <StatusTag status={fresh.status} config={SR_STATUS_CONFIG} getLabel={getSrStatusLabel} />
-              {fresh.feedback?.decision
+              {freshFeedback === 'RECORDED'
                 ? <Tag color="green">Feedback recorded</Tag>
-                : (fresh.feedback ? <Tag color="gold">Draft saved</Tag> : <Tag>Awaiting feedback</Tag>)}
+                : (freshFeedback === 'DRAFT' ? <Tag color="gold">Draft saved</Tag> : <Tag>Awaiting feedback</Tag>)}
             </>
           ),
           subtitle: [fresh.styleNo, fresh.garmentName, fresh.buyerName].filter(Boolean).join(' • '),
           highlight: { label: 'Sample Type', value: fresh.sampleTypeName },
         } : { title: `Customer Comments${dialog.srNo ? ` — ${dialog.srNo}` : ''}` }}
         footer={
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            gap: 16, flexWrap: 'wrap', width: '100%',
-          }}
+          <div
+            ref={footerRef}
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              gap: 16, flexWrap: 'wrap', width: '100%',
+            }}
           >
             {/* The consequence of the primary action, stated beside it */}
             <Text type="secondary" style={{ flex: 1, minWidth: 240, fontSize: 12 }}>
@@ -283,7 +326,7 @@ const CustomerCommentsPage = () => {
                 : ''}
             </Text>
             <Space>
-              <ActionButton action="close" text="Close" onClick={closeDialog} />
+              <ActionButton action="close" text="Close" onClick={requestClose} />
               {feedbackEditable && (
                 <>
                   <Button loading={savingDraft} onClick={() => runSave('draft')}>Save as Draft</Button>
@@ -326,7 +369,15 @@ const CustomerCommentsPage = () => {
             <Skeleton.Input active block style={{ height: 80 }} />
           </div>
         ) : (
-          <FeedbackCapture ref={captureRef} sr={fresh} canUpdate={canUpdate} onChanged={fetchData} onClose={closeDialog} />
+          <FeedbackCapture
+            ref={captureRef}
+            sr={fresh}
+            canUpdate={canUpdate}
+            onDirtyChange={setCaptureDirty}
+            onSaved={adoptSaved}
+            onChanged={fetchData}
+            onClose={closeDialog}
+          />
         )}
       </ViewDialog>
     </div>

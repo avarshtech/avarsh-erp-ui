@@ -13,7 +13,6 @@ import {
   App,
 } from 'antd';
 import {
-  PlusOutlined,
   ApartmentOutlined,
   CopyOutlined,
   LockOutlined,
@@ -29,6 +28,7 @@ import { ENTITY_TYPES, ENTITY_TYPE_COLORS } from '../../utils/approvalFlowConsta
 import PermissionGuard from '../../components/PermissionGuard';
 import { ActionButton, DeleteConfirm } from '../../components/buttons';
 import PageHeader from '../../components/PageHeader';
+import { toastUnlessHandled } from '../../utils/apiError';
 import EmptyState from '../../components/EmptyState';
 import { formatDate } from '../../utils/formatters';
 import { getTablePagination } from '../../utils/paginationConfig';
@@ -50,8 +50,7 @@ const ApprovalFlowList = () => {
       const data = await getApprovalFlows();
       setFlows(data);
     } catch (err) {
-      message.error('Failed to load approval flows');
-      console.error(err);
+      toastUnlessHandled(message, err, 'Failed to load approval flows');
     } finally {
       setLoading(false);
     }
@@ -77,7 +76,7 @@ const ApprovalFlowList = () => {
       message.success('Approval flow deleted');
       fetchFlows();
     } catch (err) {
-      message.error(err.response?.data?.message || 'Failed to delete flow');
+      toastUnlessHandled(message, err, 'Failed to delete flow');
     }
   }, [fetchFlows]);
 
@@ -86,8 +85,8 @@ const ApprovalFlowList = () => {
     try {
       await toggleFlowActive(id);
       fetchFlows();
-    } catch {
-      message.error('Failed to toggle flow status');
+    } catch (err) {
+      toastUnlessHandled(message, err, 'Failed to toggle flow status');
     } finally {
       setTogglingIds(prev => {
         const next = new Set(prev);
@@ -106,7 +105,7 @@ const ApprovalFlowList = () => {
       setEditingFlow(clone);
       setDrawerOpen(true);
     } catch (err) {
-      message.error(err.response?.data?.message || 'Failed to clone flow');
+      toastUnlessHandled(message, err, 'Failed to clone flow');
     }
   }, [fetchFlows]);
 
@@ -233,9 +232,11 @@ const ApprovalFlowList = () => {
       render: (_, record) => (
         <Space size="small">
           <PermissionGuard module="approval-flows" operation="update">
-            <Tooltip title={record.hasHistory ? 'Edit (levels locked — clone to restructure)' : undefined}>
-              <ActionButton type="edit" onClick={() => handleEdit(record)} />
-            </Tooltip>
+            <ActionButton
+              action="edit"
+              tooltip={record.hasHistory ? 'Edit (levels locked — clone to restructure)' : undefined}
+              onClick={() => handleEdit(record)}
+            />
           </PermissionGuard>
           <PermissionGuard module="approval-flows" operation="add">
             <Tooltip title="Clone as a new inactive flow (use this to change levels of a flow with history)">
@@ -283,12 +284,7 @@ const ApprovalFlowList = () => {
             />
           </Space>
           <PermissionGuard module="approval-flows" operation="add">
-            <ActionButton
-              type="add"
-              label="New Flow"
-              icon={<PlusOutlined />}
-              onClick={handleAdd}
-            />
+            <ActionButton action="create" text="New Flow" onClick={handleAdd} />
           </PermissionGuard>
         </Space>
 

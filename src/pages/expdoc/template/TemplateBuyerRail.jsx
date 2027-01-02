@@ -47,7 +47,11 @@ const RailItem = ({ group, selected, selectedStyle, onSelect }) => (
       borderRadius: 6,
       cursor: 'pointer',
       marginBottom: 4,
-      borderLeft: '3px solid transparent',
+      // Width, style and colour apart: the selected item overrides the colour alone, and React warns when a
+      // shorthand and its own longhand change together on a rerender
+      borderLeftWidth: 3,
+      borderLeftStyle: 'solid',
+      borderLeftColor: 'transparent',
       ...(selected ? selectedStyle : null),
     }}
   >

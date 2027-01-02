@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
 import { allowanceQty, totalAllowanceQty } from '../../../utils/cuttingCalc';
+import { rowKeyOf } from '../shared/rowKeys';
 
 const FieldLabel = ({ children }) => (
   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{children}</div>
@@ -129,13 +130,16 @@ const MarkerMatrix = ({ po, plan, onPatchMarker, onAddMarker, onRemoveMarker, on
       style={{ marginBottom: 16 }}
       extra={(
         <Space>
-          <Button size="small" icon={<FileExcelOutlined />} onClick={onImportExcel}>Import CAD Marker Excel</Button>
+          {/* Shown only once a real CAD import is wired in: no caller passes one today. */}
+          {onImportExcel && (
+            <Button size="small" icon={<FileExcelOutlined />} onClick={onImportExcel}>Import CAD Marker Excel</Button>
+          )}
           <Button size="small" type="primary" icon={<PlusOutlined />} onClick={onAddMarker}>Add Marker</Button>
         </Space>
       )}
     >
       <Table
-        rowKey={(r) => (r.type === 'marker' ? `m-${r.idx}` : r.type)}
+        rowKey={(r) => (r.type === 'marker' ? rowKeyOf(r) : r.type)}
         size="small"
         columns={columns}
         dataSource={rows}

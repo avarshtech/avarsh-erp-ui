@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { App, Modal, Input, Typography, Alert } from 'antd';
 import { cancelGRN } from '../../../services/inventory/inventoryService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { TextArea } = Input;
 const { Text } = Typography;
@@ -30,7 +31,7 @@ const CancelGRNModal = ({ open, record, onClose, onCancelled }) => {
       onCancelled?.();
       onClose();
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to cancel GRN');
+      toastUnlessHandled(message, err, 'Failed to cancel GRN');
     } finally {
       setBusy(false);
     }

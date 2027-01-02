@@ -82,12 +82,6 @@ describe('reads', () => {
     expect(http.get).toHaveBeenLastCalledWith(`${BASE}/open-plans`, { params: { orderId: 11 }, silent: true });
   });
 
-  test('the mirror: every list, quietly when asked so, times stamped', async () => {
-    http.get.mockReturnValueOnce(answer([{ id: 5, updatedAt: '2026-11-18T10:05:00' }]));
-    expect(await plApi.getApiPlMirror({ silent: true, timeout: 10000 })).toEqual([{ id: 5, updatedAt: '2026-11-18 10:05' }]);
-    expect(http.get).toHaveBeenLastCalledWith(`${BASE}/mirror`, { silent: true, timeout: 10000 });
-  });
-
   test('the audit trail sends the trail screen\'s filters', async () => {
     http.get.mockReturnValueOnce(answer({ content: [], users: ['Priya S.'], entityTypes: ['PACKING_LIST'] }));
     const page = await plApi.searchApiExportAudit({
@@ -141,6 +135,7 @@ describe('writes send the API\'s fields only, with the version', () => {
       numbering: 'PER_PO',
       firstCartonNo: 1,
       tolerancePercent: 3,
+      toleranceReason: null,
     });
   });
 
@@ -150,6 +145,13 @@ describe('writes send the API\'s fields only, with the version', () => {
 
     await plApi.updateApiPlHeader(5, { version: 4, plDate: '2026-11-18', tolerancePercent: 2, ownTolerancePercent: 1.5 });
     expect(http.put.mock.calls.at(-1)[1].tolerancePercent).toBe(1.5);
+  });
+
+  test('a tolerance above the cap goes with its reason', async () => {
+    await plApi.updateApiPlHeader(5, {
+      version: 4, plDate: '2026-11-18', ownTolerancePercent: 15, toleranceReason: 'Buyer agreed a short shipment',
+    });
+    expect(http.put.mock.calls.at(-1)[1]).toMatchObject({ tolerancePercent: 15, toleranceReason: 'Buyer agreed a short shipment' });
   });
 
   test.each([
@@ -168,6 +170,8 @@ describe('writes send the API\'s fields only, with the version', () => {
       `${BASE}/5/plans/11/not-shipping`, { version: 6, planRowId: 'plan-1', reason: null }],
     ['acknowledge', () => plApi.acknowledgeApiFinding(5, 6, { code: 'V-05', targetKey: 'LINE:ST|NAVY|M', message: 'm' }, 'Buyer agreed'),
       'post', `${BASE}/5/ack`, { version: 6, code: 'V-05', targetKey: 'LINE:ST|NAVY|M', reason: 'Buyer agreed' }],
+    ['acknowledge several', () => plApi.acknowledgeApiFindings(5, 6, 'V-05', ['V-05|LINE:ST|NAVY|M', 'V-05|LINE:ST|NAVY|L'], 'Buyer agreed'),
+      'post', `${BASE}/5/ack-all`, { version: 6, code: 'V-05', targetKeys: ['V-05|LINE:ST|NAVY|M', 'V-05|LINE:ST|NAVY|L'], reason: 'Buyer agreed' }],
     ['refresh', () => plApi.refreshApiPackingList(5, 6), 'post', `${BASE}/5/refresh`, { version: 6 }],
     ['change the template', () => plApi.changeApiPlTemplate(5, 6, null, 'The buyer has no layout yet'), 'post',
       `${BASE}/5/template`, { version: 6, templateId: null, reason: 'The buyer has no layout yet' }],

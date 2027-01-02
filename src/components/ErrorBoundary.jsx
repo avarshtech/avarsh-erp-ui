@@ -34,6 +34,15 @@ class ErrorBoundary extends Component {
     console.error('Unhandled rendering error', error, info?.componentStack);
   }
 
+  // `resetKey` is the route: moving to another screen from the menu clears the error, so the new
+  // screen renders instead of the old error staying up until "Try again" or a reload. The boundary
+  // is not keyed by it, which would remount every screen on every route change.
+  componentDidUpdate(prevProps) {
+    if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ error: null });
+    }
+  }
+
   handleReset = () => {
     this.setState({ error: null });
   };

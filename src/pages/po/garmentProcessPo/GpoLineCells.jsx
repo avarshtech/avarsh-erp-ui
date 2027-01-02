@@ -11,10 +11,12 @@ const focusRate = (key) => document.getElementById(`gpo-rate-${key}`)?.focus();
 
 /**
  * PO qty of one line (V4, V5): the cell turns red and says by how much it exceeds the
- * balance, with "Request excess override" beside it (§11). Enter moves to the rate (§19).
+ * balance, with "Request excess override" beside it (§11). An excess smaller than what the
+ * line now exceeds by no longer covers it, so the request is offered again. Enter moves to the rate (§19).
  */
-export const GpoQtyCell = memo(function GpoQtyCell({ line, balance, editable, excess, canRequest, onChange, onRequest }) {
+export const GpoQtyCell = memo(function GpoQtyCell({ line, balance, editable, excess: lineExcess, canRequest, onChange, onRequest }) {
   const over = Number(line.poQty || 0) - balance;
+  const excess = lineExcess && Number(lineExcess.excessQty) >= over ? lineExcess : null;
   return (
     <div>
       <InputNumber id={`gpo-qty-${line.key}`} aria-label={`PO qty ${line.color} ${line.size}`} size="small" min={0} precision={2} controls={false}

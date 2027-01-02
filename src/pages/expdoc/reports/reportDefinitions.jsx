@@ -3,7 +3,7 @@ import {
   packingStatusReport, shipmentRegisterReport, invoiceRegisterReport, varianceReport,
   cartonMasterReport, templateCoverageReport, productivityReport,
 } from '../../../services/expdoc/expDocService';
-import { DOC_TYPE_LABELS, PACKING_TYPE_LABELS } from '../../../utils/expDocConstants';
+import { DOC_TYPE_LABELS, EXPDOC_MODULE, PACKING_TYPE_LABELS } from '../../../utils/expDocConstants';
 
 const { Text } = Typography;
 
@@ -25,6 +25,7 @@ const varianceCell = (v) => {
  * filter bar and a table — not seven near-identical screens that drift apart. The
  * PRD asks for the same treatment on all of them (filters, server-side pagination,
  * Excel export, permission-respecting), and one definition list is how that stays true.
+ * `needs` names a right a tab needs beyond the screen's own (reportAccess.js).
  */
 export const buildReports = () => [
   {
@@ -84,7 +85,18 @@ export const buildReports = () => [
           </Space>
         ),
       },
-      { title: 'Status', dataIndex: 'status', width: 120, render: (s) => <Tag>{s}</Tag> },
+      {
+        title: 'Status',
+        dataIndex: 'status',
+        width: 120,
+        // A sticker run printed from a draft packing list says so
+        render: (s, r) => (
+          <Space size={4} wrap>
+            <Tag>{s}</Tag>
+            {r.fromDraft && <Tag color="orange">from draft</Tag>}
+          </Space>
+        ),
+      },
       { title: 'Tpl v', dataIndex: 'templateVersion', width: 75, align: 'center', render: (v) => (v ? `v${v}` : '—') },
       { title: 'Created by', dataIndex: 'createdBy', width: 130, ellipsis: true },
       { title: 'Finalised', dataIndex: 'finalisedAt', width: 150, render: nowrap },
@@ -98,6 +110,8 @@ export const buildReports = () => [
     label: 'Invoice register (FY)',
     blurb: 'The issued series in number order with FX and INR values — what a GST reconciliation reads.',
     fetch: invoiceRegisterReport,
+    // Invoice money: the export invoices' own view right too
+    needs: { module: EXPDOC_MODULE.INVOICE, operation: 'view' },
     scroll: 1520,
     filters: ['search'],
     columns: [
@@ -133,7 +147,18 @@ export const buildReports = () => [
     scroll: 1480,
     filters: ['search', 'outsideToleranceOnly'],
     columns: [
-      { title: 'PL No', dataIndex: 'plNo', width: 175, render: nowrap },
+      {
+        title: 'PL No',
+        dataIndex: 'plNo',
+        width: 175,
+        // The list's status, so a draft's variance is not read as a final one's
+        render: (v, r) => (
+          <Space size={4} wrap>
+            {nowrap(v)}
+            {r.plStatus && <Tag>{r.plStatus}</Tag>}
+          </Space>
+        ),
+      },
       { title: 'Buyer', dataIndex: 'buyerName', width: 165, ellipsis: true },
       { title: 'Style', dataIndex: 'styleNo', width: 140 },
       { title: 'Colour', dataIndex: 'colorName', width: 175, ellipsis: true },

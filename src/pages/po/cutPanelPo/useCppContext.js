@@ -8,14 +8,15 @@ import { liveVendorOf } from '../../../utils/jobWorkPoLines';
  * What the Cut Panel PO checks need beyond the PO itself — requirement state (VR-03/20),
  * order dates (VR-08), last rates (VR-12), duplicates (VR-14) — refetched only when what
  * it depends on changes, and after every save or workflow step (the version moves), since
- * those move the ledger. Vendor eligibility (VR-13) comes from the LIVE vendor (matched by id,
+ * those move the ledger — the vendor by its id, since an unregistered job worker has no GSTIN.
+ * Vendor eligibility (VR-13) comes from the LIVE vendor (matched by id,
  * then by GSTIN for a seeded snapshot without one), else from the PO's snapshot.
  */
 const useCppContext = (doc, jobWorkers) => {
   const docRef = useRef(doc);
   useEffect(() => { docRef.current = doc; });
   const key = doc?.process ? JSON.stringify([
-    doc.id, doc.version, doc.status, doc.pendingRevision?.status, doc.vendor?.gstin, doc.process.label ?? doc.process.name, doc.poDate,
+    doc.id, doc.version, doc.status, doc.pendingRevision?.status, doc.vendor?.id ?? doc.vendor?.gstin ?? null, doc.process.label ?? doc.process.name, doc.poDate,
     [...new Set(doc.lines.map((l) => l.cprId))].sort(), doc.lines.length,
   ]) : null;
   const [result, setResult] = useState({ key: null, ctx: null });

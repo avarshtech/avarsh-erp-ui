@@ -7,6 +7,7 @@ import JobWorkDeliveryFields from '../jobWork/JobWorkDeliveryFields';
 import JobWorkValueSummary from '../jobWork/JobWorkValueSummary';
 import { CPP_RETURN_TO } from '../../../utils/jobWorkConstants';
 import { balanceBlock } from '../../../utils/cutPanelPoCalc';
+import { deliveryDateNote } from '../../../utils/jobWorkDelivery';
 import { formatCount } from '../../../utils/formatters';
 
 const BALANCE_COLUMNS = [
@@ -19,7 +20,8 @@ const BALANCE_COLUMNS = [
 
 /**
  * Delivery Instructions & Value (PRD FR-21/22, §13.3, §15.4): Return To, the return unit
- * from the Unit master with its address as the delivery place, the expected delivery date and
+ * from the Unit master with its address as the delivery place, the expected delivery date (not
+ * before the PO date, as on the Garment Process PO) and
  * the processing instructions (from the process, editable in any status); then the value block
  * and the live balance block (per requirement, from `ctx`). `can` = { delivery, terms, notes,
  * commercial } — the date is a term an amendment may change. `units` = useJobWorkUnits().
@@ -31,6 +33,7 @@ const CppDeliverySection = memo(function CppDeliverySection({ doc, ctx, value, c
       <JobWorkDeliveryFields
         value={doc} dateKey="requiredDeliveryDate" idPrefix="cpp" returnToOptions={CPP_RETURN_TO} units={units}
         editable={{ place: can.delivery, date: can.terms, instructions: can.notes }} onChange={onPatch}
+        minDate={doc.poDate} dateNote={deliveryDateNote(doc.requiredDeliveryDate, { notBefore: doc.poDate })}
       />
       <Row gutter={[16, 16]} style={{ marginTop: 20 }}>
         <Col xs={24} lg={12}>

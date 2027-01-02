@@ -18,7 +18,8 @@ import StatusSteps from '../../components/StatusSteps';
 import DraftWatermark from '../../components/DraftWatermark';
 import { ActionButton } from '../../components/buttons';
 import { BOM_STATUS_CONFIG, BOM_STATUS_FLOW } from '../../utils/statusConfig';
-import { formatNumber } from '../../utils/formatters';
+import { formatAmount, formatNumber } from '../../utils/formatters';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { hasPermission } from '../../utils/permissions';
 import SampleOrderTag from '../../components/SampleOrderTag';
 import useSampleOrderNos from '../../hooks/useSampleOrderNos';
@@ -32,10 +33,12 @@ const variantsToTags = (variants) => {
     .map(([k, v]) => `${k}: ${v}`);
 };
 
-const processToLabel = (proc) => {
+/** A process's name; an entry stored without one (a retired process) falls back to its allowance's name. */
+const processToLabel = (proc, allowances = []) => {
   if (typeof proc === 'string') return proc;
-  if (typeof proc === 'object' && proc !== null) return proc.processName || proc.name || String(proc.id);
-  return String(proc);
+  const id = typeof proc === 'object' && proc !== null ? proc.id : proc;
+  const own = typeof proc === 'object' && proc !== null ? proc.processName || proc.name : null;
+  return own || (allowances || []).find((a) => a.processId === id)?.processName || String(id);
 };
 
 const isFabricLine = (line) => (line?.categoryName || '').toLowerCase().includes('fabric');
@@ -54,20 +57,24 @@ const BOMView = ({ open, bomData, onClose }) => {
   useEffect(() => {
     if (!open || !bomData) { setFullBom(null); return; }
     if (bomData.lines && bomData.lines.length > 0) { setFullBom(bomData); return; }
+    // Closing the view or opening another BOM drops this fetch's answer, so a slow one cannot win.
+    let ignore = false;
     const fetchFull = async () => {
       setLoading(true);
       try {
         const data = await getBomById(bomData.id);
-        setFullBom(data);
-      } catch {
-        message.error('Failed to load BOM details');
+        if (!ignore) setFullBom(data);
+      } catch (e) {
+        if (ignore) return;
+        toastUnlessHandled(message, e, 'Failed to load BOM details');
         setFullBom(bomData);
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     };
     fetchFull();
-  }, [open, bomData]);
+    return () => { ignore = true; setLoading(false); };
+  }, [open, bomData, message]);
 
   // Load CAD filenames for fabric lines
   useEffect(() => {
@@ -77,7 +84,7 @@ const BOMView = ({ open, bomData, onClose }) => {
     const fabIds = bLines.filter((l) => l.id && isFabricLine(l)).map((l) => l.id);
     if (!fabIds.length) return;
     fabIds.forEach((lineId) => {
-      getFilesByEntity('BOM_LINE', lineId)
+      getFilesByEntity('BOM_LINE', lineId, { silent: true })
         .then((files) => {
           const cadFile = (files?.data || files || []).find((f) => f.fileCategory === 'CAD_MARKER');
           if (cadFile) {
@@ -101,11 +108,11 @@ const BOMView = ({ open, bomData, onClose }) => {
     setStyleImageLoading(true);
     (async () => {
       try {
-        const files = await getFilesByEntity('STYLE', sId);
+        const files = await getFilesByEntity('STYLE', sId, { silent: true });
         if (cancelled || loadId !== imageLoadIdRef.current) return;
         const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
         if (!img) return;
-        const blob = await downloadFileAsBlob(img.fileId);
+        const blob = await downloadFileAsBlob(img.fileId, { silent: true });
         if (cancelled || loadId !== imageLoadIdRef.current) return;
         setStyleImageUrl(URL.createObjectURL(blob));
       } catch {
@@ -142,8 +149,8 @@ const BOMView = ({ open, bomData, onClose }) => {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } catch {
-      message.error('Failed to download CAD marker');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to download CAD marker');
     }
   };
 
@@ -202,7 +209,7 @@ const BOMView = ({ open, bomData, onClose }) => {
     return {
       qty: convertToPrimary(totalQty, factor),
       uom: (record.purchaseUom || '').toUpperCase(),
-      working: `${formatNumber(totalQty, 2)} ${consumptionUom} ÷ ${factor.toLocaleString(undefined, { maximumFractionDigits: 6 })}`,
+      working: `${formatNumber(totalQty, 2)} ${consumptionUom} ÷ ${formatAmount(factor, { maxDecimals: 6 })}`,
     };
   };
 
@@ -210,7 +217,8 @@ const BOMView = ({ open, bomData, onClose }) => {
   const renderLineCard = (line, idx, wrap = true) => {
     const fabric = isFabricLine(line);
     const cMode = line.consumptionMode || 'SIMPLE';
-    const isMatrix = !fabric && (cMode === 'SIZE_WISE' || cMode === 'VARIANT_PER_SIZE');
+    // Fabric lines can be Size-wise or Variant/size too; the form clears their single consumption then.
+    const isMatrix = cMode === 'SIZE_WISE' || cMode === 'VARIANT_PER_SIZE';
     // VARIANT_PER_SIZE lines span many variants — no single variant identity, so show the parent item.
     const isPerSize = cMode === 'VARIANT_PER_SIZE';
     const lineName = isPerSize ? (line.itemName || '-') : (line.variantName || '-');
@@ -249,7 +257,7 @@ const BOMView = ({ open, bomData, onClose }) => {
                 <Tag style={{ margin: 0, fontSize: 10 }}>{line.categoryName || '-'}</Tag>
                 <Tag style={{ margin: 0, fontSize: 10 }}>{line.subCategoryName || '-'}</Tag>
                 {fabric && <Tag color="purple" style={{ margin: 0, fontSize: 10 }}>Fabric</Tag>}
-                {!fabric && (
+                {(!fabric || isMatrix) && (
                   <Tag color="cyan" style={{ margin: 0, fontSize: 10 }}>
                     {cMode === 'SIZE_WISE' ? 'Size-wise' : cMode === 'VARIANT_PER_SIZE' ? 'Variant/size' : 'Simple'}
                   </Tag>
@@ -286,7 +294,7 @@ const BOMView = ({ open, bomData, onClose }) => {
               <Text type="secondary" style={{ fontSize: 10, display: 'block', marginBottom: 4 }}>Process</Text>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                 {processes.map((p, i) => (
-                  <Tag key={i} color="blue" style={{ margin: 0, fontSize: 10 }}>{processToLabel(p)}</Tag>
+                  <Tag key={i} color="blue" style={{ margin: 0, fontSize: 10 }}>{processToLabel(p, line.processAllowances)}</Tag>
                 ))}
               </div>
             </div>
@@ -306,7 +314,7 @@ const BOMView = ({ open, bomData, onClose }) => {
               <Text strong style={{ fontSize: 14 }}>
                 {isMatrix
                   ? (line.totalQty ? formatNumber(line.totalQty, 2) : '\u2014')
-                  : (line.consumptionPerGarment != null ? Number(line.consumptionPerGarment).toLocaleString(undefined, { maximumFractionDigits: 4 }) : '\u2014')
+                  : (line.consumptionPerGarment != null ? formatAmount(Number(line.consumptionPerGarment), { maxDecimals: 4 }) : '\u2014')
                 }
                 {' '}<Text type="secondary" style={{ fontSize: 10 }}>{(line.uom || '').toUpperCase()}</Text>
               </Text>

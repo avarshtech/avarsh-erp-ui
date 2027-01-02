@@ -6,6 +6,8 @@ import { ActionButton } from '../../../components/buttons';
 import { SEVERITY } from '../../../utils/expDocConstants';
 
 const { Text } = Typography;
+// The quantity warning a short shipment raises on every order line it is short on
+const QTY_OUTSIDE_TOLERANCE = 'V-05';
 
 const TONE = {
   [SEVERITY.ERROR]: { colour: 'var(--error-color)', icon: <CloseCircleFilled />, label: 'Error' },
@@ -19,9 +21,16 @@ const TONE = {
  * Errors block. Warnings block only until someone with edit rights records a reason,
  * and that reason travels onto the document and the audit trail, which is why
  * acknowledged findings stay visible rather than disappearing (PRD §14).
+ *
+ * A short shipment raises V-05 on every order line it is short on; with two or more open,
+ * one reason acknowledges them all (`onAcknowledgeAll`), each still recorded line by line.
  */
-const PlValidationPanel = ({ validation, canAcknowledge, onAcknowledge, onNavigateTarget }) => {
+const PlValidationPanel = ({
+  validation, canAcknowledge, onAcknowledge, onAcknowledgeAll, onNavigateTarget,
+}) => {
   const findings = validation?.findings || [];
+  const openQty = findings.filter((f) => f.code === QTY_OUTSIDE_TOLERANCE && f.severity === SEVERITY.WARN
+    && f.acknowledgeable && !f.acknowledged);
 
   if (!findings.length) {
     return (
@@ -46,6 +55,27 @@ const PlValidationPanel = ({ validation, canAcknowledge, onAcknowledge, onNaviga
 
   return (
     <Space orientation="vertical" size={10} style={{ width: '100%' }}>
+      {onAcknowledgeAll && openQty.length > 1 && (
+        <Alert
+          type="warning"
+          showIcon
+          title={`${openQty.length} order lines are packed outside the buyer's tolerance (${QTY_OUTSIDE_TOLERANCE})`}
+          description="When the buyer accepts the shipment as packed, one reason acknowledges every line; each is recorded in the audit trail."
+          action={(
+            <Tooltip title={canAcknowledge ? undefined : 'You need edit rights to acknowledge a warning'}>
+              <span>
+                <ActionButton
+                  action="custom"
+                  text={`Acknowledge all ${openQty.length}`}
+                  size="small"
+                  disabled={!canAcknowledge}
+                  onClick={() => onAcknowledgeAll(openQty)}
+                />
+              </span>
+            </Tooltip>
+          )}
+        />
+      )}
       {ordered.map((f) => {
         const tone = TONE[f.severity] || TONE[SEVERITY.INFO];
         return (

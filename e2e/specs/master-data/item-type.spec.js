@@ -136,6 +136,7 @@ test.describe.serial('Item Type — CRUD', () => {
     let usedTypeName; // an item type with an item on it
     let usedTypeId;
     let usedItemId;
+    let usedItemCode;
 
     test.beforeAll(async () => {
       api = await createAuthenticatedClient();
@@ -177,6 +178,7 @@ test.describe.serial('Item Type — CRUD', () => {
       usedTypeId = used.data?.id;
       const item = await api.post('/items', itemPayload({ categoryId: catId, subCategoryId: subBId, itemTypeId: usedTypeId, uomId }));
       usedItemId = item.data?.id;
+      usedItemCode = item.data?.itemCode;
     });
 
     test.afterAll(async () => {
@@ -393,13 +395,17 @@ test.describe.serial('Item Type — CRUD', () => {
       await expect(row).toContainText('Active');
       await row.click();
 
-      await expect(page.getByText('This item type is used in Items')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText('This item type is used in:')).toBeVisible({ timeout: 10000 });
+      // The item on it is named by its code, as Item Master lists it.
+      await expect(page.getByTestId('usage-details')).toContainText('Items (Item Code)');
+      await expect(page.getByTestId('usage-details')).toContainText(usedItemCode);
       await expect(page.locator('#name')).toBeDisabled();
       await expect(page.getByRole('switch')).toBeEnabled();
 
       await page.getByRole('button', { name: /Delete/i }).click();
       const dialog = page.getByRole('dialog', { name: /cannot be deleted/i });
-      await expect(dialog).toContainText('It is used in Items');
+      await expect(dialog).toContainText('It is used in:');
+      await expect(dialog.getByTestId('usage-details')).toContainText(usedItemCode);
       const [resp] = await Promise.all([
         page.waitForResponse((r) => /\/api\/v1\/item-types\/\d+\/active$/.test(r.url()) && r.request().method() === 'PATCH'),
         dialog.getByRole('button', { name: 'Inactivate' }).click(),

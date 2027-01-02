@@ -5,7 +5,7 @@ import {
 import dayjs from 'dayjs';
 import { createJobOrder, listPrincipals } from '../../../../../services/production/jobwork/jobWorkInwardApi';
 import { toastUnlessHandled } from '../../../../../utils/apiError';
-import { DATE_FORMAT } from '../../../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../../../utils/uiConstants';
 import {
   DEFAULT_GST_PCT, DEFAULT_SAC, PP_SAMPLE, PP_SAMPLE_LABEL, SCOPE, SCOPE_LABEL, toOptions,
 } from '../../../../../utils/jobWorkInward/inwardConstants';
@@ -57,7 +57,7 @@ const NewJobOrderDrawer = ({ onClose, onSaved }) => {
       <Row gutter={[12, 12]}>
         <Col xs={24} md={8}><Label>Principal</Label><Select name="joPrincipal" style={{ width: '100%' }} placeholder="Who is the work for?" value={f.principalId} options={principals.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => set({ principalId: v, gstRatePct: principals.find((p) => p.id === v)?.gstin ? DEFAULT_GST_PCT : 18 })} /></Col>
         <Col xs={24} md={8}><Label>Their order reference</Label><Input name="joRef" value={f.principalRef} onChange={(e) => set({ principalRef: e.target.value })} placeholder="Their PO / work order no." /></Col>
-        <Col xs={24} md={8}><Label>Due back</Label><DatePicker name="joDue" style={{ width: '100%' }} format={DATE_FORMAT} value={f.dueDate ? dayjs(f.dueDate) : null} disabledDate={(d) => d.isBefore(dayjs(), 'day')} onChange={(d) => set({ dueDate: d?.format('YYYY-MM-DD') || null })} /></Col>
+        <Col xs={24} md={8}><Label>Due back</Label><DatePicker name="joDue" style={{ width: '100%' }} format={DATE_INPUT_FORMATS} value={f.dueDate ? dayjs(f.dueDate) : null} disabledDate={(d) => d.isBefore(dayjs(), 'day')} onChange={(d) => set({ dueDate: d?.format('YYYY-MM-DD') || null })} /></Col>
         <Col xs={12} md={6}><Label>Style no.</Label><Input name="joStyleNo" value={f.styleNo} onChange={(e) => set({ styleNo: e.target.value })} /></Col>
         <Col xs={12} md={8}><Label>Style name</Label><Input name="joStyleName" value={f.styleName} onChange={(e) => set({ styleName: e.target.value })} /></Col>
         <Col xs={24} md={10}><Label>What they send</Label><Segmented value={f.scope} options={toOptions(SCOPE_LABEL)} onChange={(v) => set({ scope: v })} /></Col>

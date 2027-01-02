@@ -18,6 +18,8 @@ export const E2E_API_URL = process.env.E2E_API_URL || 'http://localhost:8088/api
 export const E2E_USERNAME = process.env.E2E_USERNAME || 'superadmin';
 /** The e2e seed's superadmin password (erp-purchase db/e2eseed/V100__seed_roles_users.sql). */
 export const E2E_PASSWORD = process.env.E2E_PASSWORD || 'admin123';
+/** The e2e API's job token, for a spec that runs a scheduled job (erp-purchase application-e2e.properties). */
+export const E2E_JOB_TOKEN = process.env.E2E_JOB_TOKEN || 'e2e-job-token';
 export const E2E_ALLOW_REMOTE = process.env.E2E_ALLOW_REMOTE === '1';
 
 const hostnameOf = (url) => {

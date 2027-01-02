@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Modal, Row, Col, Card, Table, Tag, Typography, Avatar, Divider, Alert, Space, Skeleton } from 'antd';
+import { App, Modal, Row, Col, Card, Table, Tag, Typography, Avatar, Divider, Alert, Space, Skeleton } from 'antd';
 import useResponsive from '../../../hooks/useResponsive';
 import {
   ExperimentOutlined,
@@ -17,7 +17,7 @@ import StatusTag from '../../../components/StatusTag';
 import { ActionButton } from '../../../components/buttons';
 import { QC_STATUS_CONFIG } from '../../../utils/statusConfig';
 import { QC_STATUS, ROLL_RESULT, getInventoryStatusLabel } from '../../../utils/inventoryConstants';
-import { formatNumber, formatDate } from '../../../utils/formatters';
+import { formatCount, formatNumber, formatDate } from '../../../utils/formatters';
 import { generateFabricQCPdf } from '../../../utils/fabricQCPdfGenerator';
 import { generateTrimsQCPdf } from '../../../utils/trimsQCPdfGenerator';
 import QCApprovalActions from './QCApprovalActions';
@@ -55,8 +55,9 @@ const fabricRollColumns = [
   { title: 'Roll #', dataIndex: 'rollNumber', align: 'center', width: 90 },
   { title: 'Item Code', dataIndex: 'itemCode', align: 'center', width: 140, render: (v, r) => <Text code style={{ fontSize: 12 }}>{r.variantCode || v || '—'}</Text> },
   { title: 'Description', dataIndex: 'description', align: 'center', ellipsis: true },
-  { title: 'Width', dataIndex: 'stdWidth', align: 'center', width: 100 },
-  { title: 'GSM', dataIndex: 'stdGsm', align: 'center', width: 100 },
+  // The saved specification is width / gsm; stdWidth / stdGsm are the form's names for it (U216)
+  { title: 'Width', dataIndex: 'width', align: 'center', width: 100, render: (v, r) => v ?? r.stdWidth },
+  { title: 'GSM', dataIndex: 'gsm', align: 'center', width: 100, render: (v, r) => v ?? r.stdGsm },
   { title: 'Actual Width', dataIndex: 'actualWidth', align: 'center', width: 110 },
   { title: 'Actual GSM', dataIndex: 'actualGsm', align: 'center', width: 110 },
   {
@@ -100,6 +101,7 @@ const trimsCriteriaColumns = [
  * succeeded but the follow-up refetch did not — the list must still reload.
  */
 const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', onUpdated }) => {
+  const { message } = App.useApp();
   const [qc, setQc] = useState(initialRecord);
   const { isMobile, isTablet } = useResponsive();
   const modalWidth = isMobile ? '100vw' : isTablet ? '94vw' : 1200;
@@ -113,6 +115,12 @@ const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', on
 
   const isFabric = type === 'fabric';
   const accent = HERO_ACCENT[qc?.status] || 'var(--primary-color)';
+
+  // A blocked pop-up is said, not left to look like nothing happened (U247)
+  const printReport = async () => {
+    const printed = await (isFabric ? generateFabricQCPdf(qc) : generateTrimsQCPdf(qc));
+    if (printed === false) message.warning('Allow pop-ups to print the QC report');
+  };
 
   const summary = useMemo(() => {
     if (!qc) return { rolls: 0, passed: 0, failed: 0, defects: 0, criteria: 0, ok: 0, notOk: 0 };
@@ -156,7 +164,7 @@ const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', on
               <ActionButton
                 action="print"
                 text="Print Report"
-                onClick={() => (isFabric ? generateFabricQCPdf(qc) : generateTrimsQCPdf(qc))}
+                onClick={printReport}
               />
             )}
             <QCApprovalActions qc={qc} type={type} onUpdated={handleQcUpdated} />
@@ -264,15 +272,15 @@ const QCViewModal = ({ open, onClose, record: initialRecord, type = 'fabric', on
                       <>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Ordered</Text>
-                          <Text strong style={{ fontSize: 14 }}>{formatNumber(qc.qtyOrdered || 0)}</Text>
+                          <Text strong style={{ fontSize: 14 }}>{formatCount(qc.qtyOrdered || 0)}</Text>
                         </Col>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Received (cumulative)</Text>
-                          <Text strong style={{ fontSize: 14 }}>{formatNumber(qc.qtyReceived || 0)}</Text>
+                          <Text strong style={{ fontSize: 14 }}>{formatCount(qc.qtyReceived || 0)}</Text>
                         </Col>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Checked (this GRN)</Text>
-                          <Text strong style={{ fontSize: 14 }}>{formatNumber(qc.qtyChecked || 0)}</Text>
+                          <Text strong style={{ fontSize: 14 }}>{formatCount(qc.qtyChecked || 0)}</Text>
                         </Col>
                         <Col xs={12} sm={8}>
                           <Text type="secondary" style={labelStyle}>Qty Verdict</Text>

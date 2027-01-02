@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, Button, Space, App, Tag, Select, Switch, Row, Col, Typography } from 'antd';
 const { Text } = Typography;
@@ -9,14 +9,15 @@ import { uploadFile, deleteFile, getFilesByEntity, downloadFileAsBlob } from '..
 import FileUpload from '../../components/FileUpload';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import HsCodeSelect from '../../components/hscode/HsCodeSelect';
 import { SEASON_CODES, SEASON_YEARS } from '../../utils/costingConstants';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'style-master';
 
 const StyleMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
   const { styles, buyers, addItem, updateItem, removeItem } = useStore();
-  const [filteredData, setFilteredData] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -37,15 +38,18 @@ const StyleMaster = ({ onDirtyChange }) => {
   const canDelete = hasPermission(MODULE_ID, 'delete');
   const canView = hasPermission(MODULE_ID, 'view');
 
-  useEffect(() => {
-    setFilteredData(styles);
-  }, [styles]);
-
   // Build a buyer lookup map for display
-  const buyerMap = {};
-  buyers.forEach(b => { buyerMap[b.id] = b.name; });
+  const buyerMap = useMemo(() => {
+    const map = {};
+    buyers.forEach(b => { map[b.id] = b.name; });
+    return map;
+  }, [buyers]);
+  // The list's search: style no, garment or buyer
+  const matchesSearch = useCallback((item, query) => item.styleNo?.toLowerCase().includes(query)
+    || item.garmentName?.toLowerCase().includes(query)
+    || buyerMap[item.buyerId]?.toLowerCase().includes(query), [buyerMap]);
 
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Style No',
       dataIndex: 'styleNo',
@@ -81,7 +85,7 @@ const StyleMaster = ({ onDirtyChange }) => {
         ? <Tag color="default">Inactive</Tag>
         : <Tag color="green">Active</Tag>,
     },
-  ];
+  ], [buyerMap]);
 
   // ==================== IMAGE HELPERS ====================
 
@@ -99,10 +103,10 @@ const StyleMaster = ({ onDirtyChange }) => {
     if (!styleId) return;
     setImageLoading(true);
     try {
-      const files = await getFilesByEntity('STYLE', styleId);
+      const files = await getFilesByEntity('STYLE', styleId, { silent: true });
       const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
       if (!img) { setImageLoading(false); return; }
-      const blob = await downloadFileAsBlob(img.fileId);
+      const blob = await downloadFileAsBlob(img.fileId, { silent: true });
       const url = URL.createObjectURL(blob);
       setExistingImage(img);
       setImagePreviewUrl(url);
@@ -125,12 +129,6 @@ const StyleMaster = ({ onDirtyChange }) => {
       setImageFile(null);
       setImageUploading(true);
       try {
-        // Delete old image if replacing
-        if (existingImage?.fileId) {
-          await deleteFile(existingImage.fileId).catch((err) =>
-            console.error('Failed to delete old style image:', err),
-          );
-        }
         const result = await uploadFile(file, {
           module: 'STYLE',
           entity: 'STYLE',
@@ -138,14 +136,20 @@ const StyleMaster = ({ onDirtyChange }) => {
           fileCategory: 'IMAGE',
         });
         const uploaded = result?.data || result;
+        // The old image goes only once the new one is stored: deleted first, a failed upload lost it (U297)
+        if (existingImage?.fileId) {
+          await deleteFile(existingImage.fileId).catch((err) =>
+            console.error('Failed to delete old style image:', err),
+          );
+        }
         setExistingImage(uploaded);
         setImageUploading(false);
         // Image is already persisted server-side and is independent of the
         // style's other fields — do NOT mark the form dirty (that would wrongly
         // enable "Save changes" for a change that is already saved).
         message.success('Style image uploaded');
-      } catch {
-        message.error('Image upload failed. Please try again.');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Image upload failed. Please try again.');
         URL.revokeObjectURL(previewUrl);
         setImagePreviewUrl(existingImage ? imagePreviewUrl : null);
         setImageUploading(false);
@@ -176,8 +180,8 @@ const StyleMaster = ({ onDirtyChange }) => {
         // Removal is already persisted server-side and independent of the
         // style's other fields — do NOT mark the form dirty.
         message.success('Image removed');
-      } catch {
-        message.error('Failed to remove image. Please try again.');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to remove image. Please try again.');
         setExistingImage(prevImage);
         setImageUploading(false);
       }
@@ -249,13 +253,14 @@ const StyleMaster = ({ onDirtyChange }) => {
       return;
     }
 
-    // Duplicate styleNo validation
+    // A style number is unique per buyer, as the API keeps it: another buyer may use the same one (U292)
     const styleNo = (values.styleNo || '').trim();
     const exists = styles.some(
-      s => (s.styleNo || '').trim().toLowerCase() === styleNo.toLowerCase() && s.id !== selectedId
+      s => (s.styleNo || '').trim().toLowerCase() === styleNo.toLowerCase()
+        && Number(s.buyerId) === Number(values.buyerId) && s.id !== selectedId
     );
     if (exists) {
-      message.error('A style with this Style No already exists');
+      message.error('A style with this Style No already exists for this buyer');
       return;
     }
 
@@ -306,13 +311,45 @@ const StyleMaster = ({ onDirtyChange }) => {
       cancelText: 'Cancel',
       onOk: async () => {
         try {
-          await deleteStyle(selectedId);
+          await deleteStyle(selectedId, { silent: true });
           removeItem('styles', selectedId);
           message.success('Style deleted successfully');
           handleCancel();
         } catch (error) {
-          // Error toast already shown by axiosInstance interceptor
+          if (error?.response?.status === 409) {
+            offerMarkInactive(error.errorMessage);
+            return;
+          }
+          message.error(error?.errorMessage || 'Failed to delete style');
           console.error('Failed to delete style:', error);
+        }
+      },
+    });
+  };
+
+  // A style in use cannot be deleted. It can be switched off instead, and the Style master still lists
+  // it, so it can be found and switched back on (UI audit U288).
+  const offerMarkInactive = (reason) => {
+    const record = styles.find(s => s.id === selectedId);
+    const why = reason || 'This style is used by other records, so it cannot be deleted.';
+    if (!record || record.isActive === false || !canUpdate) {
+      message.error(why);
+      return;
+    }
+    modal.confirm({
+      title: 'Style in use',
+      icon: <ExclamationCircleOutlined />,
+      content: why,
+      okText: 'Mark inactive',
+      cancelText: 'Keep it',
+      onOk: async () => {
+        try {
+          const saved = await saveStyle({ ...record, isActive: false });
+          updateItem('styles', record.id, saved);
+          message.success('Style marked inactive');
+          handleCancel();
+        } catch {
+          // Error toast already shown by axiosInstance interceptor
         }
       },
     });
@@ -326,15 +363,6 @@ const StyleMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(styles.filter(item =>
-      item.styleNo?.toLowerCase().includes(lower) ||
-      item.garmentName?.toLowerCase().includes(lower) ||
-      buyerMap[item.buyerId]?.toLowerCase().includes(lower)
-    ));
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -343,14 +371,15 @@ const StyleMaster = ({ onDirtyChange }) => {
       title="Styles"
       subtitle="Order Entry, Costing"
       addLabel="Add Style"
-      data={filteredData}
+      data={styles}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search by style no, garment or buyer..."
       renderForm={() => (
           <div style={{ height: '100%', overflowY: 'auto' }}>
@@ -467,11 +496,9 @@ const StyleMaster = ({ onDirtyChange }) => {
                   <Form.Item
                     name="hsCode"
                     label="HS Code (ITC-HS)"
-                    tooltip="The 8-digit ITC-HS code. Export invoice lines of this style start with it."
-                    normalize={(v) => (v || '').replace(/\D/g, '')}
-                    rules={[{ pattern: /^\d{8}$/, message: 'Enter the 8-digit ITC-HS code' }]}
+                    tooltip="The 8-digit ITC-HS code, from the HS master (Master Data → HS Codes). Export invoice lines of this style start with it."
                   >
-                    <Input maxLength={8} inputMode="numeric" />
+                    <HsCodeSelect />
                   </Form.Item>
                 </Col>
               </Row>

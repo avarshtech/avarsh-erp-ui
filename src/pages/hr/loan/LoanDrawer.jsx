@@ -1,36 +1,35 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { App, Drawer, Form, Select, InputNumber, Input, Button, Space } from 'antd';
 import DateInput from '../../../components/DateInput';
 import dayjs from 'dayjs';
 import { createLoan } from '../../../services/hr/loanService';
-import { searchEmployees } from '../../../services/hr/employeeService';
-import { employeeOptions } from '../../../utils/hrLabels';
+import useEmployeePicker from '../useEmployeePicker';
+import { MAX_INSTALMENTS, emiError, startDateError, instalmentsError } from './loanRules';
+
+// A loan's figures have to agree with each other. Nothing checked them, so a
+// 10,000 loan saved with a 15,000 EMI and 12 instalments; payroll then took the
+// whole loan out of one month's salary. `errorOf` gets the form's getFieldValue
+// and the field's own value, and says nothing until the fields it reads are filled.
+const agreesWith = (errorOf) => ({ getFieldValue }) => ({
+  validator: (_, value) => {
+    const error = errorOf(getFieldValue, value);
+    return error ? Promise.reject(new Error(error)) : Promise.resolve();
+  },
+});
 
 const LoanDrawer = ({ open, onClose, onSuccess }) => {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
-  const [employees, setEmployees] = useState([]);
-  const [empLoading, setEmpLoading] = useState(false);
+  const employees = useEmployeePicker({ firstPage: 1000 });
+  const { refresh: refreshEmployees } = employees;
 
+  // Each New Loan starts blank, with the employee list as it is now
   useEffect(() => {
-    if (open) {
-      form.resetFields();
-      fetchEmployees();
-    }
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const fetchEmployees = useCallback(async () => {
-    setEmpLoading(true);
-    try {
-      const result = await searchEmployees({ status: 'ACTIVE', size: 1000 });
-      setEmployees(result?.content || []);
-    } catch {
-      // axiosInstance already toasts the server's message; adding another here showed two.
-    } finally {
-      setEmpLoading(false);
-    }
-  }, []);
+    if (!open) return;
+    form.resetFields();
+    refreshEmployees();
+  }, [open, form, refreshEmployees]);
 
   const handleSubmit = async () => {
     try {
@@ -72,11 +71,11 @@ const LoanDrawer = ({ open, onClose, onSuccess }) => {
           <Select
             showSearch
             placeholder="Search employee..."
-            loading={empLoading}
+            loading={employees.loading}
             filterOption={(input, option) =>
               (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
             }
-            options={employeeOptions(employees)}
+            {...employees.selectProps}
           />
         </Form.Item>
         <Form.Item name="loanDate" label="Loan Date" rules={[{ required: true, message: 'Select loan date' }]}>
@@ -85,14 +84,38 @@ const LoanDrawer = ({ open, onClose, onSuccess }) => {
         <Form.Item name="amount" label="Loan Amount" rules={[{ required: true, message: 'Enter amount' }]}>
           <InputNumber style={{ width: '100%' }} min={1} prefix={'\u20B9'} formatter={(v) => v ? Number(v).toLocaleString('en-IN') : ''} />
         </Form.Item>
-        <Form.Item name="dueStartDate" label="EMI Start Date" rules={[{ required: true, message: 'Select start date' }]}>
+        <Form.Item
+          name="dueStartDate"
+          label="EMI Start Date"
+          dependencies={['loanDate']}
+          rules={[
+            { required: true, message: 'Select start date' },
+            agreesWith((get, v) => startDateError(get('loanDate'), v)),
+          ]}
+        >
           <DateInput style={{ width: '100%' }} />
         </Form.Item>
-        <Form.Item name="emiAmount" label="EMI Amount" rules={[{ required: true, message: 'Enter EMI amount' }]}>
+        <Form.Item
+          name="emiAmount"
+          label="EMI Amount"
+          dependencies={['amount']}
+          rules={[
+            { required: true, message: 'Enter EMI amount' },
+            agreesWith((get, v) => emiError(get('amount'), v)),
+          ]}
+        >
           <InputNumber style={{ width: '100%' }} min={1} prefix={'\u20B9'} formatter={(v) => v ? Number(v).toLocaleString('en-IN') : ''} />
         </Form.Item>
-        <Form.Item name="totalInstallments" label="Total Installments" rules={[{ required: true, message: 'Enter installments' }]}>
-          <InputNumber style={{ width: '100%' }} min={1} max={120} />
+        <Form.Item
+          name="totalInstallments"
+          label="Total Installments"
+          dependencies={['amount', 'emiAmount']}
+          rules={[
+            { required: true, message: 'Enter installments' },
+            agreesWith((get, v) => instalmentsError(get('amount'), get('emiAmount'), v)),
+          ]}
+        >
+          <InputNumber style={{ width: '100%' }} min={1} max={MAX_INSTALMENTS} />
         </Form.Item>
         <Form.Item name="purpose" label="Purpose">
           <Input.TextArea rows={3} placeholder="Loan purpose (optional)" maxLength={500} showCount />

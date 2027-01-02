@@ -1,5 +1,6 @@
 import { Button, Divider, Empty, Flex, Spin, Typography } from 'antd';
 import dayjs from 'dayjs';
+import { getCurrencySymbol } from '../../../../utils/orderConstants';
 
 const { Text } = Typography;
 const day = (d) => (d ? dayjs(d).format('DD MMM YY') : '');
@@ -20,7 +21,7 @@ export default function PastPriceList({ prices, rateCurrency, onUse }) {
       {costing && (
         <Flex justify="space-between" align="center" gap={8}>
           <div>
-            <Text strong>{costing.currency === 'USD' ? '$' : '₹'} {costing.price.toFixed(2)}</Text>
+            <Text strong>{getCurrencySymbol(costing.currency)} {costing.price.toFixed(2)}</Text>
             <div><Text type="secondary" style={{ fontSize: 12 }}>Last costed · {costing.costingId} · {day(costing.date)}</Text></div>
           </div>
           {costing.currency === rateCurrency && <Button size="small" type="link" onClick={() => onUse(costing.price)}>Use</Button>}

@@ -1,0 +1,675 @@
+[
+  {
+    "id": 1,
+    "packingNo": "CPK/26-27/1001",
+    "status": "COMPLETED",
+    "orderNo": "SG/26-27/1042",
+    "buyerCode": "JOMO",
+    "buyerName": "JOMO BV",
+    "styleNo": "ST-2026-0441",
+    "garmentName": "Men's Slim Fit Polo",
+    "garmentCategory": "Knit",
+    "compositionText": "95% COTTON 5% ELASTANE",
+    "season": "AW26",
+    "sizePresetName": "Men M–XXXL",
+    "sizes": [
+      "M",
+      "L",
+      "XL",
+      "XXL",
+      "XXXL"
+    ],
+    "orderLineRefs": [
+      {
+        "orderLineId": 1,
+        "lineNo": 1,
+        "buyerPoNo": "PO-884213",
+        "destination": "Rotterdam",
+        "dispatchDate": "2026-06-25"
+      }
+    ],
+    "orderBreakdown": [
+      {
+        "styleNo": "ST-2026-0441",
+        "colorName": "Navy",
+        "size": "M",
+        "orderQty": 488,
+        "orderRate": 8.75
+      },
+      {
+        "styleNo": "ST-2026-0441",
+        "colorName": "Navy",
+        "size": "L",
+        "orderQty": 950,
+        "orderRate": 8.75
+      },
+      {
+        "styleNo": "ST-2026-0441",
+        "colorName": "Navy",
+        "size": "XL",
+        "orderQty": 1500,
+        "orderRate": 8.75
+      },
+      {
+        "styleNo": "ST-2026-0441",
+        "colorName": "Flame Scarlet 18-1662 TCX",
+        "size": "M",
+        "orderQty": 49,
+        "orderRate": 8.75
+      },
+      {
+        "styleNo": "ST-2026-0441",
+        "colorName": "Flame Scarlet 18-1662 TCX",
+        "size": "L",
+        "orderQty": 86,
+        "orderRate": 8.75
+      },
+      {
+        "styleNo": "ST-2026-0441",
+        "colorName": "Flame Scarlet 18-1662 TCX",
+        "size": "XL",
+        "orderQty": 80,
+        "orderRate": 8.75
+      },
+      {
+        "styleNo": "ST-2026-0441",
+        "colorName": "Flame Scarlet 18-1662 TCX",
+        "size": "XXL",
+        "orderQty": 40,
+        "orderRate": 8.75
+      }
+    ],
+    "groups": [
+      {
+        "id": 1,
+        "seq": 1,
+        "sectionKey": "MAIN",
+        "packingType": "SOLID",
+        "cartonFrom": 1,
+        "cartonTo": 47,
+        "packingCode": null,
+        "danNo": "DAN-4471",
+        "orderLineId": 1,
+        "buyerPoNo": "PO-884213",
+        "destination": "Rotterdam",
+        "styleNo": "ST-2026-0441",
+        "colorName": "Navy",
+        "articleNos": {
+          "M": "ART-99120",
+          "L": "ART-99121",
+          "XL": "ART-99122"
+        },
+        "eanBySize": {
+          "M": "8712345001018",
+          "L": "8712345001025",
+          "XL": "8712345001032"
+        },
+        "sizeQty": {
+          "M": 10,
+          "L": 20,
+          "XL": 30
+        },
+        "mixedRows": null,
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 12.48,
+        "grossWeightKg": 13.5,
+        "lengthCm": 60,
+        "breadthCm": 40,
+        "heightCm": 35,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      },
+      {
+        "id": 2,
+        "seq": 2,
+        "sectionKey": "MAIN",
+        "packingType": "RATIO",
+        "cartonFrom": 48,
+        "cartonTo": 57,
+        "packingCode": null,
+        "danNo": "DAN-4472",
+        "orderLineId": 1,
+        "buyerPoNo": "PO-884213",
+        "destination": "Rotterdam",
+        "styleNo": "ST-2026-0441",
+        "colorName": "Flame Scarlet 18-1662 TCX",
+        "articleNos": {
+          "M": "ART-99130",
+          "L": "ART-99131",
+          "XL": "ART-99132",
+          "XXL": "ART-99133"
+        },
+        "eanBySize": {
+          "M": "8712345002015",
+          "L": "8712345002022"
+        },
+        "sizeQty": null,
+        "mixedRows": null,
+        "ratio": {
+          "M": 1,
+          "L": 2,
+          "XL": 2,
+          "XXL": 1
+        },
+        "assortmentsPerCarton": 4,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 9.2,
+        "grossWeightKg": 10,
+        "lengthCm": 60,
+        "breadthCm": 40,
+        "heightCm": 30,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      },
+      {
+        "id": 3,
+        "seq": 3,
+        "sectionKey": "MAIN",
+        "packingType": "MIXED",
+        "cartonFrom": 58,
+        "cartonTo": 60,
+        "packingCode": null,
+        "danNo": "DAN-4473",
+        "orderLineId": 1,
+        "buyerPoNo": "PO-884213",
+        "destination": "Rotterdam",
+        "styleNo": "ST-2026-0441",
+        "colorName": null,
+        "articleNos": {
+          "M": "ART-99120",
+          "L": "ART-99121"
+        },
+        "eanBySize": null,
+        "sizeQty": null,
+        "mixedRows": [
+          {
+            "colorName": "Navy",
+            "sizeQty": {
+              "M": 5,
+              "L": 5
+            }
+          },
+          {
+            "colorName": "Flame Scarlet 18-1662 TCX",
+            "sizeQty": {
+              "M": 3,
+              "L": 2
+            }
+          }
+        ],
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 7,
+        "grossWeightKg": 7.8,
+        "lengthCm": 50,
+        "breadthCm": 30,
+        "heightCm": 25,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      },
+      {
+        "id": 4,
+        "seq": 4,
+        "sectionKey": "EXTRA",
+        "packingType": "EXTRA",
+        "cartonFrom": 61,
+        "cartonTo": 61,
+        "packingCode": null,
+        "danNo": "DAN-4474",
+        "orderLineId": 1,
+        "buyerPoNo": "PO-884213",
+        "destination": "Rotterdam",
+        "styleNo": "ST-2026-0441",
+        "colorName": "Navy",
+        "articleNos": {
+          "M": "ART-99120",
+          "L": "ART-99121"
+        },
+        "eanBySize": null,
+        "sizeQty": {
+          "M": 3,
+          "L": 4
+        },
+        "mixedRows": null,
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 2.005,
+        "grossWeightKg": 2.5,
+        "lengthCm": 40,
+        "breadthCm": 30,
+        "heightCm": 20,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      }
+    ],
+    "version": 4,
+    "lastUpdated": "2026-06-13 16:20",
+    "updatedBy": "Priya S.",
+    "createdAt": "2026-06-09 09:05",
+    "createdBy": "Priya S."
+  },
+  {
+    "id": 2,
+    "packingNo": "CPK/26-27/1002",
+    "status": "COMPLETED",
+    "orderNo": "SG/26-27/1055",
+    "buyerCode": "VGT",
+    "buyerName": "Van Gennip Textiles BV",
+    "styleNo": "ST-2026-0512",
+    "garmentName": "Girls' Printed Tee",
+    "garmentCategory": "Knit",
+    "compositionText": "100% ORGANIC COTTON",
+    "season": "2026-WINTER",
+    "sizePresetName": "Kids EU 74–140",
+    "sizes": [
+      "74",
+      "80",
+      "86",
+      "92",
+      "98",
+      "104",
+      "110",
+      "116",
+      "122",
+      "128",
+      "134",
+      "140"
+    ],
+    "orderLineRefs": [
+      {
+        "orderLineId": 1,
+        "lineNo": 1,
+        "buyerPoNo": "VGT-2026-771",
+        "destination": "Antwerp",
+        "dispatchDate": "2026-07-07"
+      }
+    ],
+    "orderBreakdown": [
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "size": "74",
+        "orderQty": 3600,
+        "orderRate": 4.1
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "size": "80",
+        "orderQty": 3600,
+        "orderRate": 4.1
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "size": "86",
+        "orderQty": 3600,
+        "orderRate": 4.2
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "size": "92",
+        "orderQty": 3600,
+        "orderRate": 4.2
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "size": "98",
+        "orderQty": 3600,
+        "orderRate": 4.35
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "size": "104",
+        "orderQty": 3600,
+        "orderRate": 4.35
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "size": "110",
+        "orderQty": 3120,
+        "orderRate": 4.5
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "size": "116",
+        "orderQty": 3120,
+        "orderRate": 4.5
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "size": "122",
+        "orderQty": 3120,
+        "orderRate": 4.65
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "size": "128",
+        "orderQty": 400,
+        "orderRate": 4.65
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "size": "134",
+        "orderQty": 400,
+        "orderRate": 4.8
+      },
+      {
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "size": "140",
+        "orderQty": 400,
+        "orderRate": 4.8
+      }
+    ],
+    "groups": [
+      {
+        "id": 5,
+        "seq": 5,
+        "sectionKey": "MAIN",
+        "packingType": "SOLID",
+        "cartonFrom": 1,
+        "cartonTo": 300,
+        "packingCode": null,
+        "danNo": null,
+        "orderLineId": 1,
+        "buyerPoNo": "VGT-2026-771",
+        "destination": "Antwerp",
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "articleNos": null,
+        "eanBySize": null,
+        "sizeQty": {
+          "74": 12,
+          "80": 12,
+          "86": 12
+        },
+        "mixedRows": null,
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 8.4,
+        "grossWeightKg": 9.1,
+        "lengthCm": 60,
+        "breadthCm": 40,
+        "heightCm": 30,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      },
+      {
+        "id": 6,
+        "seq": 6,
+        "sectionKey": "MAIN",
+        "packingType": "SOLID",
+        "cartonFrom": 301,
+        "cartonTo": 600,
+        "packingCode": null,
+        "danNo": null,
+        "orderLineId": 1,
+        "buyerPoNo": "VGT-2026-771",
+        "destination": "Antwerp",
+        "styleNo": "ST-2026-0512",
+        "colorName": "Ecru",
+        "articleNos": null,
+        "eanBySize": null,
+        "sizeQty": {
+          "92": 12,
+          "98": 12,
+          "104": 12
+        },
+        "mixedRows": null,
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 9.1,
+        "grossWeightKg": 9.8,
+        "lengthCm": 60,
+        "breadthCm": 40,
+        "heightCm": 30,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      },
+      {
+        "id": 7,
+        "seq": 7,
+        "sectionKey": "MAIN",
+        "packingType": "SOLID",
+        "cartonFrom": 601,
+        "cartonTo": 860,
+        "packingCode": null,
+        "danNo": null,
+        "orderLineId": 1,
+        "buyerPoNo": "VGT-2026-771",
+        "destination": "Antwerp",
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "articleNos": null,
+        "eanBySize": null,
+        "sizeQty": {
+          "110": 12,
+          "116": 12,
+          "122": 12
+        },
+        "mixedRows": null,
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 9.9,
+        "grossWeightKg": 10.6,
+        "lengthCm": 60,
+        "breadthCm": 40,
+        "heightCm": 30,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      },
+      {
+        "id": 8,
+        "seq": 8,
+        "sectionKey": "MAIN",
+        "packingType": "SOLID",
+        "cartonFrom": 861,
+        "cartonTo": 900,
+        "packingCode": null,
+        "danNo": null,
+        "orderLineId": 1,
+        "buyerPoNo": "VGT-2026-771",
+        "destination": "Antwerp",
+        "styleNo": "ST-2026-0512",
+        "colorName": "Dusty Rose",
+        "articleNos": null,
+        "eanBySize": null,
+        "sizeQty": {
+          "128": 10,
+          "134": 10,
+          "140": 10
+        },
+        "mixedRows": null,
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": 8.8,
+        "grossWeightKg": 9.5,
+        "lengthCm": 60,
+        "breadthCm": 40,
+        "heightCm": 30,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      }
+    ],
+    "version": 2,
+    "lastUpdated": "2026-06-14 11:40",
+    "updatedBy": "Karthik R.",
+    "createdAt": "2026-06-12 14:10",
+    "createdBy": "Karthik R."
+  },
+  {
+    "id": 3,
+    "packingNo": "CPK/26-27/1003",
+    "status": "OPEN",
+    "orderNo": "SG/26-27/1061",
+    "buyerCode": "PRENATAL",
+    "buyerName": "Prénatal Moeder en Kind BV",
+    "styleNo": "ST-2026-0588",
+    "garmentName": "Baby 3-pack Bodysuit",
+    "garmentCategory": "Baby",
+    "compositionText": "100% COTTON INTERLOCK",
+    "season": "SS27",
+    "sizePresetName": "Baby 50/56–86/92",
+    "sizes": [
+      "50/56",
+      "62/68",
+      "74/80",
+      "86/92"
+    ],
+    "orderLineRefs": [
+      {
+        "orderLineId": 1,
+        "lineNo": 1,
+        "buyerPoNo": "PRE-55120",
+        "destination": "Rotterdam",
+        "dispatchDate": "2026-07-21"
+      }
+    ],
+    "orderBreakdown": [
+      {
+        "styleNo": "ST-2026-0588",
+        "colorName": "White",
+        "size": "50/56",
+        "orderQty": 384,
+        "orderRate": 6.9
+      },
+      {
+        "styleNo": "ST-2026-0588",
+        "colorName": "White",
+        "size": "62/68",
+        "orderQty": 384,
+        "orderRate": 6.9
+      },
+      {
+        "styleNo": "ST-2026-0588",
+        "colorName": "White",
+        "size": "74/80",
+        "orderQty": 384,
+        "orderRate": 6.9
+      },
+      {
+        "styleNo": "ST-2026-0588",
+        "colorName": "Soft Blue",
+        "size": "74/80",
+        "orderQty": 288,
+        "orderRate": 6.9
+      },
+      {
+        "styleNo": "ST-2026-0588",
+        "colorName": "Soft Blue",
+        "size": "86/92",
+        "orderQty": 264,
+        "orderRate": 6.9
+      }
+    ],
+    "groups": [
+      {
+        "id": 9,
+        "seq": 9,
+        "sectionKey": "MAIN",
+        "packingType": "MPB",
+        "cartonFrom": 1,
+        "cartonTo": 24,
+        "packingCode": null,
+        "danNo": null,
+        "orderLineId": 1,
+        "buyerPoNo": "PRE-55120",
+        "destination": "Rotterdam",
+        "styleNo": "ST-2026-0588",
+        "colorName": "White",
+        "articleNos": null,
+        "eanBySize": null,
+        "sizeQty": null,
+        "mixedRows": null,
+        "ratio": {
+          "50/56": 2,
+          "62/68": 2,
+          "74/80": 2
+        },
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": 6,
+        "mpbPerCarton": 8,
+        "netWeightKg": 5.125,
+        "grossWeightKg": 5.9,
+        "lengthCm": 50,
+        "breadthCm": 30,
+        "heightCm": 25,
+        "remarks": null,
+        "completionFlag": true,
+        "version": 0
+      },
+      {
+        "id": 10,
+        "seq": 10,
+        "sectionKey": "MAIN",
+        "packingType": "SOLID",
+        "cartonFrom": 25,
+        "cartonTo": 36,
+        "packingCode": null,
+        "danNo": null,
+        "orderLineId": 1,
+        "buyerPoNo": "PRE-55120",
+        "destination": "Rotterdam",
+        "styleNo": "ST-2026-0588",
+        "colorName": "Soft Blue",
+        "articleNos": null,
+        "eanBySize": null,
+        "sizeQty": {
+          "74/80": 24,
+          "86/92": 24
+        },
+        "mixedRows": null,
+        "ratio": null,
+        "assortmentsPerCarton": null,
+        "pcsPerMpb": null,
+        "mpbPerCarton": null,
+        "netWeightKg": null,
+        "grossWeightKg": null,
+        "lengthCm": 50,
+        "breadthCm": 30,
+        "heightCm": 25,
+        "remarks": null,
+        "completionFlag": false,
+        "version": 0
+      }
+    ],
+    "version": 1,
+    "lastUpdated": "2026-06-15 09:15",
+    "updatedBy": "Priya S.",
+    "createdAt": "2026-06-14 15:30",
+    "createdBy": "Priya S."
+  }
+]

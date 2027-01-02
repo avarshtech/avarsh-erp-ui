@@ -6,9 +6,18 @@ import useModuleSelection from '../../../hooks/useModuleSelection';
 import { savePanelIssue } from '../../../services/production/cuttingService';
 import PanelIssueFromPo from './PanelIssueFromPo';
 import PanelIssueFreeText from './PanelIssueFreeText';
+import { incompleteRowMessage, rowComplete } from '../shared/incompleteRows';
+import { openSavePrintWindow, printSaved } from './printSaved';
 
 const EMPTY_PO = { jobWorkPoId: null, processId: null, qty: {} };
 const EMPTY_FREE = { processId: null, lines: [] };
+
+/** What a free-text panel line needs before it can go out. */
+const PANEL_FIELDS = [
+  { key: 'panel', label: 'panel' },
+  { key: 'size', label: 'size' },
+  { key: 'issueQty', label: 'issue qty', filled: (v) => Number(v) > 0 },
+];
 
 /**
  * FR-08 — send cut panels out for printing / embroidery / washing with a DC. An in-house Cut PO issues against
@@ -42,8 +51,11 @@ const PanelIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
       if (!fromPo.jobWorkPoId) return 'Pick the approved Cut Panel PO these panels go out against';
       return lines.length ? { jobWorkPoId: fromPo.jobWorkPoId, processId: fromPo.processId, lines } : 'Enter the quantity to send on at least one line';
     }
-    const lines = free.lines.filter((l) => l.panel && l.size && l.issueQty > 0);
     if (!free.processId) return 'Select the external process';
+    // A half-filled line is refused and named rather than dropped; a line nothing was entered in is left out
+    const incomplete = incompleteRowMessage(free.lines, PANEL_FIELDS);
+    if (incomplete) return incomplete;
+    const lines = free.lines.filter((l) => rowComplete(l, PANEL_FIELDS));
     return lines.length ? { processId: free.processId, lines } : 'Add at least one panel line with quantity';
   };
 
@@ -51,13 +63,19 @@ const PanelIssueDrawer = ({ open, cutPos, onClose, onSaved }) => {
     if (!cutPoId) return message.warning('Select the Cut PO');
     const ready = body();
     if (typeof ready === 'string') return message.warning(ready);
+    const printWindow = openSavePrintWindow('Preparing the delivery challan…');
     setSaving(true);
     try {
       const saved = await savePanelIssue({ cuttingPoId: cutPoId, issueDate: dayjs().format('YYYY-MM-DD'), ...ready });
       message.success(`${saved.panelPoNo} issued to ${saved.processName} — DC ready to print`);
       setFromPo(EMPTY_PO); setFree(EMPTY_FREE);
       onSaved();
+      // The job-work delivery challan that goes with the panels
+      if (!await printSaved(printWindow, (prints, org) => prints.panelChallanHtml({ issue: saved, cutPo: po, org }))) {
+        message.warning(`${saved.panelPoNo} is saved, but its delivery challan did not print.`);
+      }
     } catch {
+      printWindow?.close();
       // the API's own message has been shown
     } finally { setSaving(false); }
   };

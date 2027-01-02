@@ -23,6 +23,15 @@ const inr = (v) => `₹ ${money(v)}`;
 const rate = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const uniq = (vals) => [...new Set(vals.filter(Boolean))].join(', ') || '—';
 
+/**
+ * The summary's "Total quantity": each UOM's billing quantity with its unit (500 pieces billed as 150 kg read
+ * "150 Kg", 600 pieces billed per dozen "50 Dozen"), never the piece count under the billing unit's name.
+ * `byUom` is subtotalsByUom().
+ */
+export const totalQuantityText = (byUom) => byUom
+  .map((t) => `${Number(t.billingQty || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${jobWorkUomLabel(t.uom)}`)
+  .join(' · ');
+
 const LINE_COLUMNS = {
   CPP: [['Panel', (l) => l.panelName], ['Process', (l) => l.processLabel], ['Colour', (l) => l.colorName], ['Size', (l) => l.size]],
   GPO: [['GPR', (l) => l.gprNo], ['Process', (l) => `${l.seqNo}. ${l.processLabel}`], ['Colour', (l) => l.color], ['Size', (l) => l.size]],
@@ -77,7 +86,7 @@ export const printJobWorkPo = (doc, value, org = {}) => {
   ])}
     ${detailsGrid(meta)}
     ${itemsSection({ title: 'PO lines', head, body: rows, foot })}
-    ${summarySection({ label: 'Total quantity', value: byUom.map((t) => `${n(t.poQty)} ${jobWorkUomLabel(t.uom)}`).join(' · '), totals })}
+    ${summarySection({ label: 'Total quantity', value: totalQuantityText(byUom), totals })}
     ${amountInWords(amountInWordsIndian(doc.type === 'CPP' ? value.rounded : value.total))}
     ${notesSection('Processing instructions', doc.instructions)}
     ${noteStrip('Note', doc.type === 'CPP' ? 'Panels are issued against a delivery challan quoting this PO number; return every panel with the challan reference.'

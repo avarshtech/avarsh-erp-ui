@@ -26,6 +26,11 @@ import useGpoListActions from './useGpoListActions';
 
 const BASE = JOB_WORK_PO_PATH.GPO;
 const OPEN = 'OPEN';
+const GPO_FILTERS = { status: [OPEN], process: [], order: undefined, style: undefined, vendor: undefined, poDate: null };
+// Page, size, search and filters live in the URL, so a PO opened, edited or saved returns to the list as it was (U177)
+const GPO_LIST_OPTIONS = {
+  urlState: true, filterTypes: { status: 'array', process: 'array', vendor: 'number', poDate: 'dateRange' },
+};
 
 /** The screen's filters as the server's: several statuses as one list, several processes as repeated params. */
 const fetchPage = async ({ status, order, style, vendor, poDate, ...rest }) => withFlags('GPO', await listGpos({
@@ -37,9 +42,7 @@ const fetchPage = async ({ status, order, style, vendor, poDate, ...rest }) => w
 const GarmentProcessPoList = () => {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const list = useServerList(fetchPage,
-    { status: [OPEN], process: [], order: undefined, style: undefined, vendor: undefined, poDate: null },
-    'Could not load Garment Process POs');
+  const list = useServerList(fetchPage, GPO_FILTERS, 'Could not load Garment Process POs', GPO_LIST_OPTIONS);
   const options = useFilterOptions(getGpoFilterOptions);
   const actions = useGpoListActions(list.load);
   const [exporting, setExporting] = useState(false);

@@ -36,6 +36,22 @@ const decode = (raw, type) => {
   return raw;
 };
 
+/** The empty value of a filter: what a cleared select or range picker holds. */
+const emptyValue = (type) => (type === 'array' ? [] : type === 'dateRange' ? null : undefined);
+
+/**
+ * A filter as a URL parameter: null when it is at its starting value (left out of the address), '' when it was
+ * cleared from a non-empty starting value (such as a list that opens on the open POs), else its encoded value.
+ */
+export const filterParam = (value, initialValue, type) => {
+  const raw = encode(value, type);
+  if (raw === encode(initialValue, type)) return null;
+  return raw ?? '';
+};
+
+/** A filter URL parameter back to its value; '' is a filter that was cleared. undefined when it cannot be read. */
+export const readFilterParam = (raw, type) => (raw === '' ? emptyValue(type) : decode(raw, type));
+
 /** Page, size, sort, search and filters from the URL, falling back to the defaults. */
 const readUrl = (params, initialFilters, defaultSort, filterTypes, pageSize) => {
   const page = Number(params.get('page'));
@@ -43,8 +59,9 @@ const readUrl = (params, initialFilters, defaultSort, filterTypes, pageSize) => 
   const filters = { ...initialFilters };
   Object.keys(initialFilters || {}).forEach((key) => {
     if (!params.has(key)) return;
-    const value = decode(params.get(key), filterTypes[key]);
-    if (value !== undefined) filters[key] = value;
+    const raw = params.get(key);
+    const value = readFilterParam(raw, filterTypes[key]);
+    if (value !== undefined || raw === '') filters[key] = value;
   });
   const field = params.get('sort');
   const order = params.get('order');
@@ -68,7 +85,8 @@ const readUrl = (params, initialFilters, defaultSort, filterTypes, pageSize) => 
  * - `defaultSort` `{ field, order: 'ascend' | 'descend' }`: the order with no column sorter set. A column
  *   sorter replaces it; clearing the sorter returns to it. `sortOrderFor(key)` drives the columns' arrows.
  * - `urlState`: page, size, sort, search and filters live in the URL (defaults are left out, so a fresh list
- *   keeps its bare address), and the list remembers them for its form's way back (utils/listMemory).
+ *   keeps its bare address), and the list remembers them for its form's way back (utils/listMemory). A filter
+ *   that starts with a value and is cleared is kept as an empty parameter, so it comes back cleared.
  * - `filterTypes` `{ key: 'dateRange' | 'number' | 'array' }`: how a filter reads back from the URL; others are
  *   strings.
  * - `pageSize`: the rows per page a fresh list shows (10).
@@ -88,7 +106,9 @@ const useServerList = (fetchPage, initialFilters, errorText = 'Could not load th
   const [pagination, setPagination] = useState(initial.pagination);
   const [sort, setSort] = useState(initial.sort);
   const [data, setData] = useState({ content: [], totalElements: 0 });
-  const [loading, setLoading] = useState(false);
+  // Loading from the first paint: the first fetch starts in an effect, after the table has rendered once, and an
+  // empty table that is not loading reads as "nothing found" for that instant.
+  const [loading, setLoading] = useState(true);
   const latest = useRef(0);
   const lastSearch = useRef(debouncedSearch);
 
@@ -103,7 +123,15 @@ const useServerList = (fetchPage, initialFilters, errorText = 'Could not load th
         page: pagination.current, size: pagination.pageSize, search: debouncedSearch.trim() || undefined,
         ...sortArgs, ...filters,
       });
-      if (mine === latest.current) setData(page);
+      if (mine === latest.current) {
+        setData(page);
+        // A page past the end (its last row was deleted, or the list shrank) steps back to the
+        // last page that has rows, instead of showing "no data" with a pager that cannot leave it.
+        const lastPage = Math.max(1, Math.ceil((Number(page?.totalElements) || 0) / pagination.pageSize));
+        if (!page?.content?.length && pagination.current > lastPage) {
+          setPagination((p) => (p.current > lastPage ? { ...p, current: lastPage } : p));
+        }
+      }
     } catch (e) {
       if (mine === latest.current) toastUnlessHandled(message, e, errorText);
     } finally {
@@ -133,7 +161,7 @@ const useServerList = (fetchPage, initialFilters, errorText = 'Could not load th
     }
     if (debouncedSearch.trim()) own.set('q', debouncedSearch.trim());
     Object.entries(filters || {}).forEach(([key, value]) => {
-      const raw = encode(value, filterTypes[key]);
+      const raw = filterParam(value, initialFilters?.[key], filterTypes[key]);
       if (raw !== null) own.set(key, raw);
     });
     const ownKeys = ['page', 'size', 'sort', 'order', 'q', ...Object.keys(initialFilters || {})];

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Drawer, Select, Space, Table, Typography } from 'antd';
 import dayjs from 'dayjs';
 import StatusTag from '../../../../components/StatusTag';
@@ -7,6 +7,15 @@ import { getStatusLabel } from '../../../../utils/costingConstants';
 import { getRecentCostings } from '../../../../services/costing/costingPriceService';
 import { useSheet } from '../CostingSheetContext';
 import useStartFrom from './useStartFrom';
+
+// The costing's own columns (static, so built once); the Copy button is added per render state
+const COSTING_COLUMNS = [
+  { title: 'Costing', dataIndex: 'costingId', render: (v) => <Typography.Text strong>{v}</Typography.Text> },
+  { title: 'Style', dataIndex: 'styleNo', render: (v, r) => <span>{v}<br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.garmentName}</Typography.Text></span> },
+  { title: 'Buyer', dataIndex: 'buyerName' },
+  { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} config={COSTING_STATUS_CONFIG} getLabel={getStatusLabel} size="small" /> },
+  { title: 'Created', dataIndex: 'createdAt', render: (d) => (d ? dayjs(d).format('DD MMM YY') : '') },
+];
 
 /**
  * A previous costing to start from — the buyer's own by default. The copy keeps its rows
@@ -28,19 +37,15 @@ export default function CopyCostingDrawer({ open, onClose }) {
     return () => { cancelled = true; };
   }, [open, buyerId]);
 
-  const copy = async (id) => {
+  const copy = useCallback(async (id) => {
     setCopying(id);
     try { await copyCosting(id); onClose(); } finally { setCopying(null); }
-  };
+  }, [copyCosting, onClose]);
 
-  const columns = [
-    { title: 'Costing', dataIndex: 'costingId', render: (v) => <Typography.Text strong>{v}</Typography.Text> },
-    { title: 'Style', dataIndex: 'styleNo', render: (v, r) => <span>{v}<br /><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.garmentName}</Typography.Text></span> },
-    { title: 'Buyer', dataIndex: 'buyerName' },
-    { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag status={s} config={COSTING_STATUS_CONFIG} getLabel={getStatusLabel} size="small" /> },
-    { title: 'Created', dataIndex: 'createdAt', render: (d) => (d ? dayjs(d).format('DD MMM YY') : '') },
+  const columns = useMemo(() => [
+    ...COSTING_COLUMNS,
     { key: 'copy', render: (_, r) => <Button size="small" type="primary" loading={copying === r.id} onClick={() => copy(r.id)}>Copy</Button> },
-  ];
+  ], [copying, copy]);
 
   return (
     <Drawer open={open} onClose={onClose} title="Copy a previous costing" size={720} destroyOnHidden>

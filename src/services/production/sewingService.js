@@ -25,7 +25,6 @@ export {
   saveCutReceipt,
 
   listGarmentIssues,
-  issuedBySize,
   getIssueOpeningLines,
   saveGarmentIssue,
   recordGarmentIssueReceipt,

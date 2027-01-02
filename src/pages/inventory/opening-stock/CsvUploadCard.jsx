@@ -6,6 +6,7 @@ import {
   parseCsvUpload,
   triggerBrowserDownload,
 } from '../../../services/inventory/openingStockService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -35,7 +36,7 @@ const CsvUploadCard = ({ batchType, onLoad, disabled }) => {
         : 'opening_stock_accessories_template.csv';
       triggerBrowserDownload(blob, filename);
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to download template');
+      toastUnlessHandled(message, err, 'Failed to download template');
     }
   };
 
@@ -50,7 +51,7 @@ const CsvUploadCard = ({ batchType, onLoad, disabled }) => {
         message.warning(`Parsed with ${result.errorRows} error(s). Review below.`);
       }
     } catch (err) {
-      message.error(err?.response?.data?.message || 'Failed to parse CSV');
+      toastUnlessHandled(message, err, 'Failed to parse CSV');
       setParseResult(null);
     } finally {
       setUploading(false);
@@ -94,7 +95,8 @@ const CsvUploadCard = ({ batchType, onLoad, disabled }) => {
             </Button>
           </Upload>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Prepare in Excel, then <em>Save As CSV</em>.
+            Prepare in Excel, then <em>Save As CSV</em>. The optional <em>variantCode</em> column names the
+            item&apos;s variant by its Item Master code; leave it empty for an item without variants.
           </Text>
         </Space>
 

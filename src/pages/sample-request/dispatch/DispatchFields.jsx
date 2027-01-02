@@ -3,11 +3,28 @@ import {
   App, Form, Segmented, Select, Input, InputNumber, DatePicker, Upload, Button, Alert, Row, Col, Space,
 } from 'antd';
 import { UploadOutlined, DownloadOutlined, PaperClipOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { DELIVERY_METHODS, DELIVERY_METHOD_LABELS, DISPATCH_MODE_OPTIONS } from '../../../utils/sampleRequestConstants';
 import { downloadStoredFile } from '../../../services/core/fileService';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { TextArea } = Input;
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
+// A PDF or a photo, of the types file storage accepts (FileStorageService.ALLOWED_EXTENSIONS). The picker's
+// accept list is only a hint, so a file of any other type is refused here rather than failing after the save.
+const DOC_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'heic', 'heif'];
+const extOf = (name) => String(name || '').split('.').pop().toLowerCase();
+
+/**
+ * The day a parcel left cannot be after today. The order's dispatch date is moved by the sample's
+ * actual ship date, so a typo a year ahead would read as a year of slip.
+ */
+const isFutureDay = (d) => Boolean(d) && d.isAfter(dayjs(), 'day');
+const NOT_IN_FUTURE_RULE = {
+  validator: (_, value) => (isFutureDay(value)
+    ? Promise.reject(new Error('The dispatched date cannot be after today'))
+    : Promise.resolve()),
+};
 
 /** The buyer's own shipping location, worded the way the server snapshots it. */
 const locationLabel = (l) => (l.city ? `${l.label} — ${l.city}` : l.label);
@@ -87,6 +104,10 @@ const DispatchFields = ({
   }, [couriers, form]);
 
   const beforeUpload = useCallback((file) => {
+    if (!DOC_EXTENSIONS.includes(extOf(file.name))) {
+      message.error(`${file.name}: attach a PDF or an image (PNG, JPG, WEBP or HEIC)`);
+      return Upload.LIST_IGNORE;
+    }
     if (file.size > MAX_DOC_BYTES) {
       message.error(`${file.name} exceeds 5 MB`);
       return Upload.LIST_IGNORE;
@@ -103,8 +124,8 @@ const DispatchFields = ({
   const handleDownload = useCallback(async (doc) => {
     try {
       await downloadStoredFile(doc);
-    } catch {
-      message.error(`Failed to download ${doc.originalFilename || 'the document'}`);
+    } catch (e) {
+      toastUnlessHandled(message, e, `Failed to download ${doc.originalFilename || 'the document'}`);
     }
   }, [message]);
 
@@ -151,8 +172,12 @@ const DispatchFields = ({
       </Form.Item>
       <Row gutter={16}>
         <Col xs={24} sm={8}>
-          <Form.Item name="dispatchedDate" label="Dispatched Date" rules={[{ required: true, message: 'Enter dispatched date' }]}>
-            <DatePicker style={{ width: '100%' }} />
+          <Form.Item
+            name="dispatchedDate"
+            label="Dispatched Date"
+            rules={[{ required: true, message: 'Enter dispatched date' }, NOT_IN_FUTURE_RULE]}
+          >
+            <DatePicker style={{ width: '100%' }} disabledDate={isFutureDay} />
           </Form.Item>
         </Col>
         <Col xs={24} sm={8}>

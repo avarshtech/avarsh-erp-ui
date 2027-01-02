@@ -1,5 +1,6 @@
 import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import { numericInputProps } from '../../utils/inputHelpers';
+import { formatAmount } from '../../utils/formatters';
 import {
   Modal, InputNumber, Select, Button, Typography, Tooltip, Card, Row, Col, Space, Segmented,
 } from 'antd';
@@ -172,7 +173,9 @@ const ConsumptionMatrixDialog = ({
   };
 
   // ── Render matrix table ──
-  const renderMatrix = (qtyGrid, sizes, colors, label = null) => (
+  // `readOnly` shows the consumption and variant mapping as text: the Buyer PO breakdown tables
+  // repeat the one editable grid, since consumption is stored per colour × size for the order.
+  const renderMatrix = (qtyGrid, sizes, colors, label = null, readOnly = false) => (
     <div key={label} style={{ marginBottom: 20 }}>
       {label && (
         <div style={{
@@ -199,18 +202,23 @@ const ConsumptionMatrixDialog = ({
               <tr>
                 <td style={{ ...tdStyle, fontWeight: 600, fontSize: 11, padding: '6px 8px', ...stickyFirstCol, zIndex: 4 }}>Variant</td>
                 {sizes.map((s) => (
-                  <td key={s} style={{ ...tdStyle, padding: '4px 6px', background: 'var(--card-bg, #fff)' }}>
-                    <Select
-                      size="small"
-                      style={{ width: '100%', minWidth: 70 }}
-                      placeholder="Select"
-                      value={mapping[s] || undefined}
-                      onChange={(v) => updateMapping(s, v)}
-                      disabled={disabled}
-                      options={availableVariants.map((v) => ({ value: v.id, label: variantLabelShort(v) }))}
-                      showSearch
-                      optionFilterProp="label"
-                    />
+                  <td key={s} style={{ ...tdStyle, padding: '4px 6px', background: 'var(--card-bg, #fff)', textAlign: readOnly ? 'center' : undefined }}>
+                    {readOnly ? (
+                      <Text type="secondary" style={{ fontSize: 11 }}>
+                        {mapping[s] ? variantLabelShort(availableVariants.find((v) => v.id === mapping[s]) || { id: mapping[s] }) : '—'}
+                      </Text>
+                    ) : (
+                      <Select
+                        size="small"
+                        style={{ width: '100%', minWidth: 70 }}
+                        placeholder="Select"
+                        value={mapping[s] || undefined}
+                        onChange={(v) => updateMapping(s, v)}
+                        disabled={disabled}
+                        options={availableVariants.map((v) => ({ value: v.id, label: variantLabelShort(v) }))}
+                        showSearch={{ optionFilterProp: 'label' }}
+                      />
+                    )}
                   </td>
                 ))}
                 <td style={{ ...tdStyle, ...stickyLastCol, zIndex: 4 }}></td>
@@ -243,7 +251,12 @@ const ConsumptionMatrixDialog = ({
                       const hasOrderQty = (qtyGrid[color]?.[size] || 0) > 0;
                       return (
                         <td key={size} style={{ ...tdStyle, padding: '4px 6px', textAlign: 'center' }}>
-                          {hasOrderQty ? (
+                          {hasOrderQty && readOnly && (
+                            <Text style={{ fontSize: 12 }}>
+                              {matrix[color]?.[size] != null ? formatAmount(matrix[color][size], { minDecimals: 4, maxDecimals: 4 }) : '—'}
+                            </Text>
+                          )}
+                          {hasOrderQty && !readOnly && (
                             <InputNumber
                               size="small" min={0} step={0.0001} precision={4} controls={false}
                               style={{ width: '100%', minWidth: 85 }}
@@ -252,9 +265,8 @@ const ConsumptionMatrixDialog = ({
                               disabled={disabled} placeholder="0.0000"
                               {...numericInputProps}
                             />
-                          ) : (
-                            <Text type="secondary" style={{ fontSize: 11 }}>—</Text>
                           )}
+                          {!hasOrderQty && <Text type="secondary" style={{ fontSize: 11 }}>—</Text>}
                         </td>
                       );
                     })}
@@ -284,12 +296,12 @@ const ConsumptionMatrixDialog = ({
                       colorReqTotal += req;
                       return (
                         <td key={size} style={{ ...tdStyle, textAlign: 'center', fontWeight: 600, padding: '4px 6px', borderBottom: '2px solid var(--border-color, #e8e8e8)' }}>
-                          {req ? req.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                          {req ? formatAmount(req, { maxDecimals: 2 }) : '—'}
                         </td>
                       );
                     })}
                     <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 700, color: 'var(--primary-color, #6366f1)', padding: '4px 6px', borderBottom: '2px solid var(--border-color, #e8e8e8)', ...stickyLastCol }}>
-                      {colorReqTotal ? colorReqTotal.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                      {colorReqTotal ? formatAmount(colorReqTotal, { maxDecimals: 2 }) : '—'}
                     </td>
                   </tr>
                 </Fragment>
@@ -304,14 +316,14 @@ const ConsumptionMatrixDialog = ({
                 });
                 return (
                   <td key={size} style={{ ...tdStyle, textAlign: 'center', fontWeight: 600, padding: '6px' }}>
-                    {colTotal ? colTotal.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                    {colTotal ? formatAmount(colTotal, { maxDecimals: 2 }) : '—'}
                   </td>
                 );
               })}
               <td style={{ ...tdStyle, textAlign: 'center', fontWeight: 700, fontSize: 14, color: 'var(--primary-color, #6366f1)', padding: '6px', ...stickyLastCol, background: 'var(--bg-secondary, #f6f8fa)' }}>
                 {(() => {
                   const t = calcMatrixTotal(matrix, qtyGrid);
-                  return t ? t.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—';
+                  return t ? formatAmount(t, { maxDecimals: 2 }) : '—';
                 })()}
               </td>
             </tr>
@@ -392,12 +404,18 @@ const ConsumptionMatrixDialog = ({
         renderMatrix(totalQtyGrid, allSizes, allColors)
       ) : (
         <>
+          {/* One value per colour × size is stored for the whole order, so it is entered once; each
+              Buyer PO's table below shows its own quantities and requirement at that consumption. */}
+          <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 10 }}>
+            Consumption is one value per colour and size for the whole order. Enter it here; the tables below show each Buyer PO&apos;s quantities and requirement.
+          </Text>
+          {renderMatrix(totalQtyGrid, allSizes, allColors, 'All Buyer POs')}
           {buyerPoNos.map((poNo) => {
             const poGrid = buildOrderQtyGrid(orderLineSummary, poNo);
             const poColors = Object.keys(poGrid);
             const poSizes = [...new Set(poColors.flatMap((c) => Object.keys(poGrid[c] || {})))];
             if (poSizes.length === 0) return null;
-            return renderMatrix(poGrid, poSizes, poColors, `PO: ${poNo}`);
+            return renderMatrix(poGrid, poSizes, poColors, `PO: ${poNo}`, true);
           })}
           <div style={{
             textAlign: 'right', fontWeight: 700, fontSize: 14, marginTop: 12,
@@ -405,7 +423,7 @@ const ConsumptionMatrixDialog = ({
             background: 'var(--bg-secondary, #f6f8fa)',
           }}>
             Total Consumption: <span style={{ color: 'var(--primary-color, #6366f1)' }}>
-              {grandTotal ? grandTotal.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+              {grandTotal ? formatAmount(grandTotal, { maxDecimals: 2 }) : '—'}
             </span> {uom?.toUpperCase()}
           </div>
         </>

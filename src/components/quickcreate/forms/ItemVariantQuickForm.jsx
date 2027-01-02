@@ -14,11 +14,13 @@ import { NEW, attributeKey, guessAttributes, guessClassifiers } from './itemGues
  * A missing fabric or trim, created without leaving the sheet. prefill: { text, category, proposal? }
  * — proposal is an AI draft's ProposedItemDTO, whose classifiers and attribute values win over guesses.
  * The category is the one the costing section draws from; the item type and attribute values
- * are guessed from what was typed and shown for confirmation. The server finds or creates:
- * an existing item gets a new variant, an existing variant is simply returned.
+ * are guessed from what was typed — only when the text names them in full — and shown for
+ * confirmation. The server finds or creates: an existing item gets a new variant (the drawer says so
+ * beforehand, and sends that item as expectedItemId so another one is refused), a variant of the
+ * same name is returned, and one with the same attribute values is offered here, never used silently.
  */
 export default function ItemVariantQuickForm({ prefill, onDone, onCancel }) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [form] = Form.useForm();
   const meta = useItemMeta();
   const [saving, setSaving] = useState(false);
@@ -90,7 +92,18 @@ export default function ItemVariantQuickForm({ prefill, onDone, onCancel }) {
     if (!existing && type?.uoms?.length === 1 && !form.getFieldValue('uomId')) form.setFieldValue('uomId', type.uoms[0].id);
   }, [existing, sibling, type, form]);
 
-  const handleFinish = async (values) => {
+  /** Says what was saved; anything that already existed is said as a warning, never in passing. */
+  const announce = (result, confirmedItem) => {
+    const { variant } = result;
+    if (result.itemCreated) message.success(`Created ${variant.variantName} (${variant.variantCode})`);
+    else if (result.variantCreated && confirmedItem) message.success(`Added ${variant.variantName} to ${variant.itemCode}`);
+    else if (result.matchedBy === 'ATTRIBUTES') message.success(`Using the existing ${variant.variantCode} ${variant.variantName}`);
+    else message.warning({ content: result.notice || `${variant.variantName} already exists — using it`, duration: 8 });
+  };
+
+  // useExistingVariantId: the user chose the existing variant offered for the same attribute values.
+  const save = async (values, useExistingVariantId) => {
+    const expectedItemId = existing?.id ?? null;
     setSaving(true);
     try {
       const result = await findOrCreateItem({
@@ -109,17 +122,35 @@ export default function ItemVariantQuickForm({ prefill, onDone, onCancel }) {
           variantName: values.variantName.trim(),
           attributes: Object.fromEntries(attributes.map((a) => [attributeKey(a.attributeName), String(values[`attr_${a.id}`] ?? '').trim()])),
         },
-      });
-      const { variant } = result;
-      if (!result.variantCreated) message.info(`${variant.variantName} already exists — using it`);
-      else message.success(result.itemCreated ? `Created ${variant.variantName} (${variant.variantCode})` : `Added ${variant.variantName} to ${variant.itemCode}`);
-      onDone(variant, result);
-    } catch {
-      // The axios interceptor has already shown the server's message.
+        expectedItemId,
+        useExistingVariantId: useExistingVariantId ?? null,
+      }, { silent: true });
+      announce(result, expectedItemId != null);
+      onDone(result.variant, result);
+    } catch (err) {
+      const data = err?.response?.data;
+      if (data?.error === 'VARIANT_ATTRIBUTE_TWIN') {
+        const existingVariant = [data.existingVariantCode, data.existingVariantName].filter(Boolean).join(' ');
+        modal.confirm({
+          title: 'A variant with these attribute values already exists',
+          content: data.message,
+          okText: `Use existing ${existingVariant}`,
+          cancelText: 'Change the attributes',
+          width: 520,
+          onOk: () => save(values, data.existingVariantId),
+        });
+      } else if (data?.error === 'EXPECTED_ITEM_MISMATCH') {
+        modal.warning({ title: 'Not saved — these classifiers belong to another item', content: data.message });
+      } else {
+        // Sent silent so the two refusals above are not also toasted; every other failure is shown here.
+        message.error(err?.errorMessage || data?.message || 'The material could not be saved. Try again.');
+      }
     } finally {
       setSaving(false);
     }
   };
+
+  const handleFinish = (values) => save(values);
 
   return (
     <Spin spinning={meta.loading}>
@@ -130,7 +161,10 @@ export default function ItemVariantQuickForm({ prefill, onDone, onCancel }) {
         )}
         <ClassifierFields form={form} categories={meta.categories} category={category} sub={sub}
           isNewSub={isNewSub} isNewType={isNewType} newSubName={newSubName} newTypeName={newTypeName} />
-        {existing && <ExistingVariants item={existing} attributes={attributes} variantName={variantName} />}
+        {existing && (
+          <ExistingVariants item={existing} attributes={attributes} variantName={variantName}
+            classifier={sub && type ? `${sub.name} › ${type.name}` : undefined} />
+        )}
         <UomFields form={form} allUoms={meta.uoms} locked={!!existing}
           uomOptions={typeUoms.map((u) => ({ value: u.id, label: u.symbol || u.name }))} />
         <VariantAttributeFields attributes={attributes} isNewType={isNewType} allAttributes={meta.attributes} />

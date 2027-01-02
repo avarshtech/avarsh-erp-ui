@@ -1,7 +1,7 @@
 // Golden tests: the cost sheet's unsaved-changes and undo rules, as they behave today (2026-10-12).
 //   npx vitest run src/pages/costing/sheet/model/sheetReducer.test.js
 import { describe, test, expect } from 'vitest';
-import { initialSheet, isDirty, sheetReducer } from './sheetReducer';
+import { initialSheet, isDirty, sheetReducer, undoHeader } from './sheetReducer';
 
 const run = (actions, state = initialSheet()) => actions.reduce(sheetReducer, state);
 
@@ -50,5 +50,44 @@ describe('undo is for batches', () => {
   test('at most 20 undo steps are kept', () => {
     const removals = Array.from({ length: 25 }, () => ({ type: 'REMOVE_ROW', section: 'overhead', key: 'none' }));
     expect(run(removals).undo).toHaveLength(20);
+  });
+});
+
+// U088: a template saved from a USD sheet, applied to an INR one, also set the currency; Undo
+// brought the INR rows back but left the sheet in USD.
+describe('undo also gives back the header fields a batch set', () => {
+  const inr = { currency: 'INR', quoteCurrency: 'USD' };
+
+  test('a batch that sets header fields keeps them, as they were, for Undo to set back', () => {
+    const applied = sheetReducer(initialSheet(), {
+      type: 'APPLY_ROWS', mode: 'replace', rows: { overhead: [{ key: 'o_t', cost: 2 }] }, header: inr,
+    });
+    expect(undoHeader(applied)).toEqual(inr);
+    const undone = sheetReducer(applied, { type: 'UNDO' });
+    expect(undone.sections.overhead).toEqual([]);
+    expect(undone).not.toHaveProperty('header');
+    expect(undoHeader(undone)).toBeNull();
+  });
+
+  test('a copied sheet and a checkpointed batch carry their header the same way', () => {
+    const copied = sheetReducer(initialSheet(), { type: 'APPLY_SHEET', sheet: { sections: initialSheet().sections }, header: { buyerId: 7 } });
+    expect(undoHeader(copied)).toEqual({ buyerId: 7 });
+    const checkpoint = sheetReducer(initialSheet(), { type: 'CHECKPOINT', header: { sizes: ['S'] } });
+    expect(undoHeader(checkpoint)).toEqual({ sizes: ['S'] });
+  });
+
+  test('a batch that leaves the header alone has none to set back', () => {
+    const removed = run([{ type: 'ADD_ROW', section: 'overhead', row: { key: 'o_x' } }, { type: 'REMOVE_ROW', section: 'overhead', key: 'o_x' }]);
+    expect(undoHeader(removed)).toBeNull();
+    expect(undoHeader(initialSheet())).toBeNull();
+  });
+
+  test('commercials changed after the snapshot come back with the rows', () => {
+    const state = run([
+      { type: 'APPLY_ROWS', mode: 'replace', rows: { overhead: [{ key: 'o_t' }] }, header: inr },
+      { type: 'SET_COMMERCIAL', patch: { profitPct: 12 } },
+      { type: 'UNDO' },
+    ]);
+    expect(state.commercial.profitPct).toBe(0);
   });
 });

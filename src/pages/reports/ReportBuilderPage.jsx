@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Card, Row, Col, Button, Space, Skeleton, Steps, Collapse, Badge, Tag, App } from 'antd';
 import { PlayCircleOutlined, SaveOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons';
@@ -18,6 +18,9 @@ import {
 } from '../../services/core/reportService';
 import { getModuleColor } from '../../utils/reportConstants';
 import { reportFiltersOf, toServerFilters } from './reportFilters';
+import { exportCutOf, exportWarning, rowsKey } from './reportExport';
+import { toastUnlessHandled } from '../../utils/apiError';
+import { reportFailureText } from './reportErrors';
 
 const ReportBuilderPage = () => {
   const { id } = useParams();
@@ -29,6 +32,8 @@ const ReportBuilderPage = () => {
   const reportFilters = useMemo(() => reportFiltersOf(definition), [definition]);
   const [loading, setLoading] = useState(true);
   const [executing, setExecuting] = useState(false);
+  // The last Generate's rows and total: an export of the same rows past the API's cap says so.
+  const lastRun = useRef(null);
   const [exporting, setExporting] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [configCollapsed, setConfigCollapsed] = useState(false);
@@ -69,8 +74,8 @@ const ReportBuilderPage = () => {
             if (saved.sortConfig) setSortConfig(saved.sortConfig);
           }
         }
-      } catch {
-        message.error('Failed to load report definition');
+      } catch (err) {
+        toastUnlessHandled(message, err, 'Failed to load report definition');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -90,24 +95,26 @@ const ReportBuilderPage = () => {
   const handleGenerate = useCallback(async (page = 1, pageSize = 20, sorter = sortConfig) => {
     setExecuting(true);
     try {
+      const rows = { selectedFieldCodes: selectedFields, filters: toServerFilters(filterValues, reportFilters) };
       const res = await executeReport({
         reportDefId: Number(id),
-        selectedFieldCodes: selectedFields,
-        filters: toServerFilters(filterValues, reportFilters),
+        ...rows,
         sortColumn: sorter?.field || null,
         sortDirection: sorter?.direction || null,
         page: page - 1,
         size: pageSize,
-      });
+      }, { silent: true });
       setResults({ columns: res.columns || [], data: res.rows || [] });
       setPagination({ current: page, pageSize, total: res.totalRows || 0 });
+      lastRun.current = { key: rowsKey(rows), total: res.totalRows || 0 };
       setConfigCollapsed(true);
-    } catch {
-      // Error shown by axiosInstance
+    } catch (err) {
+      // Silent: a failed run came back with the database's own text, generated SQL included.
+      message.error(reportFailureText(err));
     } finally {
       setExecuting(false);
     }
-  }, [id, selectedFields, filterValues, reportFilters, sortConfig]);
+  }, [id, selectedFields, filterValues, reportFilters, sortConfig, message]);
 
   const handleTableChange = useCallback((pag, _filters, sorter) => {
     const newSort = sorter?.field
@@ -120,10 +127,10 @@ const ReportBuilderPage = () => {
   const handleExport = useCallback(async (format) => {
     setExporting(true);
     try {
-      const blob = await exportReport({
+      const rows = { selectedFieldCodes: selectedFields, filters: toServerFilters(filterValues, reportFilters) };
+      const { blob, headers } = await exportReport({
         reportDefId: Number(id),
-        selectedFieldCodes: selectedFields,
-        filters: toServerFilters(filterValues, reportFilters),
+        ...rows,
         sortColumn: sortConfig?.field || null,
         sortDirection: sortConfig?.direction || null,
         format,
@@ -137,7 +144,11 @@ const ReportBuilderPage = () => {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      message.success(`${format} export downloaded`);
+      // A file that stopped at the API's row cap: its X-Export-* headers say so, or, from an API
+      // without them, the last Generate's total tells.
+      const warning = exportWarning(exportCutOf(headers), lastRun.current, rowsKey(rows));
+      if (warning) message.warning(warning);
+      else message.success(`${format} export downloaded`);
     } catch {
       // Error shown by axiosInstance
     } finally {
@@ -303,7 +314,6 @@ const ReportBuilderPage = () => {
         selectedFields={selectedFields}
         appliedFilters={filterValues}
         sortConfig={sortConfig}
-        onSaved={() => message.success('Report configuration saved')}
       />
     </div>
   );

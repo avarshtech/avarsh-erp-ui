@@ -17,6 +17,12 @@ export const PROD_PO_STATUS = {
   REFERRED_BACK:     'REFERRED_BACK',
 };
 
+// A Draft or Referred-back production PO is not printed for a unit or vendor: it is not approved yet. The view
+// and the three lists apply the same rule (U149).
+const PRINT_BLOCKED_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
+export const isPrintBlocked = (status) => PRINT_BLOCKED_STATUSES.includes(status);
+export const PRINT_BLOCKED_TIP = 'Submit/approve before printing for a unit/vendor';
+
 const STATUS_LABELS = {
   [PROD_PO_STATUS.DRAFT]:            'Draft',
   [PROD_PO_STATUS.PENDING_APPROVAL]: 'Pending Approval',
@@ -33,12 +39,8 @@ export const getStatusLabel = (status) => {
 
 // Status-driven action gating
 export const EDITABLE_STATUSES    = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
-export const SUBMITTABLE_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.REFERRED_BACK];
-export const APPROVABLE_STATUSES  = [PROD_PO_STATUS.PENDING_APPROVAL];
-export const CANCELLABLE_STATUSES = [PROD_PO_STATUS.DRAFT, PROD_PO_STATUS.PENDING_APPROVAL, PROD_PO_STATUS.APPROVED, PROD_PO_STATUS.REFERRED_BACK];
-export const DELETABLE_STATUSES   = [PROD_PO_STATUS.DRAFT];
 
-// Status-change actions handled by the (mock) server
+// Status-change actions, each sent as its own command (productionPoCommand.js)
 export const PO_ACTION = {
   SUBMIT:     'SUBMIT',
   APPROVE:    'APPROVE',
@@ -132,7 +134,7 @@ export const getProcessLabel = (key) =>
 
 // ==================== PP SAMPLE GATE ====================
 
-export const PP_SAMPLE_STATUS = {
+const PP_SAMPLE_STATUS = {
   COMPLETED: 'COMPLETED',
   PENDING:   'PENDING',
   REVOKED:   'REVOKED', // approved earlier, later revoked → compliance flag (PRD §3.2)
@@ -155,9 +157,57 @@ export const getVarianceStatus = (variancePercent) => {
 
 // ==================== CALC HELPERS ====================
 
-// PRD §3.3: Planned Qty = Order Qty + (Order Qty × Allowance %).
-export const computePlannedQty = (orderQty, allowancePercent) =>
-  Math.ceil((Number(orderQty) || 0) * (1 + (Number(allowancePercent) || 0) / 100));
+// PRD §3.3: Planned Qty = Order Qty + (Order Qty × Allowance %), rounded up — the most one size-colour cell may
+// plan. Worked in whole millionths, as the server works it, so binary floats never add a piece: 100 at 10% is 110,
+// not ceil(110.00000000000001) = 111.
+const MILLION = 1000000;
+const inMillionths = (orderQty, allowancePercent) =>
+  Math.round(Number(orderQty) || 0) * (MILLION + Math.round((Number(allowancePercent) || 0) * 10000));
+
+export const computePlannedQty = (orderQty, allowancePercent) => Math.ceil(inMillionths(orderQty, allowancePercent) / MILLION);
+
+const colourKey = (color) => (color ?? '').trim().toLowerCase();
+
+/**
+ * The planned quantity of each size-colour row at an allowance (or, with none given, at each row's own). The
+ * allowance is rounded up once per colour, the unit its fabric is bought in, and shared over the colour's sizes: each
+ * gets its whole pieces, and the pieces left over go to the largest fractions, the first row winning a tie. Rounding
+ * every size up on its own planned 316 pieces of a 315-piece colour, more than the order allows and than its fabric
+ * covers. The server's rule (AllowancePlan.java); both are held to allowance-plan-vectors.json.
+ */
+export const planAllowance = (rows, allowancePercent) => {
+  const exact = rows.map((r) => inMillionths(r.orderQty, allowancePercent ?? r.allowancePercent));
+  const planned = exact.map((v) => Math.floor(v / MILLION));
+  const byColour = new Map();
+  rows.forEach((r, i) => byColour.set(colourKey(r.color), [...(byColour.get(colourKey(r.color)) || []), i]));
+  byColour.forEach((colour) => {
+    const left = Math.ceil(colour.reduce((t, i) => t + (exact[i] % MILLION), 0) / MILLION);
+    [...colour].sort((a, b) => (exact[b] % MILLION) - (exact[a] % MILLION)).slice(0, left).forEach((i) => { planned[i] += 1; });
+  });
+  return planned;
+};
+
+// What a production PO's planned quantities are measured against for over-authorization: the order's
+// quantity planned at the PO's allowance, worked out as the PO's own rows are. A PO's quantities include the
+// allowance, so comparing them with the bare order quantity flags every full-order PO as over (U146).
+// null when the order's rows are not known.
+export const orderPlannedTotal = (items, allowancePercent) => {
+  if (!items?.length) return null;
+  return planAllowance(items, allowancePercent).reduce((t, qty) => t + qty, 0);
+};
+
+// coverage: { orderQty, authorizedQty } from the server (authorizedQty: the sibling POs' planned quantities)
+export const isOverAuthorized = (coverage, thisPoQty, plannedTotal) => {
+  if (!coverage) return false;
+  const target = plannedTotal ?? (Number(coverage.orderQty) || 0);
+  return (Number(coverage.authorizedQty) || 0) + (Number(thisPoQty) || 0) > target;
+};
+
+// The note an edited Cutting PO / Work Order shows when its own allowance is not the order's default as it is
+// today. The PO does not keep the default it was raised with, so this cannot tell a later change of the
+// order's default from an allowance chosen for this PO: it states both, and claims no change (U144).
+export const allowanceNote = ({ stored, live } = {}) =>
+  `This PO's allowance is ${stored}%; the order's default is now ${live ?? 0}%. If the order's default changed since this PO was raised, review the planned quantities.`;
 
 // PRD §4.1: variance % = ((CAD − BOM) / BOM) × 100.
 export const computeVariancePercent = (cadPerPc, bomPerPc) => {

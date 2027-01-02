@@ -4,6 +4,8 @@ import {
   FileAddOutlined, SendOutlined, CheckCircleOutlined, CloseCircleOutlined,
   RollbackOutlined, StopOutlined,
 } from '@ant-design/icons';
+import { formatDate } from '../../../utils/formatters';
+import { DATE_TIME_FORMAT } from '../../../utils/uiConstants';
 
 const { Text } = Typography;
 
@@ -16,7 +18,7 @@ const ACTION_META = {
   CANCEL:     { color: 'red',    icon: <StopOutlined />,        label: 'Cancelled' },
 };
 
-const fmt = (iso) => { try { return new Date(iso).toLocaleString('en-IN'); } catch { return iso; } };
+const fmt = (iso) => formatDate(iso, DATE_TIME_FORMAT);
 
 /** Approval / status history timeline (PRD §11 auditability). */
 const ProductionApprovalTimeline = ({ history = [] }) => {
@@ -24,8 +26,8 @@ const ProductionApprovalTimeline = ({ history = [] }) => {
     const meta = ACTION_META[h.action] || ACTION_META.CREATED;
     return {
       color: meta.color,
-      dot: meta.icon,
-      children: (
+      icon: meta.icon,
+      content: (
         <div>
           <Text strong>{meta.label}</Text>
           <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>{fmt(h.at)}</Text>

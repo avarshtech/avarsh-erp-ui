@@ -76,6 +76,104 @@ export const openPrintWindow = (html, { delayMs = 400 } = {}) => {
   return true;
 };
 
+/** How many times a rewritten window is looked at for completion, `delayMs` apart, before it is left to its load. */
+const PRINT_WAIT_TRIES = 50;
+
+/** How long a print frame stays in the page when the browser never says the dialog closed. */
+const PRINT_FRAME_LIFETIME_MS = 60_000;
+
+/**
+ * Print a document through an off-screen frame of this page: no new window, so it prints even where the
+ * browser blocks pop-ups, and it needs no click of its own (a record saved first can still print its note).
+ * The frame is removed once the print dialog closes, or after a minute. False when no frame could be made.
+ */
+export const printInFrame = (html, { delayMs = 400 } = {}) => {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('tabindex', '-1');
+  frame.title = 'Print';
+  // Not display:none or visibility:hidden: some browsers then print an empty page
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:0;height:0;border:0';
+  document.body.appendChild(frame);
+  const win = frame.contentWindow;
+  if (!win) {
+    frame.remove();
+    return false;
+  }
+  const remove = () => { if (frame.isConnected) frame.remove(); };
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  let printed = false;
+  const once = () => {
+    if (printed || !frame.isConnected) return;
+    printed = true;
+    win.addEventListener('afterprint', () => setTimeout(remove, 0));
+    setTimeout(remove, PRINT_FRAME_LIFETIME_MS);
+    win.focus();
+    win.print();
+  };
+  const whenComplete = (tries) => {
+    if (printed) return;
+    if (win.document.readyState === 'complete' || tries <= 0) setTimeout(once, delayMs);
+    else setTimeout(() => whenComplete(tries - 1), delayMs);
+  };
+  whenComplete(PRINT_WAIT_TRIES);
+  return true;
+};
+
+/**
+ * A print window opened before its document exists: a browser lets a click open a window, not the
+ * promise that settles after it, so a document the server must record first opens its window inside
+ * the click. It says `waiting` until `print(html)` writes the document and prints it, or `close()`
+ * closes it (the server refused). Null when the browser blocked it: the caller prints another way
+ * (printInFrame) or, where the window is the point of the click, records nothing.
+ *
+ * Blocked is not only a null window.open(): a pop-up blocking extension may make it throw, or hand back a window
+ * that is already closed or cannot be written. None of those may break the click, which has a record to save.
+ *
+ * `print` answers false, and writes nothing, when the user closed the window meanwhile. A rewritten
+ * window prints once it has loaded and the delay has passed, and only once.
+ */
+export const openPendingPrintWindow = ({ waiting = 'Preparing the document…', delayMs = 400 } = {}) => {
+  let printWindow = null;
+  try {
+    printWindow = window.open('', '_blank');
+    if (!printWindow || printWindow.closed) return null;
+    printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(waiting)}</title></head>`
+      + `<body style="font:14px/1.5 sans-serif;margin:24px;color:#555">${esc(waiting)}</body></html>`);
+    printWindow.document.close();
+  } catch {
+    printWindow?.close?.();
+    return null;
+  }
+  return {
+    print: (html) => {
+      if (printWindow.closed) return false;
+      let printed = false;
+      const once = () => {
+        if (printed || printWindow.closed) return;
+        printed = true;
+        printWindow.print();
+      };
+      printWindow.document.open();
+      printWindow.document.write(html);
+      printWindow.document.close();
+      // Set after open(), which erases a window's handlers
+      printWindow.onload = () => setTimeout(once, delayMs);
+      // A rewritten window may fire no second load: it prints once complete anyway, looked at for a while
+      const whenComplete = (tries) => {
+        if (printed || printWindow.closed) return;
+        if (printWindow.document.readyState === 'complete') setTimeout(once, delayMs);
+        else if (tries > 0) setTimeout(() => whenComplete(tries - 1), delayMs);
+      };
+      setTimeout(() => whenComplete(PRINT_WAIT_TRIES), delayMs);
+      return true;
+    },
+    close: () => { if (!printWindow.closed) printWindow.close(); },
+  };
+};
+
 /**
  * `@page` rules plus a label-sheet grid.
  *

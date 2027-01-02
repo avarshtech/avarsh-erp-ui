@@ -7,6 +7,7 @@ import {
   getSrStatusLabel, SR_STATUS, getEffectiveDispatchDeadline, getEffectiveBuyerApprovalDeadline,
 } from '../../utils/sampleRequestConstants';
 import { hasModuleAccess } from '../../utils/permissions';
+import { formatAmount } from '../../utils/formatters';
 import { listByOrderNo } from '../../services/sample-request/sampleRequestService';
 import DaysRemainingTag from './DaysRemainingTag';
 
@@ -83,7 +84,7 @@ const OrderSampleRequestSummaryCard = ({ orderNo }) => {
       style={{ marginTop: 16 }}
       extra={state.totalCourierCost > 0 && (
         <Text type="secondary" style={{ fontSize: 12 }}>
-          Sample courier cost against this order: <Text strong>{state.totalCourierCost.toLocaleString('en-IN')}</Text>
+          Sample courier cost against this order: <Text strong>{formatAmount(state.totalCourierCost)}</Text>
         </Text>
       )}
     >

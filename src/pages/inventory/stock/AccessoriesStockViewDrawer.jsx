@@ -82,6 +82,7 @@ const AccessoriesStockViewDrawer = ({ open, onClose, record }) => {
     }
     return buildVariantsFromMatrix(record?.sizeColorMatrix);
   }, [record]);
+  const columns = useMemo(() => variantColumns(record?.uom), [record?.uom]);
 
   if (!record) return null;
 
@@ -128,9 +129,10 @@ const AccessoriesStockViewDrawer = ({ open, onClose, record }) => {
             <Stat label="Unit Cost" value={`₹ ${formatNumber(record.unitCost, 2)}`} />
           </Col>
           <Col xs={12} sm={8}>
+            {/* What these lots hold at their cost, as the register's value card; not the PO lines' ordered value */}
             <Stat
-              label="Value (Excl. GST)"
-              value={record.poLineValue != null ? `₹ ${formatNumber(record.poLineValue, 2)}` : '—'}
+              label="Stock value (excl. GST)"
+              value={record.stockValue != null ? `₹ ${formatNumber(record.stockValue, 2)}` : '—'}
             />
           </Col>
         </Row>
@@ -153,13 +155,19 @@ const AccessoriesStockViewDrawer = ({ open, onClose, record }) => {
             icon={<CalendarOutlined style={{ color: 'var(--text-secondary)' }} />}
             value={record.lastReceived ? formatDate(record.lastReceived) : null}
           />
+          {/* The ordered value of the PO lines these lots came on, each line once: what was bought, not what is left */}
+          <DetailCard.Field
+            {...FIELD_SPAN}
+            label="PO value (excl. GST)"
+            value={record.poLineValue != null ? `₹ ${formatNumber(record.poLineValue, 2)}` : null}
+          />
         </DetailCard>
 
         {/* The columns already name size and colour, so the heading does not repeat them. */}
         <div style={SECTION_HEADING}>{`Variants (${variants.length})`}</div>
         <Table
           rowKey="id"
-          columns={variantColumns(record.uom)}
+          columns={columns}
           dataSource={variants}
           pagination={false}
           size="small"

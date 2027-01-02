@@ -3,11 +3,12 @@ import { App, Table, Card, Tag, Typography, Tooltip, Space } from 'antd';
 import { SendOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { searchDispatches, deleteDispatch, markDispatched } from '../../../services/sample-request/sampleRequestService';
+import { getBuyers } from '../../../services/master/buyerService';
 import { hasPermission } from '../../../utils/permissions';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import { DISPATCH_STATUS, DISPATCH_STATUS_LABELS, DELIVERY_METHOD_LABELS, getDispatchStatusLabel } from '../../../utils/sampleRequestConstants';
 import { SR_DISPATCH_STATUS_CONFIG } from '../../../utils/statusConfig';
-import { formatDate } from '../../../utils/formatters';
+import { formatAmount, formatDate } from '../../../utils/formatters';
 import { getTablePagination } from '../../../utils/paginationConfig';
 import { ActionButton } from '../../../components/buttons';
 import PageHeader from '../../../components/PageHeader';
@@ -16,6 +17,7 @@ import EmptyState from '../../../components/EmptyState';
 import RecordLink from '../../../components/RecordLink';
 import StatusTag from '../../../components/StatusTag';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
+import useStoreList from '../../costing/sheet/hooks/useStoreList';
 import DispatchView from './DispatchView';
 import { invoiceRequiredModal } from './invoiceRequired';
 
@@ -201,7 +203,7 @@ const DispatchList = () => {
       key: 'courierCost',
       width: 100,
       align: 'right',
-      render: (v) => (v != null ? v.toLocaleString('en-IN') : '—'),
+      render: (v) => formatAmount(v, { empty: '—' }),
     },
     {
       title: 'Dispatched Date',
@@ -262,10 +264,14 @@ const DispatchList = () => {
     [],
   );
 
-  const customerOptions = useMemo(
-    () => [...new Set(data.map((d) => d.buyerName))].map((name) => ({ value: name, label: name })),
-    [data],
-  );
+  // Every customer in the buyer master, whichever page their parcels are on, plus any customer on this page the
+  // master no longer lists (a deactivated buyer's earlier parcels). The server filters the list by that name.
+  const [buyers] = useStoreList('buyers', getBuyers);
+  const customerOptions = useMemo(() => {
+    const names = new Set(buyers.map((b) => b.name).filter(Boolean));
+    data.forEach((d) => { if (d.buyerName) names.add(d.buyerName); });
+    return [...names].sort((a, b) => a.localeCompare(b)).map((name) => ({ value: name, label: name }));
+  }, [buyers, data]);
 
   return (
     <div className="animate-fade-in-up">

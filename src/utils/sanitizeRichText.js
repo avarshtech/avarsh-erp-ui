@@ -23,6 +23,20 @@ export const sanitizeRichTextWith = (Quill, html) => {
   return quill.getSemanticHTML();
 };
 
+/**
+ * CSS for the classes Quill leaves on stored HTML: alignment (ql-align-*), paragraph indent
+ * (ql-indent-*) and text size (ql-size-*). quill.snow.css styles them only under .ql-editor, so the
+ * read-only viewer and the PO print, which render the HTML outside the editor, need these to show
+ * what the author laid out. The values are quill.snow.css's own.
+ */
+export const richTextClassCss = (scope) => [
+  ...['center', 'right', 'justify'].map((a) => `${scope} .ql-align-${a} { text-align: ${a}; }`),
+  ...Array.from({ length: 8 }, (_, i) => `${scope} .ql-indent-${i + 1} { padding-left: ${(i + 1) * 3}em; }`),
+  `${scope} .ql-size-small { font-size: 0.75em; }`,
+  `${scope} .ql-size-large { font-size: 1.5em; }`,
+  `${scope} .ql-size-huge { font-size: 2.5em; }`,
+].join('\n');
+
 let quillLoad;
 
 /**

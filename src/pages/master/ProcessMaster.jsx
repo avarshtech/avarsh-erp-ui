@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import MasterSplitView from '../../components/MasterSplitView';
 import { Form, Input, InputNumber, Button, Space, App, Tag, Switch, Typography, Row, Col, Divider, Select, Alert } from 'antd';
 import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined, InfoCircleOutlined } from '@ant-design/icons';
@@ -10,6 +10,7 @@ const { Text } = Typography;
 import { getAllProcesses, createProcess, updateProcess, deleteProcess } from '../../services/master/processService';
 import { hasPermission } from '../../utils/permissions';
 import PermissionGuard from '../../components/PermissionGuard';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const MODULE_ID = 'process-master';
 
@@ -53,11 +54,15 @@ const isCostCategory = (category) => category === 'Manufacturing';
 /** Cut Panel and Garment feed the BOM requirement screens and carry no defaults. */
 const isRequirementCategory = (category) => category === 'Cut Panel' || category === 'Garment';
 
+/** The list's search: name, description or category. */
+const matchesSearch = (item, query) => item.processName?.toLowerCase().includes(query)
+  || item.description?.toLowerCase().includes(query)
+  || item.category?.toLowerCase().includes(query);
+
 const ProcessMaster = ({ onDirtyChange }) => {
   const { message, modal } = App.useApp();
 
   const [data, setData] = useState([]);
-  const [filteredData, setFilteredData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -78,9 +83,8 @@ const ProcessMaster = ({ onDirtyChange }) => {
       const result = await getAllProcesses();
       const list = Array.isArray(result) ? result : (result?.data || []);
       setData(list);
-      setFilteredData(list);
-    } catch {
-      message.error('Failed to load processes');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load processes');
     } finally {
       setLoading(false);
     }
@@ -88,7 +92,7 @@ const ProcessMaster = ({ onDirtyChange }) => {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const columns = [
+  const columns = useMemo(() => [
     {
       title: 'Process Name',
       dataIndex: 'processName',
@@ -119,7 +123,7 @@ const ProcessMaster = ({ onDirtyChange }) => {
         ? <Tag color="default">Inactive</Tag>
         : <Tag color="green">Active</Tag>,
     },
-  ];
+  ], []);
 
   const handleAdd = () => {
     if (!canAdd) { message.warning('You do not have permission to add processes'); return; }
@@ -222,17 +226,6 @@ const ProcessMaster = ({ onDirtyChange }) => {
     markDirty(false);
   };
 
-  const handleSearch = (value) => {
-    const lower = value.toLowerCase();
-    setFilteredData(
-      data.filter((item) =>
-        item.processName?.toLowerCase().includes(lower) ||
-        item.description?.toLowerCase().includes(lower) ||
-        item.category?.toLowerCase().includes(lower)
-      )
-    );
-  };
-
   const isReadOnly = selectedId && !canUpdate;
 
   return (
@@ -241,15 +234,16 @@ const ProcessMaster = ({ onDirtyChange }) => {
       title="Processes"
       subtitle="Manufacturing"
       addLabel="Add Process"
-      data={filteredData}
+      data={data}
       columns={columns}
       selectedId={selectedId}
       isEditing={isEditing}
       loading={loading}
       onAdd={canAdd ? handleAdd : undefined}
       onSelectRow={handleSelect}
-      onSearch={handleSearch}
+      searchFilter={matchesSearch}
       onCloseForm={handleCancel}
+      isDirty={unsavedChanges}
       searchPlaceholder="Search processes..."
       renderForm={() => (
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Table,
   Card,
@@ -17,6 +17,7 @@ import { hasPermission } from '../../utils/permissions';
 import { PO_STATUS, getStatusLabel } from '../../utils/poStatusConstants';
 import { PO_STATUS_CONFIG } from '../../utils/statusConfig';
 import { formatDate } from '../../utils/formatters';
+import { toastUnlessHandled } from '../../utils/apiError';
 import { getTablePagination } from '../../utils/paginationConfig';
 import useServerList from '../../hooks/useServerList';
 import PageHeader from '../../components/PageHeader';
@@ -61,38 +62,63 @@ const POList = () => {
   const navigate = useNavigate();
   const { message } = App.useApp();
   // Deliver-to branch: a column on multi-branch, and the list follows the header switcher (X-Branch-Id)
-  const { isMultiBranch } = useBranch();
+  const { isMultiBranch, activeBranchId } = useBranch();
   // Page, sort, search and filters live in the URL, so a refresh or the way back from a form keeps them;
   // with no column sorter the list is newest first (id descending), as it always was.
   const list = useServerList(fetchPoPage, PO_FILTERS, 'Failed to load purchase orders', PO_LIST_OPTIONS);
-  const { load: reload, sortOrderFor } = list;
+  const { load: reload, sortOrderFor, goToFirstPage } = list;
+  const onFirstPage = list.pagination.current === 1;
+
+  // The header's branch switch (and a fresh browser's home branch, written after the first load)
+  // starts the list again from page 1, so the previous branch's rows do not stay (U126). The branch
+  // travels as a header, not a query value, so on page 1 the list is reloaded outright.
+  const lastBranch = useRef(activeBranchId);
+  useEffect(() => {
+    if (lastBranch.current === activeBranchId) return;
+    lastBranch.current = activeBranchId;
+    if (onFirstPage) reload();
+    else goToFirstPage();
+  }, [activeBranchId, onFirstPage, reload, goToFirstPage]);
 
   // Delete loading state
   const [deletingId, setDeletingId] = useState(null);
 
-  // Deep link from a push notification (?viewId=X&action=approve): the PO opens on the first render,
-  // and the two parameters then leave the address (the list's own parameters stay).
+  // View modal state
+  const [viewModalVisible, setViewModalVisible] = useState(false);
+  // General PO → customer order mapping workspace
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const [viewingPO, setViewingPO] = useState(null);
+  // A notification's Approve/Reject, bound to the PO it came for ({ action, poId }). It is used once:
+  // opening any PO from the list, finishing an action or closing the view clears it, so it never
+  // opens the action on another PO the user opens afterwards (U371).
+  const [pendingAction, setPendingAction] = useState(null);
+
+  // Deep link from a notification (?viewId=X&action=approve). Read whenever the address gains one, so a
+  // bell or live-feed link opens its PO while the list is already open too (U169); the two parameters
+  // then leave the address (the list's own parameters stay), so a refresh or Back does not replay them.
   const [searchParams, setSearchParams] = useSearchParams();
-  const [deepLink] = useState(() => {
-    const viewId = searchParams.get('viewId');
-    return viewId ? { id: parseInt(viewId), action: searchParams.get('action') } : null;
-  });
+  const deepLinkId = searchParams.get('viewId');
+  const deepLinkAction = searchParams.get('action');
+  const deepLink = deepLinkId ? `${deepLinkId}|${deepLinkAction || ''}` : null;
+  const [seenDeepLink, setSeenDeepLink] = useState(null);
+  if (deepLink !== seenDeepLink) {
+    setSeenDeepLink(deepLink);
+    const poId = deepLinkId ? parseInt(deepLinkId, 10) : NaN;
+    if (Number.isFinite(poId)) {
+      setPendingAction(deepLinkAction ? { action: deepLinkAction, poId } : null);
+      setViewingPO({ id: poId });
+      setViewModalVisible(true);
+    }
+  }
   useEffect(() => {
-    if (!deepLink) return;
+    if (!deepLinkId) return;
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('viewId');
       next.delete('action');
       return next;
     }, { replace: true });
-  }, [deepLink, setSearchParams]);
-
-  // View modal state
-  const [viewModalVisible, setViewModalVisible] = useState(!!deepLink);
-  // General PO → customer order mapping workspace
-  const [mappingOpen, setMappingOpen] = useState(false);
-  const [viewingPO, setViewingPO] = useState(deepLink ? { id: deepLink.id } : null);
-  const [pendingAction, setPendingAction] = useState(deepLink?.action || null);
+  }, [deepLinkId, setSearchParams]);
 
   // History modal state
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -105,12 +131,14 @@ const POList = () => {
 
   // View PO
   const handleView = useCallback((record) => {
+    setPendingAction(null);
     setViewingPO(record);
     setViewModalVisible(true);
   }, []);
 
   // After status action in view, refresh list
   const handleStatusActionComplete = () => {
+    setPendingAction(null);
     setViewModalVisible(false);
     setViewingPO(null);
     reload();
@@ -238,7 +266,7 @@ const POList = () => {
                     message.success(`${record.poNumber} deleted successfully`);
                     reload();
                   })
-                  .catch(() => message.error('Failed to delete purchase order'))
+                  .catch((e) => toastUnlessHandled(message, e, 'Failed to delete purchase order'))
                   .finally(() => setDeletingId(null));
               }}
               loading={deletingId === record.id}
@@ -356,7 +384,7 @@ const POList = () => {
       <POView
         open={viewModalVisible}
         poData={viewingPO}
-        pendingAction={pendingAction}
+        pendingAction={pendingAction && pendingAction.poId === viewingPO?.id ? pendingAction.action : null}
         onClose={() => {
           setViewModalVisible(false);
           setViewingPO(null);

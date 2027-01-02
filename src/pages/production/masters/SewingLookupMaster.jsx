@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Form, Input, InputNumber, Select, Switch, Tag, Alert } from 'antd';
 import ProductionMasterPanel from './ProductionMasterPanel';
 import { sewingLookupApi } from '../../../services/production/productionMasterApi';
@@ -19,9 +19,47 @@ const LOOKUP_TYPES = [
   { value: 'THRESHOLD', label: 'Threshold (tuning numbers)' },
 ];
 
-const SewingLookupMaster = ({ onDirtyChange }) => {
-  const [lookupType, setLookupType] = useState(null);
+/**
+ * The form's fields. The THRESHOLD alert and the required value follow the List field itself, so a new
+ * lookup opened after viewing a threshold starts without them.
+ */
+const LookupFields = ({ form }) => {
+  const lookupType = Form.useWatch('lookupType', form);
+  return (
+    <>
+      <Form.Item name="lookupType" label="List" rules={[{ required: true, message: 'Pick which list this belongs to' }]}>
+        <Select options={LOOKUP_TYPES} showSearch={{ optionFilterProp: 'label' }} />
+      </Form.Item>
+      {lookupType === 'THRESHOLD' && (
+        <Alert type="warning" showIcon style={{ marginBottom: 16 }}
+          title="This row is a tuning number"
+          description="The value drives what the floor screens flag — efficiency bands, DHU limits, the incentive base. The sewing services look the row up by its code, so renaming the code silently disables the rule it drives." />
+      )}
+      <Form.Item name="code" label="Code" rules={[{ required: true, message: 'Enter the code' }]}>
+        <Input placeholder="e.g. PILOT_RUN" maxLength={50} />
+      </Form.Item>
+      <Form.Item name="name" label="Label" rules={[{ required: true, message: 'Enter the label shown on screen' }]}>
+        <Input placeholder="e.g. Pilot run" maxLength={100} />
+      </Form.Item>
+      <Form.Item name="numericValue"
+        label={lookupType === 'THRESHOLD' ? 'Threshold Value' : 'Numeric Value (optional)'}
+        rules={lookupType === 'THRESHOLD' ? [{ required: true, message: 'A threshold needs a value' }] : []}>
+        <InputNumber step={0.5} style={{ width: '100%' }} placeholder="e.g. 70" />
+      </Form.Item>
+      <Form.Item name="sortOrder" label="Sort Order">
+        <InputNumber min={0} style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="description" label="Description">
+        <Input.TextArea rows={2} maxLength={255} />
+      </Form.Item>
+      <Form.Item name="active" label="Active" valuePropName="checked">
+        <Switch checkedChildren="Active" unCheckedChildren="Inactive" />
+      </Form.Item>
+    </>
+  );
+};
 
+const SewingLookupMaster = ({ onDirtyChange }) => {
   const columns = useMemo(() => [
     {
       title: 'List', dataIndex: 'lookupType', width: 190,
@@ -49,41 +87,9 @@ const SewingLookupMaster = ({ onDirtyChange }) => {
       columns={columns}
       searchFields={['lookupType', 'code', 'name']}
       defaults={{ active: true }}
-      toFormValues={(record) => { setLookupType(record.lookupType); return record; }}
       onDirtyChange={onDirtyChange}
       extraHeader="Deactivating a code stops it being offered; documents already using it keep their own copy"
-      renderFields={() => (
-        <>
-          <Form.Item name="lookupType" label="List" rules={[{ required: true, message: 'Pick which list this belongs to' }]}>
-            <Select options={LOOKUP_TYPES} showSearch optionFilterProp="label" onChange={setLookupType} />
-          </Form.Item>
-          {lookupType === 'THRESHOLD' && (
-            <Alert type="warning" showIcon style={{ marginBottom: 16 }}
-              title="This row is a tuning number"
-              description="The value drives what the floor screens flag — efficiency bands, DHU limits, the incentive base. The sewing services look the row up by its code, so renaming the code silently disables the rule it drives." />
-          )}
-          <Form.Item name="code" label="Code" rules={[{ required: true, message: 'Enter the code' }]}>
-            <Input placeholder="e.g. PILOT_RUN" maxLength={50} />
-          </Form.Item>
-          <Form.Item name="name" label="Label" rules={[{ required: true, message: 'Enter the label shown on screen' }]}>
-            <Input placeholder="e.g. Pilot run" maxLength={100} />
-          </Form.Item>
-          <Form.Item name="numericValue"
-            label={lookupType === 'THRESHOLD' ? 'Threshold Value' : 'Numeric Value (optional)'}
-            rules={lookupType === 'THRESHOLD' ? [{ required: true, message: 'A threshold needs a value' }] : []}>
-            <InputNumber step={0.5} style={{ width: '100%' }} placeholder="e.g. 70" />
-          </Form.Item>
-          <Form.Item name="sortOrder" label="Sort Order">
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item name="description" label="Description">
-            <Input.TextArea rows={2} maxLength={255} />
-          </Form.Item>
-          <Form.Item name="active" label="Active" valuePropName="checked">
-            <Switch checkedChildren="Active" unCheckedChildren="Inactive" />
-          </Form.Item>
-        </>
-      )}
+      renderFields={({ form }) => <LookupFields form={form} />}
     />
   );
 };

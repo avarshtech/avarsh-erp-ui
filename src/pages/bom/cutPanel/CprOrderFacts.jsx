@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import { formatDate } from '../../../utils/formatters';
-import { calcRequiredQty } from '../../../utils/cutPanelCalc';
+import { orderQtyWithAllowance } from '../../../utils/cutPanelCalc';
 import FactSheet from '../../../components/FactSheet';
 
 const qty = (v) => (v == null ? '—' : Number(v).toLocaleString('en-IN'));
@@ -24,7 +24,8 @@ const CprOrderFacts = memo(function CprOrderFacts({ order, doc }) {
       tiles: [
         { label: 'Order Qty', value: qty(order.totalQty) },
         { label: 'Allowance', value: `${allowance.toFixed(2)}%` },
-        { label: 'Qty incl. Allowance', value: qty(calcRequiredQty(order.totalQty, allowance)), accent: true },
+        // Each size rounded up on its own, as the grid's lines and the server do, so the tile matches their total
+        { label: 'Qty incl. Allowance', value: qty(orderQtyWithAllowance(order, allowance)), accent: true },
         { label: 'Order Date', value: date(order.orderDate) },
         { label: 'Delivery Date', value: date(order.deliveryDate) },
       ],

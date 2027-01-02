@@ -7,6 +7,9 @@ import ReturnToSupplierDetailDrawer from './ReturnToSupplierDetailDrawer';
 import { formatCurrency } from '../../../utils/formatters';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
 import { useBranch } from '../../../context/BranchContext';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import rowViewColumn from '../rowViewColumn';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 
 const { RangePicker } = DatePicker;
 
@@ -36,7 +39,7 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
       const res = await searchReturns(params);
       setData(res);
     } catch (e) {
-      message.error(e?.response?.data?.message || 'Failed to load returns');
+      toastUnlessHandled(message, e, 'Failed to load returns');
     } finally {
       setLoading(false);
     }
@@ -61,13 +64,16 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
       { title: 'Grand Total', dataIndex: 'grandTotal', width: 150, render: (v) => formatCurrency(v) },
       { title: 'Prepared By', dataIndex: 'preparedByName', width: 160 },
     ];
-    return base.map((c) => ({
-      align: 'center',
-      ellipsis: false,
-      ...c,
-      onCell: () => NOWRAP_CELL,
-      onHeaderCell: () => NOWRAP_CELL,
-    }));
+    return [
+      ...base.map((c) => ({
+        align: 'center',
+        ellipsis: false,
+        ...c,
+        onCell: () => NOWRAP_CELL,
+        onHeaderCell: () => NOWRAP_CELL,
+      })),
+      rowViewColumn((r) => setDrawerId(r.id), (r) => r.returnNumber),
+    ];
   }, []);
 
   return (
@@ -75,6 +81,8 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
       <Card size="small" style={{ marginBottom: 12 }}>
         <Space wrap>
           <Input
+            name="return-dc-search"
+            aria-label="Search Return DC number"
             placeholder="Search Return DC #"
             prefix={<SearchOutlined />}
             value={searchText}
@@ -85,7 +93,7 @@ const ReturnToSupplierList = ({ returnType, refreshKey }) => {
           <RangePicker
             value={dateRange}
             onChange={(v) => setDateRange(v)}
-            format="DD-MMM-YYYY"
+            format={DATE_INPUT_FORMATS}
             allowClear
           />
           <Button icon={<ReloadOutlined />} onClick={fetchData}>Refresh</Button>

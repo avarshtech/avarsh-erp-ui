@@ -4,6 +4,7 @@ import { SaveOutlined, CloseOutlined, DeleteOutlined, ExclamationCircleOutlined 
 import MasterSplitView from '../../../components/MasterSplitView';
 import PermissionGuard from '../../../components/PermissionGuard';
 import { hasPermission } from '../../../utils/permissions';
+import { toastUnlessHandled } from '../../../utils/apiError';
 
 const { Text } = Typography;
 
@@ -57,8 +58,8 @@ const ProductionMasterPanel = ({
     setLoading(true);
     try {
       setData(await api.list());
-    } catch {
-      message.error(`Failed to load ${title.toLowerCase()}`);
+    } catch (e) {
+      toastUnlessHandled(message, e, `Failed to load ${title.toLowerCase()}`);
     } finally {
       setLoading(false);
     }
@@ -119,7 +120,7 @@ const ProductionMasterPanel = ({
       handleCancel();
       load();
     } catch (e) {
-      message.error(e?.response?.data?.message || `Failed to save the ${noun.toLowerCase()}`);
+      toastUnlessHandled(message, e, `Failed to save the ${noun.toLowerCase()}`);
     } finally {
       setSubmitting(false);
     }
@@ -139,7 +140,7 @@ const ProductionMasterPanel = ({
           handleCancel();
           load();
         } catch (e) {
-          message.error(e?.response?.data?.message || `Failed to delete the ${noun.toLowerCase()}`);
+          toastUnlessHandled(message, e, `Failed to delete the ${noun.toLowerCase()}`);
         }
       },
     });

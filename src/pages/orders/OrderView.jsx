@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   App,
   Card,
@@ -18,13 +18,22 @@ import {
   CalendarOutlined,
   ShoppingOutlined,
   BankOutlined,
+  BarcodeOutlined,
 } from '@ant-design/icons';
 import { useBranch } from '../../context/BranchContext';
 import OrderBranchAllocation from './OrderBranchAllocation';
+import OrderEanDrawer from './eans/OrderEanDrawer';
+import { eanCount } from './eans/orderEanModel';
 import OrderCancelImpact from './OrderCancelImpact';
+import orderAssortmentColumns from './orderAssortmentColumns';
 import { generateOrderPdf } from '../../utils/orderPdfGenerator';
+import { orderLineSizes } from '../../utils/orderSizes';
+import { savedOrderSubmitErrors } from '../../utils/orderValidation';
+import { getAllSizePresets } from '../../services/master/sizePresetService';
+import useStoreList from '../costing/sheet/hooks/useStoreList';
 import { useNavigate } from 'react-router-dom';
 import { changeOrderStatus } from '../../services/orders/orderService';
+import { toastUnlessHandled } from '../../utils/apiError';
 import ApprovalActionBar from '../../components/approval/ApprovalActionBar';
 import ApprovalHistoryPanel from '../../components/approval/ApprovalHistoryPanel';
 import { getFilesByEntity, downloadFileAsBlob } from '../../services/core/fileService';
@@ -52,7 +61,7 @@ import DetailCard from '../../components/DetailCard';
 import LineItemCard from '../../components/LineItemCard';
 import StatusSteps from '../../components/StatusSteps';
 import DraftWatermark from '../../components/DraftWatermark';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatMoney } from '../../utils/formatters';
 import { ORDER_STATUS_CONFIG, ORDER_STATUS_FLOW } from '../../utils/statusConfig';
 
 const { Text, Title } = Typography;
@@ -71,9 +80,10 @@ const tdStyle = {
   whiteSpace: 'nowrap',
 };
 
-const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) => {
-  const { message } = App.useApp();
+const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange, onOrderChange }) => {
+  const { message, modal } = App.useApp();
   const navigate = useNavigate();
+  const [sizePresets] = useStoreList('sizePresets', getAllSizePresets);
 
   // Refer-back request state
   const [showReferBackInput, setShowReferBackInput] = useState(false);
@@ -94,12 +104,14 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
   const referBackTextareaRef = useRef(null);
   const cancelTextareaRef = useRef(null);
 
-  // Branch split: the drawer returns the saved view, so the card updates without a
-  // round trip through the parent. Reset when a different order is shown.
+  // Branch split: the drawer returns the saved split, which is handed up as the order's new allocations, so this
+  // card, the list's Branch column and the order the list reopens all show it.
   const { isMultiBranch, branchName } = useBranch();
   const [allocOpen, setAllocOpen] = useState(false);
-  const [savedAllocations, setSavedAllocations] = useState(null);
-  useEffect(() => { setSavedAllocations(null); }, [orderData?.id]);
+
+  // The buyer's EANs (Phase 3a): a save hands the answered order up, so this view and the list hold its new version
+  const [eanOpen, setEanOpen] = useState(false);
+  const eans = useMemo(() => eanCount(orderData), [orderData]);
 
   useEffect(() => {
     if (showReferBackInput) {
@@ -122,6 +134,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
       setCancelReason('');
       setStyleImageUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return null; });
       setStyleImageLoading(false);
+      setEanOpen(false);
     }
   }, [open]);
 
@@ -133,11 +146,11 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
 
     (async () => {
       try {
-        const files = await getFilesByEntity('STYLE', orderData.styleId);
+        const files = await getFilesByEntity('STYLE', orderData.styleId, { silent: true });
         if (cancelled) return;
         const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
         if (!img) return;
-        const blob = await downloadFileAsBlob(img.fileId);
+        const blob = await downloadFileAsBlob(img.fileId, { silent: true });
         if (cancelled) return;
         setStyleImageUrl(URL.createObjectURL(blob));
       } catch {
@@ -164,6 +177,10 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
       handleReject();
     }
   }, [orderData, pendingAction]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Built once per currency: typing a refer-back or cancel reason re-renders the whole view
+  const assortmentCurrSymbol = getCurrencySymbol(orderData?.currency);
+  const assortmentColumns = useMemo(() => orderAssortmentColumns(assortmentCurrSymbol, 130), [assortmentCurrSymbol]);
 
   if (!orderData) return null;
 
@@ -195,13 +212,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
   // Edit is only available once refer back is APPROVED (status = REFERRED_BACK), not while pending
   const canEdit = status === ORDER_STATUS.REFERRED_BACK && hasPermission('orders', 'update');
 
-  const fmtCurrency = (amount) => {
-    if (amount === null || amount === undefined) return `${currSymbol} 0.00`;
-    return `${currSymbol} ${Number(amount).toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  };
+  const fmtCurrency = (amount) => `${currSymbol} ${formatMoney(amount)}`;
 
   // ── Assortment summary — grouped by color (case-insensitive, Pantone-aware) ──
   const assortmentSummary = (() => {
@@ -259,22 +270,55 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
 
   // ── Action handlers ──────────────────────────────────────────────────────────
 
+  // Resolves true when the status changed, so a reason box is closed and cleared only then: a failed request
+  // (a version conflict, a network drop) keeps the typed reason for the retry.
   const doStatusChange = async (targetStatus, reason, successMsg, errorMsg) => {
     setActionLoading(true);
     try {
       await changeOrderStatus(orderData.id, targetStatus, reason || undefined, orderData.version);
       message.success(successMsg);
       onStatusChange?.();
-    } catch {
-      message.error(errorMsg);
+      return true;
+    } catch (e) {
+      toastUnlessHandled(message, e, errorMsg);
+      return false;
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleSubmit = () =>
-    doStatusChange(ORDER_STATUS.CONFIRMED, undefined,
-      `${orderNo} submitted and confirmed`, 'Failed to submit order');
+  // The same checks and confirmation as the order form's Submit: a draft saved without sizes,
+  // quantities or prices must not be confirmed from here.
+  const handleSubmit = () => {
+    const isResubmit = status === ORDER_STATUS.REFERRED_BACK;
+    const errors = savedOrderSubmitErrors(orderData, sizePresets);
+    if (errors.length > 0) {
+      modal.warning({
+        title: `${orderNo} cannot be ${isResubmit ? 'resubmitted' : 'submitted'} yet`,
+        content: (
+          <div>
+            <Text>Edit the order to complete it:</Text>
+            <ul style={{ margin: '8px 0 0', paddingInlineStart: 20 }}>
+              {errors.map((e) => <li key={e}>{e}</li>)}
+            </ul>
+          </div>
+        ),
+        okText: 'OK',
+      });
+      return;
+    }
+    modal.confirm({
+      title: isResubmit ? 'Resubmit Order' : 'Submit Order',
+      content: isResubmit
+        ? 'Are you sure you want to resubmit this order? It will be confirmed again.'
+        : 'Are you sure you want to submit this order? Once submitted, it will be confirmed and can only be edited after being referred back.',
+      okText: isResubmit ? 'Resubmit' : 'Submit',
+      okType: 'primary',
+      cancelText: 'Cancel',
+      onOk: () => doStatusChange(ORDER_STATUS.CONFIRMED, undefined,
+        `${orderNo} submitted and confirmed`, 'Failed to submit order'),
+    });
+  };
 
   const handleRequestReferBack = () =>
     doStatusChange(ORDER_STATUS.REFER_BACK_REQUESTED, referBackReason,
@@ -303,7 +347,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
   const handlePrint = async () => {
     setPrintLoading(true);
     try {
-      await generateOrderPdf(orderData);
+      await generateOrderPdf(orderData, sizePresets);
     } catch {
       message.error('Failed to generate PDF');
     } finally {
@@ -314,7 +358,8 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
   // ── Size breakdown table ─────────────────────────────────────────────────────
   const renderSizeBreakdown = (line) => {
     const { sizePrices = {}, colorRows = [] } = line;
-    const sizes = line.sizes?.length > 0 ? line.sizes : Object.keys(sizePrices);
+    // In the line's size-preset order: the saved size map's own key order is the database's.
+    const sizes = orderLineSizes(line, sizePresets);
     if (sizes.length === 0) return <Text type="secondary">No sizes configured</Text>;
 
     const colTotals = {};
@@ -359,7 +404,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
               <td style={tdStyle} />
             </tr>
             {colorRows.map((row) => (
-              <tr key={row.key}>
+              <tr key={row.id ?? row.key}>
                 <td style={tdStyle}><Text>{row.colorName || '—'}</Text></td>
                 {sizes.map((s) => (
                   <td key={s} style={{ ...tdStyle, textAlign: 'center' }}>
@@ -424,6 +469,9 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
             Branch Allocation
           </Button>
         )}
+        <Button icon={<BarcodeOutlined />} onClick={() => setEanOpen(true)}>
+          {eans.filled > 0 ? `EANs ${eans.filled}/${eans.needed}` : 'EANs'}
+        </Button>
 
         {/* Request decisions route through the centralized approval engine when a flow
             is configured; legacy Popconfirm buttons are the no-flow fallback. */}
@@ -501,7 +549,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
           <ActionButton
             action="edit"
             text="Edit Order"
-            onClick={() => { onClose(); navigate(`/orders/edit/${orderData.id}`, { state: { orderData } }); }}
+            onClick={() => { onClose(); navigate(`/orders/edit/${orderData.id}`); }}
           />
         )}
         {canSubmitOrder() && (status === ORDER_STATUS.DRAFT || status === ORDER_STATUS.REFERRED_BACK) && (
@@ -606,6 +654,8 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
               <Text strong>Reason for Referring Back:</Text>
               <Input.TextArea
                 ref={referBackTextareaRef}
+                name="referBackReason"
+                aria-label="Reason for referring back"
                 rows={3}
                 placeholder="Enter reason (minimum 50 characters)..."
                 value={referBackReason}
@@ -626,7 +676,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
                   loading={actionLoading}
                   disabled={referBackReason.trim().length < 50}
                   onClick={async () => {
-                    await handleRequestReferBack();
+                    if (!(await handleRequestReferBack())) return;
                     setShowReferBackInput(false);
                     setReferBackReason('');
                   }}
@@ -650,6 +700,8 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
               <Text strong style={{ color: 'var(--btn-delete-color)' }}>Reason for Cancellation:</Text>
               <Input.TextArea
                 ref={cancelTextareaRef}
+                name="cancelReason"
+                aria-label="Reason for cancellation"
                 rows={3}
                 placeholder="Enter reason (minimum 50 characters)..."
                 value={cancelReason}
@@ -672,7 +724,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
                   loading={actionLoading}
                   disabled={cancelReason.trim().length < 50 || !cancellable}
                   onClick={async () => {
-                    await handleRequestCancel();
+                    if (!(await handleRequestCancel())) return;
                     setShowCancelInput(false);
                     setCancelReason('');
                   }}
@@ -774,7 +826,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
 
         {/* ── Branch Allocation (multi-branch companies only) ── */}
         {isMultiBranch && (() => {
-          const rows = savedAllocations ?? orderData.allocations ?? [];
+          const rows = orderData.allocations ?? [];
           const allocated = rows.reduce((s, a) => s + (a.qty || 0), 0);
           const unallocated = (totalOrderQty || 0) - allocated;
           return (
@@ -805,66 +857,7 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
               pagination={false}
               size="small"
               bordered
-              columns={[
-                {
-                  title: 'Color',
-                  dataIndex: 'colorName',
-                  key: 'colorName',
-                  width: 180,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Tag color="blue" style={{ fontWeight: 600, margin: 0, fontSize: 12, padding: '2px 10px' }}>
-                      {v}
-                    </Tag>
-                  ),
-                },
-                {
-                  title: 'Buyer PO No / Destination',
-                  key: 'poDestination',
-                  align: 'center',
-                  render: (_, record) => (
-                    <Space size={4}>
-                      <Text strong style={{ fontSize: 12, fontFamily: 'monospace' }}>{record.buyerPoNo}</Text>
-                      <Text type="secondary" style={{ fontSize: 11 }}>/</Text>
-                      <Text style={{ fontSize: 12, color: '#475569' }}>{record.destination}</Text>
-                    </Space>
-                  ),
-                },
-                {
-                  title: 'Total Qty',
-                  dataIndex: 'totalQty',
-                  key: 'totalQty',
-                  width: 100,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => <Text strong style={{ fontSize: 13 }}>{v.toLocaleString('en-IN')}</Text>,
-                },
-                {
-                  title: 'Avg Price',
-                  dataIndex: 'avgPrice',
-                  key: 'avgPrice',
-                  width: 110,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text style={{ fontSize: 12 }}>{`${currSymbol} ${v.toFixed(2)}`}</Text>
-                  ),
-                },
-                {
-                  title: 'Total Value',
-                  dataIndex: 'totalValue',
-                  key: 'totalValue',
-                  width: 130,
-                  align: 'center',
-                  onCell: (record) => ({ rowSpan: record._rowSpan, style: { verticalAlign: 'middle' } }),
-                  render: (v) => (
-                    <Text strong style={{ color: 'var(--success-color, #10b981)', fontSize: 13 }}>
-                      {fmtCurrency(v)}
-                    </Text>
-                  ),
-                },
-              ]}
+              columns={assortmentColumns}
             />
           </Card>
         )}
@@ -920,9 +913,15 @@ const OrderView = ({ open, orderData, pendingAction, onClose, onStatusChange }) 
           open={allocOpen}
           orderId={orderData.id}
           onClose={() => setAllocOpen(false)}
-          onSaved={(view) => setSavedAllocations(view?.rows || [])}
+          onSaved={(view) => onOrderChange?.({ ...orderData, allocations: view?.rows || [] })}
         />
       )}
+      <OrderEanDrawer
+        open={eanOpen}
+        orderId={orderData.id}
+        onClose={() => setEanOpen(false)}
+        onSaved={onOrderChange}
+      />
     </ViewDialog>
   );
 };

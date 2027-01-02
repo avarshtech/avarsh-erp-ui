@@ -4,11 +4,12 @@
  * simulation plays on today's floor. Headless Chromium draws WebGL with SwiftShader (project flags).
  */
 import { test, expect } from '@playwright/test';
-import { ensureSessionActive } from '../../helpers/navigation.js';
+import { ensureSessionActive, navigateWithAuth } from '../../helpers/navigation.js';
 
 const openFactory = async (page) => {
   await ensureSessionActive(page);
-  await page.goto('/virtual-factory', { waitUntil: 'domcontentloaded' });
+  // Signs in again when the saved session was rotated away by another project's tests in the same run.
+  await navigateWithAuth(page, '/virtual-factory');
   await expect(page.getByRole('heading', { name: 'Virtual factory' })).toBeVisible({ timeout: 60000 });
   await expect(page.locator('.vf-canvas canvas')).toBeVisible({ timeout: 90000 });
 };

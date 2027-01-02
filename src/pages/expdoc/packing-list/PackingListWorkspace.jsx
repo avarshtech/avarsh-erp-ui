@@ -17,7 +17,7 @@ import {
 import { hasPermission } from '../../../utils/permissions';
 import { toastUnlessHandled } from '../../../utils/apiError';
 import {
-  getPackingList, refreshFromPacking, acknowledgeWarning, finalisePackingList, cancelPackingList, revisePackingList,
+  getPackingList, refreshFromPacking, acknowledgeWarning, acknowledgeWarnings, finalisePackingList, cancelPackingList, revisePackingList,
   getShipment, markPackingListExported, changePlTemplate, findNewerTemplateRevision,
   updatePackingList, bindPackingEntries, removePackingEntry, moveBlock, dropBlock, savePlPlan, markPlanNotShipping,
 } from '../../../services/expdoc/expDocService';
@@ -173,6 +173,26 @@ const PackingListWorkspace = () => {
       'ack',
       () => acknowledgeWarning(pl, item, reason),
       'Reason recorded against this document',
+    ),
+  });
+
+  const handleAcknowledgeAll = (items) => setReasonCfg({
+    key: 'ack',
+    title: `Acknowledge ${items.length} ${items[0].code} warnings`,
+    label: 'Why is the packed quantity acceptable on every line?',
+    context: {
+      title: items[0].title,
+      message: (
+        <div style={{ whiteSpace: 'pre-line', maxHeight: 160, overflowY: 'auto' }}>
+          {items.map((f) => f.message).join('\n')}
+        </div>
+      ),
+    },
+    okText: 'Acknowledge all',
+    onSubmit: (reason) => run(
+      'ack',
+      () => acknowledgeWarnings(pl, items, reason),
+      `Reason recorded against ${items.length} lines`,
     ),
   });
 
@@ -473,6 +493,7 @@ const PackingListWorkspace = () => {
           validation={pl.panelFindings}
           canAcknowledge={canUpdate && pl.status === PL_STATUS.DRAFT}
           onAcknowledge={handleAcknowledge}
+          onAcknowledgeAll={handleAcknowledgeAll}
         />
       ),
     },

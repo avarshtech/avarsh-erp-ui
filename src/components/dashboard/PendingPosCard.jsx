@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react';
 import { Card, Table, Tag, Typography } from 'antd';
+import { Link } from 'react-router-dom';
 
 const { Text } = Typography;
 
@@ -49,7 +50,7 @@ const PendingPosCard = memo(function PendingPosCard({ pos = [], loading = false 
   ], []);
 
   return (
-    <Card title="Pending Supplier PO" extra={<a href="/purchase-orders/supplier-po/list">View All</a>}>
+    <Card title="Pending Supplier PO" extra={<Link to="/purchase-orders/supplier-po/list">View All</Link>}>
       <Table
         rowKey={(r) => r.poNumber}
         columns={columns}

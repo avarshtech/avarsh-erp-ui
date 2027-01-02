@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Input, Spin, Empty, Space, Button, Tooltip } from 'antd';
 import { SearchOutlined, CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { searchPantoneColors, getPantoneSwatchUrl, isPantoneCode } from '../services/core/pantoneService';
@@ -33,6 +33,19 @@ const PantoneColorInput = ({ value, onChange, placeholder }) => {
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
   const nameInputRef = useRef(null);
+  // The value to go back to when a pick or an edit is cancelled
+  const valueBeforeEdit = useRef('');
+  // The blur handler runs 200 ms after the blur; it reads these, not the render it was
+  // created in, which may predate a suggestion being picked.
+  const latest = useRef({ value, inputValue, selectedCode });
+  useEffect(() => {
+    latest.current = { value, inputValue, selectedCode };
+  }, [value, inputValue, selectedCode]);
+
+  /** Writes "code / name" (or the code alone when there is no name) to the form. */
+  const commitPantone = (code, name) => {
+    onChange(name ? `${code} / ${name}` : code);
+  };
 
   // Detect pantone code pattern in input text (dd-dddd)
   const PANTONE_PATTERN = /(\d{2}-\d{4})/;
@@ -90,10 +103,15 @@ const PantoneColorInput = ({ value, onChange, placeholder }) => {
     }, 300);
   }, []);
 
+  // A pick goes into the form at once as "code / name"; the name box and the tick only
+  // refine it. Saving the form without pressing the tick used to store the raw typed text.
   const handleSelect = (item) => {
+    valueBeforeEdit.current = value || '';
+    latest.current = { ...latest.current, selectedCode: item.code };
     setSelectedCode(item.code);
     setOriginalName(item.name || '');
     setColorName(item.name || '');
+    commitPantone(item.code, item.name || '');
     setInputValue('');
     setSuggestions([]);
     setDropdownOpen(false);
@@ -101,10 +119,13 @@ const PantoneColorInput = ({ value, onChange, placeholder }) => {
     setTimeout(() => nameInputRef.current?.focus(), 100);
   };
 
+  const handleNameChange = (e) => {
+    setColorName(e.target.value);
+    commitPantone(selectedCode, e.target.value.trim() || originalName);
+  };
+
   const handleConfirmName = () => {
-    const name = colorName.trim() || originalName;
-    const finalValue = `${selectedCode} / ${name}`;
-    onChange(finalValue);
+    commitPantone(selectedCode, colorName.trim() || originalName);
     setSelectedCode(null);
     setColorName('');
     setOriginalName('');
@@ -126,20 +147,14 @@ const PantoneColorInput = ({ value, onChange, placeholder }) => {
     }
   };
 
+  // Cancel puts back the value from before the pick or the edit: the pick and any name
+  // typed since were already written to the form.
   const handleCancelSelection = () => {
-    // If we were editing an existing value, restore it; otherwise clear
-    if (value && isPantoneCode(value)) {
-      // Value is still set (handleEditExisting didn't clear it), just exit edit mode
-      setSelectedCode(null);
-      setColorName('');
-      setOriginalName('');
-      setInputValue('');
-    } else {
-      setSelectedCode(null);
-      setColorName('');
-      setOriginalName('');
-      setInputValue('');
-    }
+    onChange(valueBeforeEdit.current);
+    setSelectedCode(null);
+    setColorName('');
+    setOriginalName('');
+    setInputValue('');
   };
 
   const handleClear = () => {
@@ -160,6 +175,7 @@ const PantoneColorInput = ({ value, onChange, placeholder }) => {
       const parts = value.split('/');
       const code = parts[0].trim();
       const name = parts.length > 1 ? parts.slice(1).join('/').trim() : '';
+      valueBeforeEdit.current = value;
       setSelectedCode(code);
       setColorName(name);
       setOriginalName(name);
@@ -188,9 +204,11 @@ const PantoneColorInput = ({ value, onChange, placeholder }) => {
     setTimeout(() => {
       if (wrapperRef.current && !wrapperRef.current.contains(document.activeElement)) {
         setDropdownOpen(false);
-        // If user typed free text and blurred, save the free text value
-        if (inputValue.trim() && !value && !selectedCode) {
-          onChange(inputValue.trim());
+        // If user typed free text and blurred, save the free text value — unless a
+        // suggestion was picked meanwhile, which has already written "code / name"
+        const now = latest.current;
+        if (now.inputValue.trim() && !now.value && !now.selectedCode) {
+          onChange(now.inputValue.trim());
         }
         // Always clear inputValue on blur so the display chip renders when value is set
         setInputValue('');
@@ -222,7 +240,7 @@ const PantoneColorInput = ({ value, onChange, placeholder }) => {
               size="small"
               placeholder="Enter color name..."
               value={colorName}
-              onChange={(e) => setColorName(e.target.value)}
+              onChange={handleNameChange}
               onKeyDown={handleNameKeyDown}
               variant="borderless"
               style={{ padding: '2px 4px', fontSize: 13, height: 24 }}

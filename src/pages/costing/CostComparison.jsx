@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   App,
   Card,
@@ -26,6 +26,8 @@ import { useTheme } from '../../context/ThemeContext';
 import StatusTag from '../../components/StatusTag';
 import PageHeader from '../../components/PageHeader';
 import { COSTING_STATUS_CONFIG } from '../../utils/statusConfig';
+import { comparableExtremes, hasMixedBasis, priceBasis } from './costingPriceBasis';
+import { toastUnlessHandled } from '../../utils/apiError';
 
 const { Text, Title } = Typography;
 
@@ -45,48 +47,52 @@ const CostComparison = () => {
     try {
       const summaries = await getAllCostSheetSummaries();
       setAllSheets(summaries);
-    } catch {
-      message.error('Failed to load cost sheets');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load cost sheets');
     }
   };
 
+  // Only the latest compare lands: a Clear while one loads drops its answer
+  const compareSeq = useRef(0);
   const handleCompare = async () => {
     if (selectedIds.length < 2) {
       message.warning('Please select at least 2 cost sheets to compare');
       return;
     }
+    const seq = ++compareSeq.current;
     setLoading(true);
     try {
       const sheets = await Promise.all(
         selectedIds.map((id) => getCostSheetById(id))
       );
-      setComparisonData(sheets);
-    } catch {
-      message.error('Failed to load comparison data');
+      if (seq === compareSeq.current) setComparisonData(sheets);
+    } catch (e) {
+      if (seq === compareSeq.current) toastUnlessHandled(message, e, 'Failed to load comparison data');
     } finally {
-      setLoading(false);
+      if (seq === compareSeq.current) setLoading(false);
     }
   };
 
   const handleClear = () => {
+    compareSeq.current += 1;
+    setLoading(false);
     setSelectedIds([]);
     setComparisonData([]);
   };
 
-  // Find min/max for highlighting differences
-  const getHighlightStyle = (value, allValues) => {
-    const nums = allValues.filter((v) => typeof v === 'number' && !isNaN(v));
-    if (nums.length < 2) return {};
-    const min = Math.min(...nums);
-    const max = Math.max(...nums);
-    if (value === min && min !== max) {
+  // Marks the lowest and highest of a row of prices, only when every sheet quotes it in the same
+  // currency and pricing unit (see costingPriceBasis.js)
+  const getHighlightStyle = (value, extremes) => {
+    if (!extremes) return {};
+    const { min, max } = extremes;
+    if (value === min) {
       return {
         background: isDarkMode ? 'rgba(16, 185, 129, 0.12)' : 'rgba(16, 185, 129, 0.08)',
         fontWeight: 700,
         color: '#10b981',
       };
     }
-    if (value === max && min !== max) {
+    if (value === max) {
       return {
         background: isDarkMode ? 'rgba(245, 158, 11, 0.12)' : 'rgba(245, 158, 11, 0.08)',
         fontWeight: 700,
@@ -108,6 +114,7 @@ const CostComparison = () => {
     { label: 'Currency', key: 'currency', type: 'text' },
     { label: 'Quote Currency', key: 'quoteCurrency', type: 'text' },
     { label: 'Actual Rate', key: 'actualRate', type: 'number' },
+    { label: 'Import Rate', key: 'importRate', type: 'number' },
     { label: 'Fabric Cost', key: 'totalFabricCost', type: 'currency' },
     { label: 'Fabric Details', key: 'fabricRows', type: 'fabrics' },
     { label: 'Trims / Accessories', key: 'totalAccessoriesCost', type: 'currency' },
@@ -119,6 +126,13 @@ const CostComparison = () => {
     { label: 'Total Price', key: 'totalPrice', type: 'currency', highlight: true },
     { label: 'Final Price', key: 'finalPrice', type: 'quoteCurrency', highlight: true },
   ];
+
+  // A price row's entries: each sheet's figure with the currency and pricing unit it is quoted in
+  const priceEntries = (field) => comparisonData.map((sheet) => ({
+    value: sheet[field.key],
+    basis: priceBasis(field.type === 'quoteCurrency' ? sheet.quoteCurrency : sheet.currency, sheet.pricingUnit),
+  }));
+  const mixedBasis = comparisonFields.some((field) => field.highlight && hasMixedBasis(priceEntries(field)));
 
   const renderValue = (field, sheet) => {
     const val = sheet[field.key];
@@ -168,6 +182,8 @@ const CostComparison = () => {
         <Row gutter={16} align="middle">
           <Col flex="auto">
             <Select
+              id="compareCostSheets"
+              aria-label="Cost sheets to compare"
               mode="multiple"
               placeholder="Search and select 2-4 cost sheets to compare..."
               style={{ width: '100%' }}
@@ -244,7 +260,7 @@ const CostComparison = () => {
               </thead>
               <tbody>
                 {comparisonFields.map((field) => {
-                  const allValues = comparisonData.map((s) => s[field.key]);
+                  const extremes = field.highlight ? comparableExtremes(priceEntries(field)) : null;
                   const isSectionBreak = ['Fabric Cost', 'Total Making Price', 'Total Price'].includes(field.label);
 
                   return (
@@ -273,7 +289,7 @@ const CostComparison = () => {
                       {comparisonData.map((sheet) => {
                         const numVal = typeof sheet[field.key] === 'number' ? sheet[field.key] : null;
                         const hlStyle = field.highlight && numVal !== null
-                          ? getHighlightStyle(numVal, allValues)
+                          ? getHighlightStyle(numVal, extremes)
                           : {};
 
                         return (
@@ -308,6 +324,11 @@ const CostComparison = () => {
               <Text type="secondary" style={{ fontSize: 12 }}>Highest value</Text>
             </Space>
           </div>
+          {mixedBasis && (
+            <Text type="secondary" style={{ display: 'block', marginTop: 8, fontSize: 12, textAlign: 'center' }}>
+              Prices are marked only across sheets in the same currency and pricing unit.
+            </Text>
+          )}
         </Card>
       ) : (
         <Card>

@@ -45,6 +45,21 @@ export async function loadBomRefs(api) {
   };
 }
 
+/**
+ * Gives an order a one-line BOM listing the item + variant a PO will buy for it, and returns the BOM: a PO buys
+ * only the variants on its orders' BOMs (API PoBomScope). `poItem` is loadPoRefs().item or loadPoItem().
+ */
+export async function bomForPo(api, order, poItem) {
+  const refs = await loadBomRefs(api);
+  const item = {
+    id: poItem.id, name: poItem.name, itemTypeId: poItem.itemTypeId ?? null, uom: poItem.uom,
+    variantId: poItem.variantId ?? null,
+  };
+  const res = await api.post('/boms', buildBomPayload(order, { ...refs, item }, { remarks: 'E2E BOM for its PO' }));
+  if (res.status >= 300) throw new Error(`bomForPo: ${res.status} ${JSON.stringify(res.data)}`);
+  return res.data;
+}
+
 /** Compute the BOM purchase qty the way the UI does (calcPurchaseQty). */
 export function calcPurchaseQty(totalQty, lossPct, rejPct, shipPct) {
   return totalQty + totalQty * (lossPct / 100) + totalQty * ((rejPct + shipPct) / 100);

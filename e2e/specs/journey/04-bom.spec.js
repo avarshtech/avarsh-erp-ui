@@ -15,7 +15,7 @@
 
 import { test, expect } from '@playwright/test';
 import { navigateWithAuth, waitForPageReady, ensureSessionActive } from '../../helpers/navigation.js';
-import { visibleOption, waitForTableSettled } from '../../helpers/ui-master.js';
+import { orderNoForStyle, visibleOption, waitForTableSettled } from '../../helpers/ui-master.js';
 import { BOMS } from '../../data/garment-dataset.js';
 
 test.describe.configure({ mode: 'serial' });
@@ -59,6 +59,10 @@ test.describe('Session 4 — BOM', () => {
         await fillBomLine(page, idx, line);
       }
 
+      // Create BOM needs every generic-template component marked (BOM CR 2026-12-20); this
+      // journey's lines are added with + Add Line, so the template's components are not needed.
+      await page.getByRole('button', { name: 'Mark the rest Not available' }).click();
+
       await page.locator('button').filter({ hasText: /^Create BOM$/ }).first().click();
 
       // Validation failures surface as transient message.warning toasts. Capture them
@@ -91,33 +95,17 @@ test.describe('Session 4 — BOM', () => {
     await row.locator('a, button').first().click();
     await waitForPageReady(page);
 
-    // The view shows the purchase figure in the purchase UOM with the consumption
-    // figure beneath it — e.g. "= 10,150.00 MTR" under a KG total.
-    await expect(page.getByText(/=\s*[\d,.]+\s*(MTR|PCS)/i).first())
+    // The view shows the total in the purchase UOM with its working beneath it: the
+    // consumption figure and the factor, e.g. "6,090.00 M ÷ 3.2" under a KG total.
+    await expect(page.getByText(/[\d,.]+\s*(M|PCS)\s*÷\s*[\d.]+/i).first())
       .toBeVisible({ timeout: 15000 });
   });
 });
 
-/** The order number of the confirmed order for a style, read off the order list. */
-async function orderNoForStyle(page, styleNo) {
-  await navigateWithAuth(page, '/orders/list');
-  await waitForPageReady(page);
-  const search = page.getByPlaceholder(/Search order no, buyer, style/i).first();
-  await search.fill(styleNo);
-  // The list has no style column, so the row itself cannot confirm the match. Wait for
-  // the server-side filter to settle to the single expected order instead — sampling
-  // too early returns the unfiltered list and silently picks the wrong order.
-  await expect(page.locator('.ant-table-row')).toHaveCount(1, { timeout: 15000 });
-
-  const row = page.locator('.ant-table-row').first();
-  const match = (await row.innerText()).match(/SG\/\d{2}-\d{2}\/\d+/);
-  if (!match) throw new Error(`No order number found for style ${styleNo}`);
-  return match[0];
-}
-
 /** Fill one BOM line: classifier triple, variant, parts, consumption and processes. */
 async function fillBomLine(page, rowIndex, line) {
-  const row = page.locator('.ant-table-row').nth(rowIndex);
+  // Only the lines table: the template's component tables above it have rows of their own.
+  const row = page.locator('.bom-lines-table .ant-table-row').nth(rowIndex);
 
   await pickInCell(page, row, 'Category', line.category);
   await pickInCell(page, row, 'Sub Category', line.subCategory);
@@ -162,6 +150,8 @@ async function pickInCell(page, row, placeholder, optionText) {
   const select = row.locator('.ant-select').filter({ hasText: new RegExp(placeholder) }).first();
   await select.click({ timeout: 15000 });
   await page.waitForTimeout(300);
+  // Typed, because the list is virtual: a far option is not in the DOM until it is searched.
+  await page.keyboard.type(optionText);
   await visibleOption(page, optionText).click({ timeout: 15000 });
   await page.waitForTimeout(400);
 }
@@ -172,13 +162,9 @@ async function pickMultiInCell(page, row, placeholder, values) {
   await select.click({ timeout: 15000 });
   await page.waitForTimeout(300);
   for (const value of values) {
-    // Options are matched on text, not an exact title: process and part labels are
-    // rendered with extra detail, so an exact [title="..."] match misses them.
-    await page
-      .locator('.ant-select-dropdown:visible .ant-select-item-option')
-      .filter({ hasText: value })
-      .first()
-      .click({ timeout: 15000 });
+    // Typed as above, and matched exactly: "Sleeve" is also part of "Sleeve (Left)".
+    await page.keyboard.type(value);
+    await visibleOption(page, value).click({ timeout: 15000 });
     await page.waitForTimeout(200);
   }
   await closeOpenDropdown(page);
@@ -206,7 +192,7 @@ async function closeOpenDropdown(page) {
  *
  * Order matters: selecting processes auto-opens the dialog for the first line, and an
  * Escape aimed at the Select dropdown would dismiss that dialog too. So check for the
- * dialog first, and only fall back to the row's "Edit allowances" pencil.
+ * dialog first, and only fall back to the row's "Edit allowances" button.
  */
 async function applyProcessAllowances(page, row) {
   const apply = page.locator('.ant-modal button').filter({ hasText: /Apply Allowances/i }).first();
@@ -218,7 +204,7 @@ async function applyProcessAllowances(page, row) {
 
   if (!autoOpened) {
     await closeOpenDropdown(page);
-    await row.locator('.anticon-edit').first().click({ timeout: 15000 });
+    await row.getByRole('button', { name: 'Edit allowances' }).click({ timeout: 15000 });
     await apply.waitFor({ state: 'visible', timeout: 15000 });
   }
 

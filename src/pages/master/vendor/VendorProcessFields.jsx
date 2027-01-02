@@ -1,6 +1,6 @@
 import { Col, DatePicker, Form, Row, Select, Tag } from 'antd';
 import dayjs from 'dayjs';
-import { DATE_FORMAT } from '../../../utils/uiConstants';
+import { DATE_INPUT_FORMATS } from '../../../utils/uiConstants';
 import { jobWorkApproval } from '../../../utils/vendorEligibility';
 
 // The form holds the date as the API's ISO string; only the picker sees a dayjs.
@@ -42,7 +42,7 @@ const VendorProcessFields = ({ form, processes }) => {
           normalize={toIso}
           extra={<Tag color={approval.color} style={{ marginTop: 4 }}>{approval.label}</Tag>}
         >
-          <DatePicker format={DATE_FORMAT} placeholder="Not approved yet" style={{ width: '100%' }} />
+          <DatePicker format={DATE_INPUT_FORMATS} placeholder="Not approved yet" style={{ width: '100%' }} />
         </Form.Item>
       </Col>
     </Row>

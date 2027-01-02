@@ -27,10 +27,10 @@ const money = (n) => (Number(n) || 0).toLocaleString('en-IN', { minimumFractionD
 const styleImage = async (styleId) => {
   if (!styleId) return null;
   try {
-    const files = await getFilesByEntity('STYLE', styleId);
+    const files = await getFilesByEntity('STYLE', styleId, { silent: true });
     const img = (files?.data || files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
     if (!img) return null;
-    const blob = await downloadFileAsBlob(img.fileId);
+    const blob = await downloadFileAsBlob(img.fileId, { silent: true });
     return await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);

@@ -1,7 +1,8 @@
 import dayjs from 'dayjs';
 import { getCachedOrganisation, fetchAndCacheOrganisation } from '../services/admin/organisationService';
 import { getCurrencySymbol } from './orderConstants';
-import { escInline } from './printDoc';
+import { escInline, openPendingPrintWindow } from './printDoc';
+import { COSTING_TYPES, PRICING_UNITS } from './costingConstants';
 import sristiLogo from '../assets/images/sristi_logo.jpeg';
 
 /**
@@ -63,6 +64,22 @@ const rateUomSuffix = (row) => {
   return rateUom ? ` / ${esc(rateUom)}` : '';
 };
 
+/**
+ * The USD rate the sheet's total was converted at, as a number (null when it cannot be told).
+ * The API does not return the rate it used, so it is read back from the stored figures: total
+ * price ÷ final USD price. A rate sent with the sheet comes next; a sheet costed in USD is 1.
+ * Never a fixed rate: the print used to show 83.80 whatever the server had applied.
+ */
+export const costedUsdRate = (cs) => {
+  const total = Number(cs.totalPrice);
+  const usd = Number(cs.finalPriceUsd);
+  if (total > 0 && usd > 0) return total / usd;
+  if (Number(cs.usdToInrRate) > 0) return Number(cs.usdToInrRate);
+  return (cs.currency || 'INR') === 'USD' ? 1 : null;
+};
+
+const labelOf = (options, value) => options.find((o) => o.value === value)?.label || value;
+
 // ─── Build HTML ────────────────────────────────────────────────────────────────
 
 const buildCostingHtml = (cs, org) => {
@@ -71,6 +88,8 @@ const buildCostingHtml = (cs, org) => {
   const currency = cs.currency || 'INR';
   const quoteCurrency = cs.quoteCurrency || 'USD';
   const statusColor = getStatusColor(cs.status);
+  const usdRate = costedUsdRate(cs);
+  const costingType = cs.costingType || 'FOB';
 
   // ── Fabric rows ──
   const fabricRows = (cs.fabricRows || []);
@@ -294,6 +313,7 @@ const buildCostingHtml = (cs, org) => {
     .detail-item .label { font-size: 6.5px; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; }
     .detail-item .value { font-size: 9px; font-weight: 600; color: #1e293b; margin-top: 1px; }
     .detail-item.span2 { grid-column: span 2; }
+    .detail-item.span3 { grid-column: span 3; }
 
     /* Section blocks */
     .section-block { margin-bottom: 8px; }
@@ -524,8 +544,16 @@ const buildCostingHtml = (cs, org) => {
         <div class="value">${esc(cs.todaysRate) || '-'}</div>
       </div>
       <div class="detail-item span2">
-        <div class="label">USD to INR Rate</div>
-        <div class="value">${esc(cs.usdToInrRate) || '83.80'}</div>
+        <div class="label">USD to ${esc(currency)} Rate</div>
+        <div class="value">${usdRate ? fmtNum(usdRate) : '-'}</div>
+      </div>
+      <div class="detail-item span3">
+        <div class="label">Costing Type</div>
+        <div class="value">${esc(labelOf(COSTING_TYPES, costingType))}${costingType === 'CMT' ? ' — fabric is not in the making price' : ''}</div>
+      </div>
+      <div class="detail-item span3">
+        <div class="label">Pricing Unit</div>
+        <div class="value">${esc(labelOf(PRICING_UNITS, cs.pricingUnit || 'PIECE'))}</div>
       </div>
     </div>
 
@@ -713,8 +741,8 @@ const buildCostingHtml = (cs, org) => {
         <div class="summary-right">
           <div class="final-prices" style="flex-direction:column;">
             <div class="price-card inr">
-              <div class="pc-label">Total Price (INR)</div>
-              <div class="pc-value">${getCurrencySymbol('INR')} ${fmtNum(cs.totalPrice)}</div>
+              <div class="pc-label">Total Price (${esc(currency)})</div>
+              <div class="pc-value">${esc(getCurrencySymbol(currency))} ${fmtNum(cs.totalPrice)}</div>
             </div>
             ${quoteCurrency !== 'INR' && quoteCurrency !== 'USD' ? `
             <div class="price-card quote">
@@ -767,60 +795,39 @@ const buildCostingHtml = (cs, org) => {
 
 // ─── Main Export ────────────────────────────────────────────────────────────────
 
+/** What a caller says when the browser blocked the print window. */
+export const PRINT_BLOCKED = 'Allow pop-ups for this site to print the cost sheet.';
+
 /**
  * Generate and print Costing Sheet PDF.
  * Opens a new window with the formatted cost sheet and triggers the browser's print dialog.
  *
+ * The window is opened before anything is awaited, so the browser counts it as the click's own;
+ * a caller that must fetch the sheet first opens it itself (printDoc's openPendingPrintWindow,
+ * inside the click) and passes it in. Answers false when the browser blocked the window, so the
+ * caller can say so (PRINT_BLOCKED) rather than appear to do nothing.
+ *
  * @param {Object} costSheetData - Full cost sheet object (from getCostSheetById)
  * @param {Object} [options] - Optional overrides
  * @param {Object} [options.organisation] - Pre-fetched org info (skips session lookup)
+ * @param {Object} [options.printWindow] - A window from openPendingPrintWindow, opened in the click
+ * @returns {Promise<boolean>} false when the print window was blocked
  */
 export const generateCostingPdf = async (costSheetData, options = {}) => {
   if (!costSheetData) {
-    console.error('Cost sheet data is required for PDF generation');
-    return;
+    options.printWindow?.close();
+    throw new Error('Cost sheet data is required for PDF generation');
   }
+  const printWindow = options.printWindow || openPendingPrintWindow({ waiting: 'Preparing the cost sheet…' });
+  if (!printWindow) return false;
 
   try {
-    // Get organisation from session storage (cached after login)
-    let org = options.organisation || getCachedOrganisation();
-
-    // If not in session, try to fetch and cache it
-    if (!org) {
-      org = await fetchAndCacheOrganisation();
-    }
-    org = org || {};
-
-    // Build the HTML document
-    const html = buildCostingHtml(costSheetData, org);
-
-    // Open print window
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      console.error('Pop-up blocked. Please allow pop-ups and try again.');
-      return;
-    }
-
-    printWindow.document.write(html);
-    printWindow.document.close();
-
-    // Wait for content to render, then trigger print
-    printWindow.onload = () => {
-      setTimeout(() => {
-        printWindow.print();
-      }, 500);
-    };
-
-    // Fallback: trigger print after a timeout if onload doesn't fire
-    setTimeout(() => {
-      try {
-        printWindow.print();
-      } catch {
-        // Window may have been closed
-      }
-    }, 2000);
+    // Organisation from session storage (cached after login), else fetched and cached now
+    const org = options.organisation || getCachedOrganisation() || await fetchAndCacheOrganisation();
+    printWindow.print(buildCostingHtml(costSheetData, org || {}));
+    return true;
   } catch (error) {
-    console.error('Failed to generate costing PDF:', error);
+    printWindow.close();
     throw error;
   }
 };

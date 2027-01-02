@@ -60,6 +60,7 @@ const JOMO_PL = {
     { key: 'cartonRange', label: 'CTN NO', binding: 'row.cartonRange', width: 80, align: 'center' },
     { key: '__sizes', label: 'Sizes', binding: 'row.sizeQty', type: 'SIZE_GRID', align: 'right', total: 'SUM' },
   ],
+  // No longer a layout key (nothing read it): a template saved before still carries it, and pickLayout leaves it out
   sizeSet: { source: 'FIXED', fixedSizes: ['M', 'L', 'XL', 'XXL'], hideEmptySizeColumns: false },
   packingTypesAllowed: ['SOLID', 'RATIO'],
   sheets: [{ key: 'MAIN', title: 'PACKING LIST', include: ['MAIN', 'EXTRA'], showSectionTotals: true }],

@@ -17,6 +17,7 @@ import {
   Divider,
   Select,
   DatePicker,
+  Popconfirm,
 } from 'antd';
 import {
   PlusOutlined,
@@ -25,6 +26,7 @@ import {
   BankOutlined,
   EnvironmentOutlined,
   SafetyCertificateOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons';
 import { ActionButton, DeleteConfirm } from '../../components/buttons';
 import StatusBadge from '../../components/StatusBadge';
@@ -33,6 +35,7 @@ import dayjs from 'dayjs';
 import { getActiveUnits } from '../../services/master/unitService';
 import {
   getBuyers,
+  getBuyerById,
   createBuyer,
   updateBuyer,
   deleteBuyer,
@@ -42,15 +45,28 @@ import { useStore } from '../../context/StoreContext';
 import { useMasterAssistant } from './genie/masterGenieContext';
 import { COUNTRIES, getCountryISO2 } from '../../utils/countries';
 import { lookupPostalCode } from '../../services/master/locationService';
+import { findOpenOrders, describeOrders } from './buyerOpenOrders';
+import { toastUnlessHandled } from '../../utils/apiError';
+import { DATE_INPUT_FORMATS } from '../../utils/uiConstants';
+
+/** Enter or Space opens the buyer, as a click does. */
+const onActivate = (open) => (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    open();
+  }
+};
 
 const { Text, Title } = Typography;
+
+const sortNewestFirst = (list) => list.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+const isActiveBuyer = (b) => b?.active !== false;
 
 // Validation patterns
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SWIFT_REGEX = /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/;
 
 // Input normalizers — strip special chars on type
-const alphanumericOnly = (val) => val?.replace(/[^a-zA-Z0-9\s]/g, '') || '';
 const lettersOnly = (val) => val?.replace(/[^a-zA-Z\s.'-]/g, '') || '';
 const postalCodeOnly = (val) => val?.replace(/[^a-zA-Z0-9\s-]/g, '') || '';
 const phoneOnly = (val) => val?.replace(/[^0-9+\-\s()]/g, '') || '';
@@ -62,7 +78,6 @@ const BuyerMaster = () => {
   const {
     buyers: storeBuyers,
     setData,
-    isCacheValid,
     setLoading: setStoreLoading,
     addItem,
     updateItem,
@@ -108,43 +123,30 @@ const BuyerMaster = () => {
   // returned by the API, and can't edit it (API ignores the submitted value too).
   const sensitiveFieldsLocked = !!editingBuyer && !isAdmin;
 
-  // Fetch buyers with store caching
-  const fetchBuyers = useCallback(async (force = false) => {
-    if (!force && isCacheValid('buyers') && storeBuyers.length > 0) {
-      setBuyers(storeBuyers);
-      return;
-    }
-
+  // The master lists every buyer, inactive ones too, so a deactivated buyer can be activated again
+  // (U290). The shared store feeds buyer pickers, so it gets the active buyers only.
+  const fetchBuyers = useCallback(async () => {
+    if (storeBuyers.length > 0) setBuyers((cur) => (cur.length ? cur : sortNewestFirst(storeBuyers)));
     setLoading(true);
     setStoreLoading('buyers', true);
     try {
-      const response = await getBuyers();
-      let data = Array.isArray(response) ? response : response?.content || response?.data || [];
-      if (Array.isArray(data)) {
-        data = data.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-      }
+      const response = await getBuyers({ includeInactive: true });
+      const list = Array.isArray(response) ? response : response?.content || response?.data || [];
+      const data = sortNewestFirst(Array.isArray(list) ? list : []);
       setBuyers(data);
-      setData('buyers', data);
-    } catch {
-      message.error('Failed to load buyers');
+      setData('buyers', data.filter(isActiveBuyer));
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to load buyers');
       setBuyers([]);
     } finally {
       setLoading(false);
       setStoreLoading('buyers', false);
     }
-  }, [storeBuyers, isCacheValid, setData, setStoreLoading]);
+  }, [storeBuyers, setData, setStoreLoading]);
 
   useEffect(() => {
     fetchBuyers();
   }, []);
-
-  // Sync local state with store
-  useEffect(() => {
-    if (storeBuyers.length > 0) {
-      const sorted = storeBuyers.slice().sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-      setBuyers(sorted);
-    }
-  }, [storeBuyers]);
 
   // Filtered data based on search
   const filteredBuyers = useMemo(() => {
@@ -191,16 +193,57 @@ const BuyerMaster = () => {
     setUnsavedChanges(false);
   };
 
-  // Handle Delete
-  const handleDelete = async (id) => {
-    setDeletingId(id);
+  // Deactivate: offered only while none of the buyer's orders is open or in progress (owner decision,
+  // U290). The API's delete sets the buyer inactive; it stays in this list as Inactive and leaves every
+  // picker. A look-up that fails leaves the decision to the API, which checks again.
+  const setBuyerActive = (id, active) => setBuyers((prev) => prev.map((b) => (
+    Number(b.id) === Number(id) ? { ...b, active } : b
+  )));
+
+  const handleDelete = async (record) => {
+    setDeletingId(record.id);
     try {
-      await deleteBuyer(id);
-      removeItem('buyers', id);
-      message.success('Buyer deleted successfully');
+      const open = await findOpenOrders(record).catch(() => []);
+      if (open.length > 0) {
+        modal.warning({
+          title: `${record.name} has open orders`,
+          content: `Complete or cancel ${open.length === 1 ? 'its open order' : `its ${open.length} open orders`} `
+            + `(${describeOrders(open)}) before deactivating this buyer.`,
+        });
+        return;
+      }
+      await deleteBuyer(record.id);
+      removeItem('buyers', record.id);
+      setBuyerActive(record.id, false);
+      if (viewingBuyer && Number(viewingBuyer.id) === Number(record.id)) setViewingBuyer({ ...viewingBuyer, active: false });
+      message.success('Buyer deactivated');
     } catch (error) {
       // Error toast already shown by axiosInstance interceptor
-      console.error('Failed to delete buyer:', error);
+      console.error('Failed to deactivate buyer:', error);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Activate: the buyer is read afresh (its deactivation moved its version on) and saved back as it is,
+  // active again; it returns to every picker
+  const handleActivate = async (record) => {
+    setDeletingId(record.id);
+    try {
+      const current = (await getBuyerById(record.id)) || record;
+      const response = await updateBuyer({
+        ...current,
+        active: true,
+        approvedUnits: (current.approvedUnits || []).filter((u) => u.unitId),
+        shippingLocations: (current.shippingLocations || []).map((loc) => ({ ...loc, active: loc.active !== false })),
+      });
+      const saved = { ...current, ...(response?.data || response || {}), active: true };
+      setBuyers((prev) => prev.map((b) => (Number(b.id) === Number(record.id) ? saved : b)));
+      addItem('buyers', saved);
+      if (viewingBuyer && Number(viewingBuyer.id) === Number(record.id)) setViewingBuyer(saved);
+      message.success('Buyer activated');
+    } catch {
+      // The axiosInstance interceptor has already shown the error
     } finally {
       setDeletingId(null);
     }
@@ -221,7 +264,8 @@ const BuyerMaster = () => {
 
       const buyerData = {
         ...values,
-        active: true,
+        // The buyer's own state: a hard-coded true reactivated an inactive buyer on any edit (U290)
+        active: editingBuyer ? editingBuyer.active !== false : true,
         swiftCode: values.swiftCode?.toUpperCase() || null,
         approvedUnits: approvedUnits.filter((u) => u.unitId).map(({ key, ...u }) => u),
         shippingLocations: shippingLocations.map(({ key, ...loc }) => ({
@@ -233,7 +277,8 @@ const BuyerMaster = () => {
       if (editingBuyer) {
         const response = await updateBuyer({ ...buyerData, id: editingBuyer.id, version: editingBuyer.version });
         const updatedBuyer = response?.data || response || { ...buyerData, id: editingBuyer.id };
-        updateItem('buyers', editingBuyer.id, updatedBuyer);
+        // Pickers hold active buyers only: an inactive buyer's edit stays out of the shared store
+        if (isActiveBuyer(updatedBuyer)) updateItem('buyers', editingBuyer.id, updatedBuyer);
         setBuyers((prev) => {
           const arr = Array.isArray(prev) ? prev.slice() : [];
           const exists = arr.some((b) => Number(b.id) === Number(updatedBuyer.id));
@@ -263,7 +308,7 @@ const BuyerMaster = () => {
 
       // Invalidate cache and refresh
       try { invalidateCache && invalidateCache('buyers'); } catch { /* ignore */ }
-      try { await fetchBuyers(true); } catch { /* ignore */ }
+      try { await fetchBuyers(); } catch { /* ignore */ }
 
       setModalVisible(false);
       form.resetFields();
@@ -373,7 +418,8 @@ const BuyerMaster = () => {
       sorter: (a, b) => (a.name || '').localeCompare(b.name || ''),
       ellipsis: true,
       render: (name, record) => (
-        <Text strong style={{ color: 'var(--primary-color)', cursor: 'pointer' }} onClick={() => handleView(record)}>{name}</Text>
+        <Text strong role="button" tabIndex={0} aria-label={`View ${name}`} style={{ color: 'var(--primary-color)', cursor: 'pointer' }}
+          onClick={() => handleView(record)} onKeyDown={onActivate(() => handleView(record))}>{name}</Text>
       ),
     },
     {
@@ -435,14 +481,27 @@ const BuyerMaster = () => {
           {canUpdate && (
             <ActionButton action="edit" onClick={() => handleEdit(record)} />
           )}
-          {canDelete && (
+          {canDelete && record.active !== false && (
             <DeleteConfirm
-              recordLabel={record.name}
-              onConfirm={() => handleDelete(record.id)}
+              title="Deactivate"
+              description={`Deactivate "${record.name}"? It stays here as Inactive and leaves every buyer picker.`}
+              okText="Deactivate"
+              onConfirm={() => handleDelete(record)}
               loading={deletingId === record.id}
             >
-              <ActionButton action="delete" />
+              <ActionButton action="delete" tooltip="Deactivate" />
             </DeleteConfirm>
+          )}
+          {canUpdate && record.active === false && (
+            <Popconfirm
+              title="Activate"
+              description={`Activate "${record.name}"? It returns to every buyer picker.`}
+              okText="Activate"
+              onConfirm={() => handleActivate(record)}
+              okButtonProps={{ loading: deletingId === record.id }}
+            >
+              <Button size="small" type="link" icon={<CheckCircleOutlined />} aria-label={`Activate ${record.name}`}>Activate</Button>
+            </Popconfirm>
           )}
         </Space>
       ),
@@ -450,7 +509,10 @@ const BuyerMaster = () => {
   ];
 
   // Shipping locations table columns (inside buyer modal)
-  const patchUnit = (key, changes) => setApprovedUnits((prev) => prev.map((u) => (u.key === key ? { ...u, ...changes } : u)));
+  const patchUnit = (key, changes) => {
+    setApprovedUnits((prev) => prev.map((u) => (u.key === key ? { ...u, ...changes } : u)));
+    setUnsavedChanges(true);
+  };
   const approvedUnitColumns = [
     {
       title: 'Unit', dataIndex: 'unitId', width: 220,
@@ -458,7 +520,7 @@ const BuyerMaster = () => {
     },
     {
       title: 'Valid Till', dataIndex: 'validTill', width: 160,
-      render: (v, r) => <DatePicker aria-label="Valid till" value={v ? dayjs(v) : null} format="DD-MMM-YYYY" style={{ width: '100%' }} placeholder="No expiry" onChange={(d) => patchUnit(r.key, { validTill: d ? d.format('YYYY-MM-DD') : null })} />,
+      render: (v, r) => <DatePicker aria-label="Valid till" value={v ? dayjs(v) : null} format={DATE_INPUT_FORMATS} style={{ width: '100%' }} placeholder="No expiry" onChange={(d) => patchUnit(r.key, { validTill: d ? d.format('YYYY-MM-DD') : null })} />,
     },
     {
       title: 'Audit Ref', dataIndex: 'auditRef', width: 170,
@@ -470,7 +532,7 @@ const BuyerMaster = () => {
     },
     {
       title: '', width: 60, align: 'center',
-      render: (_, r) => <ActionButton action="delete" size="small" onClick={() => setApprovedUnits((prev) => prev.filter((u) => u.key !== r.key))} />,
+      render: (_, r) => <ActionButton action="delete" size="small" onClick={() => { setApprovedUnits((prev) => prev.filter((u) => u.key !== r.key)); setUnsavedChanges(true); }} />,
     },
   ];
 
@@ -855,7 +917,10 @@ const BuyerMaster = () => {
             <Button
               type="dashed"
               icon={<PlusOutlined />}
-              onClick={() => setApprovedUnits((prev) => [...prev, { key: `new_${++approvedKey.current}`, unitId: null, validTill: null, auditRef: '', remarks: '' }])}
+              onClick={() => {
+                setApprovedUnits((prev) => [...prev, { key: `new_${++approvedKey.current}`, unitId: null, validTill: null, auditRef: '', remarks: '' }]);
+                setUnsavedChanges(true);
+              }}
               block
             >
               Add Approved Unit
@@ -907,7 +972,6 @@ const BuyerMaster = () => {
                   name="address"
                   label="Address"
                   rules={[{ required: true, message: 'Address is required' }]}
-                  normalize={alphanumericOnly}
                 >
                   <Input placeholder="Enter Address" maxLength={200} />
                 </Form.Item>

@@ -3,8 +3,8 @@
 //   npx vitest run src/utils/printDoc.test.js
 import { afterEach, describe, test, expect, vi } from 'vitest';
 import {
-  cell, documentFileName, documentShell, draftWatermarkCss, esc, escAttr, escInline, openPrintWindow,
-  pageCss, watermarkCss,
+  cell, documentFileName, documentShell, draftWatermarkCss, esc, escAttr, escInline, openPendingPrintWindow,
+  openPrintWindow, pageCss, printInFrame, watermarkCss,
 } from './printDoc';
 
 const XSS = '<img src=x onerror=alert(1)>';
@@ -139,5 +139,177 @@ describe('openPrintWindow', () => {
     expect(printWindow.print).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('openPendingPrintWindow', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const pending = () => {
+    const printWindow = {
+      closed: false,
+      document: {
+        // As a browser does: document.open() erases the window's handlers
+        write: vi.fn(), open: vi.fn(() => { printWindow.onload = null; }), close: vi.fn(), readyState: 'loading',
+      },
+      print: vi.fn(),
+      close: vi.fn(() => { printWindow.closed = true; }),
+    };
+    vi.stubGlobal('window', { open: vi.fn(() => printWindow) });
+    return printWindow;
+  };
+
+  test('is null when the browser blocks the pop-up', () => {
+    vi.stubGlobal('window', { open: vi.fn(() => null) });
+    expect(openPendingPrintWindow()).toBeNull();
+  });
+
+  test('is null, and throws nothing into the click, when a blocker makes window.open throw', () => {
+    vi.stubGlobal('window', { open: vi.fn(() => { throw new Error('Blocked by extension'); }) });
+    expect(openPendingPrintWindow()).toBeNull();
+  });
+
+  test('is null when a blocker hands back a window that is already closed', () => {
+    const printWindow = pending();
+    printWindow.closed = true;
+    expect(openPendingPrintWindow()).toBeNull();
+    expect(printWindow.document.write).not.toHaveBeenCalled();
+  });
+
+  test('is null when the window cannot be written, and that window is closed', () => {
+    const printWindow = pending();
+    printWindow.document.write.mockImplementation(() => { throw new Error('SecurityError'); });
+    expect(openPendingPrintWindow()).toBeNull();
+    expect(printWindow.close).toHaveBeenCalledTimes(1);
+
+    // A stand-in with no document and no close of its own, as some extensions return
+    vi.stubGlobal('window', { open: vi.fn(() => ({})) });
+    expect(openPendingPrintWindow()).toBeNull();
+  });
+
+  test('opens inside the click saying what it waits for, escaped; prints the document once it has loaded, once', () => {
+    vi.useFakeTimers();
+    const printWindow = pending();
+    const job = openPendingPrintWindow({ waiting: 'Preparing <labels>', delayMs: 250 });
+
+    expect(window.open).toHaveBeenCalledWith('', '_blank');
+    expect(printWindow.document.write.mock.calls[0][0]).toContain('Preparing &lt;labels&gt;');
+    expect(printWindow.document.close).toHaveBeenCalledTimes(1);
+
+    expect(job.print('<p>labels</p>')).toBe(true);
+    expect(printWindow.document.open).toHaveBeenCalled();
+    expect(printWindow.document.write).toHaveBeenLastCalledWith('<p>labels</p>');
+    expect(printWindow.document.close).toHaveBeenCalledTimes(2);
+    printWindow.onload();
+    vi.advanceTimersByTime(250);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+    // The load and the fallback do not print twice
+    printWindow.document.readyState = 'complete';
+    vi.advanceTimersByTime(500);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('a rewritten window that fires no second load still prints, once complete', () => {
+    vi.useFakeTimers();
+    const printWindow = pending();
+    const job = openPendingPrintWindow({ delayMs: 100 });
+    printWindow.document.readyState = 'complete';
+
+    job.print('<p>labels</p>');
+    vi.advanceTimersByTime(200);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('a window still loading is looked at again until it is complete, then prints once', () => {
+    vi.useFakeTimers();
+    const printWindow = pending();
+    const job = openPendingPrintWindow({ delayMs: 100 });
+
+    job.print('<p>a large sheet</p>');
+    vi.advanceTimersByTime(1000);
+    expect(printWindow.print).not.toHaveBeenCalled();
+    printWindow.document.readyState = 'complete';
+    vi.advanceTimersByTime(200);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5000);
+    expect(printWindow.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('a refusal closes it; a window the user closed meanwhile is not written', () => {
+    const refused = pending();
+    openPendingPrintWindow().close();
+    expect(refused.close).toHaveBeenCalledTimes(1);
+
+    const closed = pending();
+    const job = openPendingPrintWindow();
+    closed.closed = true;
+    expect(job.print('<p>labels</p>')).toBe(false);
+    expect(closed.document.open).not.toHaveBeenCalled();
+    job.close();
+    expect(closed.close).not.toHaveBeenCalled();
+  });
+});
+
+describe('printInFrame: prints without a pop-up', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const framed = () => {
+    const listeners = {};
+    const win = {
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn(), readyState: 'loading' },
+      focus: vi.fn(),
+      print: vi.fn(),
+      addEventListener: vi.fn((type, fn) => { listeners[type] = fn; }),
+    };
+    const frame = {
+      style: {}, setAttribute: vi.fn(), contentWindow: win, isConnected: true,
+      remove: vi.fn(() => { frame.isConnected = false; }),
+    };
+    const appendChild = vi.fn();
+    vi.stubGlobal('document', { createElement: vi.fn(() => frame), body: { appendChild } });
+    return { frame, win, appendChild, listeners };
+  };
+
+  test('writes the document into an off-screen frame and prints it once complete, once', () => {
+    vi.useFakeTimers();
+    const { frame, win, appendChild } = framed();
+
+    expect(printInFrame('<p>note</p>', { delayMs: 100 })).toBe(true);
+    expect(appendChild).toHaveBeenCalledWith(frame);
+    expect(frame.style.cssText).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+    expect(win.document.write).toHaveBeenCalledWith('<p>note</p>');
+    expect(win.document.close).toHaveBeenCalled();
+
+    vi.advanceTimersByTime(300);
+    expect(win.print).not.toHaveBeenCalled();
+    win.document.readyState = 'complete';
+    vi.advanceTimersByTime(300);
+    expect(win.print).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(win.print).toHaveBeenCalledTimes(1);
+  });
+
+  test('removes the frame when the print dialog closes', () => {
+    vi.useFakeTimers();
+    const { frame, win, listeners } = framed();
+    win.document.readyState = 'complete';
+    printInFrame('<p>note</p>', { delayMs: 10 });
+    vi.advanceTimersByTime(20);
+    listeners.afterprint();
+    vi.advanceTimersByTime(1);
+    expect(frame.remove).toHaveBeenCalledTimes(1);
+  });
+
+  test('is false, and leaves nothing behind, when the frame has no window', () => {
+    const { frame } = framed();
+    frame.contentWindow = null;
+    expect(printInFrame('<p>note</p>')).toBe(false);
+    expect(frame.remove).toHaveBeenCalled();
   });
 });

@@ -253,6 +253,7 @@ const FabricGRNRollTable = ({ rolls = [], onRollChange, onAddRoll, onRemoveRoll,
                   type="text"
                   danger
                   icon={<DeleteOutlined />}
+                  aria-label={`Remove roll ${row.__srcIdx + 1}`}
                   disabled={!removable}
                   onClick={() => onRemoveRoll?.(row.__srcIdx)}
                 />
@@ -263,6 +264,7 @@ const FabricGRNRollTable = ({ rolls = [], onRollChange, onAddRoll, onRemoveRoll,
                     size="small"
                     type="text"
                     icon={<PlusOutlined />}
+                    aria-label={`Add another roll for ${row.itemCode || 'this item'}`}
                     onClick={() => onAddRoll?.(row.poLineItemId)}
                   />
                 </Tooltip>

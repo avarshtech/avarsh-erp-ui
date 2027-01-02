@@ -4,7 +4,9 @@
  * What this tests:
  *   - List loads, columns (Name, Data Type tag) render, search works
  *   - Create with all fields; dataType defaults to Text
- *   - Conditional field: "Dropdown Options" (tags) appears ONLY for Dropdown/Multi-Select
+ *   - On an API that keeps options (its attribute list carries `options`, erp-purchase #54, U295): a
+ *     Dropdown takes options, trimmed and once each, and saves them. On one that does not, Dropdown /
+ *     Multi-Select are listed but cannot be chosen, and there is no options field
  *   - Required validation + client-side duplicate-name guard
  *   - Edit (Save disabled until dirty — 300ms settle) and delete
  *
@@ -13,9 +15,21 @@
 
 import { test, expect } from '@playwright/test';
 import { antTableWaitForData, antSelect } from '../../helpers/antd-helpers.js';
+import { createAuthenticatedClient } from '../../helpers/api-client.js';
 import { ensureSessionActive, goToMasterEntity } from '../../helpers/navigation.js';
 
 const STAMP = () => Date.now().toString().slice(-6);
+
+/** Whether the API keeps a Dropdown or Multi-Select attribute's options: its list carries the field (U295). */
+async function apiKeepsOptions() {
+  const api = await createAuthenticatedClient();
+  try {
+    const { data } = await api.get('/attribute-configs');
+    return (Array.isArray(data) ? data : data?.content || []).some((a) => a && 'options' in a);
+  } finally {
+    await api.dispose();
+  }
+}
 
 test.beforeEach(async ({ page }) => {
   await ensureSessionActive(page);
@@ -26,7 +40,7 @@ test.beforeEach(async ({ page }) => {
   await goToMasterEntity(page, 'Attributes');
 });
 
-async function createAttribute(page, name, dataTypeLabel = null, tagValues = []) {
+async function createAttribute(page, name, dataTypeLabel = null) {
   await page.getByRole('button', { name: /Add Attribute/i }).click();
   // dirty-tracking suppression window in split-view masters
   await page.waitForTimeout(400);
@@ -34,13 +48,6 @@ async function createAttribute(page, name, dataTypeLabel = null, tagValues = [])
   if (dataTypeLabel) {
     const formItem = page.locator('.ant-form-item').filter({ hasText: 'Data Type' }).first();
     await antSelect(page, formItem.locator('.ant-select').first(), dataTypeLabel);
-  }
-  for (const v of tagValues) {
-    const valuesItem = page.locator('.ant-form-item').filter({ hasText: 'Dropdown Options' }).first();
-    const input = valuesItem.locator('.ant-select input').first();
-    await input.click();
-    await input.fill(v);
-    await input.press('Enter');
   }
   const [resp] = await Promise.all([
     page.waitForResponse(
@@ -70,35 +77,81 @@ test.describe('Attribute Master — CRUD', () => {
     await expect(page.locator('.ant-form-item-explain-error').first()).toBeVisible();
   });
 
-  test('conditional Dropdown Options field appears only for Dropdown/Multi-Select', async ({ page }) => {
+  test('a Dropdown takes options, trimmed and once each, and saves them (U295)', async ({ page }) => {
+    test.skip(!(await apiKeepsOptions()), 'the API keeps no option list (before erp-purchase #54)');
+    const name = `E2E Drop Attr ${STAMP()}`;
+    await page.getByRole('button', { name: /Add Attribute/i }).click();
+    await page.waitForTimeout(400);
+    await page.locator('#attributeName').fill(name);
+
+    const dtItem = page.locator('.ant-form-item').filter({ hasText: 'Data Type' }).first();
+    await dtItem.locator('.ant-select').first().click();
+    const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
+    await dropdown.waitFor({ state: 'visible', timeout: 5000 });
+    await expect(dropdown.locator('.ant-select-item-option-disabled')).toHaveCount(0);
+    await dropdown.locator('.ant-select-item-option').filter({ hasText: 'Multi-Select' }).click();
+    await expect(page.locator('#options')).toBeVisible();
+    await antSelect(page, dtItem.locator('.ant-select').first(), 'Dropdown');
+
+    const options = page.locator('#options');
+    for (const typed of ['Zip', '  Button  ', 'zip']) {
+      await options.fill(typed);
+      await options.press('Enter');
+    }
+    const tags = page.locator('.ant-form-item').filter({ has: options }).locator('.ant-select-selection-item-content');
+    await expect(tags.filter({ hasText: /^Zip$/ })).toHaveCount(1);
+    await expect(tags.filter({ hasText: /^Button$/ })).toHaveCount(1);
+    await expect(tags.filter({ hasText: /^zip$/ })).toHaveCount(0);
+
+    const [resp] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/v1/attribute-configs') && r.request().method() === 'POST',
+        { timeout: 15000 },
+      ),
+      page.getByRole('button', { name: /Save/i }).click(),
+    ]);
+    expect(resp.status()).toBeLessThan(300);
+    expect(resp.request().postDataJSON()).toMatchObject({ attributeName: name, dataType: 'select', options: ['Zip', 'Button'] });
+    const saved = await resp.json();
+    expect(saved.options).toEqual(['Zip', 'Button']);
+    await antTableWaitForData(page);
+    await expect(page.locator('.ant-table-row').filter({ hasText: name }).locator('.ant-tag')).toContainText('Dropdown');
+
+    const api = await createAuthenticatedClient();
+    try {
+      await api.delete(`/attribute-configs/${saved.id}`);
+    } finally {
+      await api.dispose();
+    }
+  });
+
+  test('without option storage in the API, Dropdown and Multi-Select are listed but cannot be chosen', async ({ page }) => {
+    test.skip(await apiKeepsOptions(), 'the API keeps options (erp-purchase #54, U295)');
     await page.getByRole('button', { name: /Add Attribute/i }).click();
     await page.waitForTimeout(400);
 
-    const valuesItem = page.locator('.ant-form-item').filter({ hasText: 'Dropdown Options' });
-    // default dataType = Text → hidden
-    await expect(valuesItem).toHaveCount(0);
+    await expect(page.locator('#options')).toHaveCount(0);
 
     const dtItem = page.locator('.ant-form-item').filter({ hasText: 'Data Type' }).first();
-    await antSelect(page, dtItem.locator('.ant-select').first(), 'Dropdown');
-    await expect(valuesItem.first()).toBeVisible();
-
-    await antSelect(page, dtItem.locator('.ant-select').first(), 'Number');
-    await expect(valuesItem).toHaveCount(0);
-
-    await antSelect(page, dtItem.locator('.ant-select').first(), 'Multi-Select');
-    await expect(valuesItem.first()).toBeVisible();
+    await dtItem.locator('.ant-select').first().click();
+    const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last();
+    await dropdown.waitFor({ state: 'visible', timeout: 5000 });
+    for (const label of ['Dropdown', 'Multi-Select']) {
+      await expect(dropdown.locator('.ant-select-item-option-disabled').filter({ hasText: label })).toHaveCount(1);
+    }
+    await expect(dropdown.locator('.ant-select-item-option-disabled').filter({ hasText: 'Number' })).toHaveCount(0);
   });
 
-  test('create Text attribute and Dropdown attribute with tag values', async ({ page }) => {
+  test('create Text attribute and Number attribute', async ({ page }) => {
     const textAttr = `E2E Attr ${STAMP()}`;
     await createAttribute(page, textAttr); // default Text
     await expect(page.locator('.ant-table-row').filter({ hasText: textAttr })).toBeVisible();
 
-    const ddAttr = `E2E DD Attr ${STAMP()}`;
-    await createAttribute(page, ddAttr, 'Dropdown', ['Small', 'Medium', 'Large']);
-    const row = page.locator('.ant-table-row').filter({ hasText: ddAttr });
+    const numAttr = `E2E Num Attr ${STAMP()}`;
+    await createAttribute(page, numAttr, 'Number');
+    const row = page.locator('.ant-table-row').filter({ hasText: numAttr });
     await expect(row).toBeVisible();
-    await expect(row.locator('.ant-tag')).toContainText(/Dropdown/i);
+    await expect(row.locator('.ant-tag')).toContainText(/Number/i);
   });
 
   test('duplicate attribute name is blocked client-side', async ({ page }) => {

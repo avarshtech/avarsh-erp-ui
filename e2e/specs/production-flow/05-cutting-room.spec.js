@@ -40,18 +40,23 @@ test.describe('Production flow — cutting room', () => {
   test('Fabric In: the rolls stores issued are received on the Cut PO', async ({ api, authedPage, consoleGuard }) => {
     const { data: pending } = await api.get(`/cutting/cut-pos/${ctx.cutPo.id}/pending-rolls`);
     expect(pending.length).toBeGreaterThanOrEqual(2);
+    // Longer than a fabric type may be: it is the roll's description, and must be received as it is
+    expect(pending[0].fabricDescription.length).toBeGreaterThan(100);
 
     await cutting(authedPage, 'fabric-in');
     await authedPage.getByRole('button', { name: /New Fabric Receipt/ }).click();
     const drawer = openDrawer(authedPage);
     await chooseLabelled(authedPage, 'Cut PO #', ctx.no, drawer);
     for (const roll of pending) await expect(drawer.locator('.ant-table-row', { hasText: roll.rollNo })).toBeVisible();
+    // Received two days back: a relaxation may not start before its receipt date, and needs 24 h to release.
+    await typeDate(authedPage, labelled(authedPage, 'Date', drawer), dateTimeAgo(48).slice(0, 11));
     await labelled(authedPage, 'Received By', drawer).locator('input').fill('E2E Storekeeper');
     const receipt = await responseOf(authedPage, 'POST', /\/cutting\/fabric-receipts$/,
       () => drawer.getByRole('button', { name: /Save Receipt/ }).click());
     await successToast(authedPage, /Fabric receipt saved/);
     expect(receipt.status).toBe('RECEIVED');
     expect(receipt.rolls.filter((r) => r.received)).toHaveLength(pending.length);
+    expect(receipt.rolls.map((r) => r.fabricDescription)).toEqual(pending.map((r) => r.fabricDescription));
     ctx.receipt = receipt;
     await expect(activePane(authedPage).locator('.ant-table-row', { hasText: receipt.receiptNo })).toBeVisible();
     expect(consoleGuard).toEqual([]);
@@ -263,10 +268,12 @@ test.describe('Production flow — cutting room', () => {
     await responseOf(authedPage, 'PUT', /\/cutting\/reconciliation\/\d+\/end-bits$/, () => reusable.click());
     await expect(reusable).toBeChecked();
 
-    await row.getByRole('button', { name: /Return End-Bit \(1\.500 kg\)/ }).click();
+    // Quantities carry the unit the Cut PO's rolls are measured in (kg for knits, metres for wovens)
+    const unit = (before.uom || 'kg').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await row.getByRole('button', { name: new RegExp(`Return End-Bit \\(1\\.500 ${unit}\\)`) }).click();
     await responseOf(authedPage, 'POST', /\/cutting\/reconciliation\/\d+\/returns$/,
       () => authedPage.locator('.ant-modal-confirm').getByRole('button', { name: /Return to Inventory/ }).click());
-    await successToast(authedPage, /1\.500 kg returned to fabric inventory/);
+    await successToast(authedPage, new RegExp(`1\\.500 ${unit} returned to fabric inventory`));
 
     // The end-bit is booked back under a Fabric Return Note, shown against the roll
     const { data: after } = await api.get(`/cutting/reconciliation/${ctx.cutPo.id}`);

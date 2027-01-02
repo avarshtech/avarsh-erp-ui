@@ -3,13 +3,19 @@ import { App, Drawer, Button, Space, Table, InputNumber, Input } from 'antd';
 import dayjs from 'dayjs';
 import { FormSelect } from '../../../components/form';
 import useCuttingMasters from '../../../hooks/useCuttingMasters';
-import { saveProcessReturn } from '../../../services/production/cuttingService';
+import useServerPicker from '../../../hooks/useServerPicker';
+import { saveProcessReturn, listPanelIssues, PICKER_SIZE } from '../../../services/production/cuttingService';
+import { openSavePrintWindow, printSaved } from './printSaved';
+
+// The newest panel issues, then the server's matches for a Panel PO number or process typed; only those
+// with panels still out are offered.
+const fetchIssues = (search) => listPanelIssues({ search, size: PICKER_SIZE });
 
 /**
  * FR-10 — Receive from Vendor: processed panels back, good or rejected — both close the line (D6) and an
  * in-house issue posts them to its Cut Panel PO. Whatever is still short needs a reason.
  */
-const ProcessReturnDrawer = ({ open, issues, onClose, onSaved }) => {
+const ProcessReturnDrawer = ({ open, onClose, onSaved }) => {
   const { message } = App.useApp();
   const [panelIssueId, setPanelIssueId] = useState(null);
   const [vendorDcNo, setVendorDcNo] = useState('');
@@ -19,6 +25,8 @@ const ProcessReturnDrawer = ({ open, issues, onClose, onSaved }) => {
   const shortfallReasons = options('RETURN_SHORTFALL_REASON');
   const [saving, setSaving] = useState(false);
 
+  const picker = useServerPicker(fetchIssues);
+  const issues = picker.rows;
   const openIssues = useMemo(() => issues.filter((i) => i.status !== 'FULLY_RETURNED'), [issues]);
   const issue = useMemo(() => issues.find((i) => i.id === panelIssueId), [issues, panelIssueId]);
 
@@ -86,6 +94,10 @@ const ProcessReturnDrawer = ({ open, issues, onClose, onSaved }) => {
     const rows = lines.filter(entered);
     if (!rows.length) return message.warning('Enter the good or rejected quantity for at least one panel');
     if (rows.some((l) => shortOf(l) > 0 && !l.shortfallReason)) return message.error('Every shortfall needs a reason (Lost / Damaged / Retained / Pending)');
+    const printWindow = openSavePrintWindow('Preparing the receipt…');
+    // The receipt names the colours and reasons the screen showed: the saved return carries codes and no colour
+    const colourOf = (lineId) => lines.find((l) => l.panelIssueLineId === lineId)?.color;
+    const reasonLabel = (code) => shortfallReasons.find((o) => o.value === code)?.label;
     setSaving(true);
     try {
       const saved = await saveProcessReturn({
@@ -94,8 +106,13 @@ const ProcessReturnDrawer = ({ open, issues, onClose, onSaved }) => {
       });
       message.success(`${saved.returnDcNo} saved — returned panels go to Panel Check before bundling`);
       setLines([]); setPanelIssueId(null); setVendorDcNo(''); setDcMissing(false);
+      picker.refresh(); // the issue just received from may now be closed
       onSaved();
+      if (!await printSaved(printWindow, (prints, org) => prints.processReceiptHtml({ ret: saved, issue, org, colourOf, reasonLabel }))) {
+        message.warning(`${saved.returnDcNo} is saved, but its receipt did not print.`);
+      }
     } catch {
+      printWindow?.close();
       // the API's own message has been shown
     } finally { setSaving(false); }
   };
@@ -119,6 +136,8 @@ const ProcessReturnDrawer = ({ open, issues, onClose, onSaved }) => {
               value: i.id,
               label: [i.panelPoNo, i.processName, i.cuttingPoNo, i.jobWorkPoNo].filter(Boolean).join(' · '),
             }))}
+            notFoundContent={picker.loading ? 'Loading panel issues…' : 'No panel issue with panels still out matches'}
+            onSearch={picker.onSearch} onOpenChange={picker.onOpenChange}
             onChange={(id) => handleIssueSelect(id, issues)} />
         </div>
         <div>

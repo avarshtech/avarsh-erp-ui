@@ -22,7 +22,7 @@ import {
   Segmented,
   Image,
 } from 'antd';
-import { numericInputProps, formattedIdKeyDown } from '../../utils/inputHelpers';
+import { numericInputProps, formattedIdKeyDown, formatPrefixedId } from '../../utils/inputHelpers';
 import {
   DeleteOutlined,
   LoadingOutlined,
@@ -32,12 +32,16 @@ import {
   WarningOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { listPath } from '../../utils/listMemory';
+import { toastUnlessHandled } from '../../utils/apiError';
+import { showValidationErrors } from '../../utils/showValidationErrors';
+import { formatAmount } from '../../utils/formatters';
 import { useTheme } from '../../context/ThemeContext';
 import useUnsavedChanges from '../../hooks/useUnsavedChanges';
+import useBusyAction from '../../hooks/useBusyAction';
 import { hasPermission } from '../../utils/permissions';
-import { createBom, updateBom, getBomById, releaseBom, reopenBom } from '../../services/bom/bomService';
+import { createBom, updateBom, getBomById, getBomByOrderNo, releaseBom, reopenBom } from '../../services/bom/bomService';
 import { getActiveProcesses } from '../../services/master/processService';
 import { getOrderByOrderNo, getRecentOrders } from '../../services/orders/orderService';
 import { searchItems, getItemMetaData, getItemsByIds } from '../../services/master/itemService';
@@ -45,13 +49,24 @@ import { getActiveParts } from '../../services/master/partsService';
 import { uploadFile, deleteFile, downloadFileAsBlob, getFilesByEntity } from '../../services/core/fileService';
 import {
   BOM_STATUS,
+  EDITABLE_STATUSES,
   QTY_CALC_BASIS,
   CONSUMPTION_MODE,
   CONSUMPTION_MODE_OPTIONS,
   calcLinePurchaseQty,
+  variantWidthInches,
   calcTrimsTotal,
   buildOrderQtyGrid,
   calcMatrixTotal,
+  colorMatchesPartial,
+  pickOrderColor,
+  pruneProcessAllowances,
+  allowanceDialogRows,
+  savedProcessNames,
+  resolveLineProcesses,
+  toLineConsumptionUnit,
+  purchaseTotalsByUom,
+  formatPurchaseTotals,
 } from '../../utils/bomConstants';
 import { conversionApplies, convertToPrimary, formatConversionLabel } from '../../utils/uomConversions';
 import ProcessAllowanceModal from './ProcessAllowanceModal';
@@ -62,6 +77,9 @@ import { ActionButton, DeleteConfirm, SectionAddButton } from '../../components/
 import { FormSection } from '../../components/form';
 import RecentSuggestionsButton from '../../components/RecentSuggestionsButton';
 import PageHeader from '../../components/PageHeader';
+import BomTemplatePanel from './template/BomTemplatePanel';
+import useBomTemplate from './template/useBomTemplate';
+import { isBlankLine, sectionCategory, shortNames, unchosenComponents } from './template/bomTemplate';
 
 const { Title, Text } = Typography;
 const { TextArea } = Input;
@@ -100,7 +118,6 @@ const createEmptyLine = () => ({
   processes: [],
   processAllowances: [],
   totalQty: null,
-  cadPreviewUrl: null,
   _cadFileId: null,
   isPoGenerated: false,
   remarks: '',
@@ -113,6 +130,31 @@ const createEmptyLine = () => ({
  */
 const SAVED_BASE_QTY = '__saved_base_qty__';
 
+// Fields to reset when the line's hierarchy changes (everything downstream of the item): the
+// previous item's variant identity, saved base quantity and CAD marker go too, and a marker
+// already saved is queued for deletion on save (uploadStagedCadFiles).
+const resetItemFields = (line) => ({
+  itemId: null, itemName: '', itemCode: '',
+  variants: {}, variantId: null, variantCode: '', variantName: '', availableVariants: [],
+  primaryUom: '', secondaryUom: '', uom: '', uomConversionFactor: null, purchaseUom: '',
+  consumptionPerGarment: null, colorInvalid: false,
+  _savedBaseQty: null, overrideBaseQty: null, overrideBaseQtyColor: null,
+  partsName: '', processes: [], processAllowances: [],
+  consumptionMode: 'SIMPLE', consumptionMatrix: null, variantMapping: null,
+  _cadFileId: null, _cadFileName: null, _cadStagedFile: null,
+  _cadToDelete: line?._cadFileId || line?._cadToDelete || null,
+});
+
+// A Size-wise line keeps its consumption matrix when its variant is cleared or changed: the
+// matrix holds consumption per colour × size of the garment, not per variant.
+const matrixAfterVariantChange = (line) => (line?.consumptionMode === CONSUMPTION_MODE.SIZE_WISE
+  ? {}
+  : { consumptionMatrix: null, variantMapping: null });
+
+// An icon-only text button that keeps the bare icon's footprint in the dense line grid, while
+// being reachable by Tab and pressed with Enter or Space (an antd icon alone is not).
+const ICON_BUTTON_STYLE = { padding: 0, width: 'auto', minWidth: 0, height: 'auto', lineHeight: 1, flexShrink: 0 };
+
 /** Check if a BOM line's category is Fabric */
 const isFabricCategory = (line) => (line?.categoryName || '').toLowerCase().includes('fabric');
 
@@ -122,33 +164,8 @@ const isTrimCategory = (line) => (line?.categoryName || '').toLowerCase().includ
 /** Check if a BOM line's category is applicable for BOM (only Fabric & Trims) */
 const isBomApplicableCategory = (line) => isFabricCategory(line) || isTrimCategory(line);
 
-/** Auto-format order number: user types after "SG/" prefix, auto-inserts - and / */
-const formatOrderNo = (raw, prev = '') => {
-  const prefix = 'SG/';
-  if (!raw || raw.length < prefix.length) return prefix;
-  const isDeleting = raw.length < prev.length;
-  if (isDeleting && raw.length <= prefix.length) return prefix;
-  let digits = raw.slice(prefix.length).replace(/[^0-9]/g, '');
-  // When deleting and the removed char was a separator (- or /),
-  // also remove the digit before it so backspace feels natural
-  if (isDeleting && prev.length > prefix.length) {
-    const removedChar = prev[raw.length];
-    if (removedChar === '-' || removedChar === '/') {
-      digits = digits.slice(0, -1);
-    }
-  }
-  let result = prefix;
-  for (let i = 0; i < digits.length; i++) {
-    if (i === 2) result += '-';
-    if (i === 4) result += '/';
-    result += digits[i];
-  }
-  if (!isDeleting) {
-    if (digits.length === 2 && !result.endsWith('-')) result += '-';
-    if (digits.length === 4 && !result.endsWith('/')) result += '/';
-  }
-  return result;
-};
+/** formatOrderNo: the shared prefixed-id mask (utils/inputHelpers). */
+const formatOrderNo = (raw, prev = '') => formatPrefixedId(raw, prev, 'SG/');
 
 /**
  * Format variants object { GSM: '180', W: '58"' } as array of strings ["GSM:180", "W:58\""]
@@ -166,10 +183,8 @@ const BOMForm = () => {
   const { message, modal } = App.useApp();
   const navigate = useNavigate();
   const { id } = useParams();
-  const location = useLocation();
   const isEdit = Boolean(id);
   const { isDarkMode } = useTheme();
-  const bomFromState = location.state?.bomData;
 
   // ── Unsaved changes guard ────────────────────────────────────────
   const [isDirty, setIsDirty] = useState(false);
@@ -177,8 +192,8 @@ const BOMForm = () => {
 
   // ── Page-level state ─────────────────────────────────────────────
   const [loading, setLoading] = useState(isEdit);
-  const [savingDraft, setSavingDraft] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  // Save Draft and Create / Update BOM: the one running spins, the other is disabled until it settles.
+  const { busy, setBusy, busyProps } = useBusyAction();
   const [entityVersion, setEntityVersion] = useState(null);
   const [bomStatus, setBomStatus] = useState(null);
 
@@ -231,10 +246,15 @@ const BOMForm = () => {
     });
     return sizeOrder;
   }, [orderLineSummary]);
+  // The order's quantity per colour and size: built once per order, not per line on every render.
+  const orderQtyGrid = useMemo(() => buildOrderQtyGrid(orderLineSummary), [orderLineSummary]);
   const [remarks, setRemarks] = useState('');
 
   // ── Section B: BOM Lines ─────────────────────────────────────────
   const [lines, setLines] = useState([createEmptyLine()]);
+  // The generic template's choices (BOM CR): component code → Available (true) / Not available
+  // (false). A new BOM starts with none chosen; a BOM saved before the template has null and no panel.
+  const [templateSelections, setTemplateSelections] = useState(isEdit ? null : {});
 
   // ── Dropdown options (fetched from APIs) ─────────────────────────
   const [metaData, setMetaData] = useState([]);  // category → subCategory → itemType hierarchy
@@ -264,12 +284,6 @@ const BOMForm = () => {
   // ── Resizable variant column ────────────────────────────────────
   const [variantColWidth, setVariantColWidth] = useState(300);
   const variantColWidthRef = useRef(300);
-
-  // ── Buyer PO picker (when color exists in multiple order lines) ──
-  const [buyerPoPickerOpen, setBuyerPoPickerOpen] = useState(false);
-  const [buyerPoPickerLineKey, setBuyerPoPickerLineKey] = useState(null);
-  const [buyerPoPickerOptions, setBuyerPoPickerOptions] = useState([]); // [{ buyerPoNo, qty }]
-  const [pendingProcessData, setPendingProcessData] = useState(null); // stashed data to open allowance after PO pick
 
   // ── AI Consumption Calculator Modal ────────────────────────────
   const [consumptionModalOpen, setConsumptionModalOpen] = useState(false);
@@ -310,6 +324,8 @@ const BOMForm = () => {
   // ==================== LOAD EXISTING BOM (Edit Mode) ====================
 
   const bomFetchedRef = useRef(false);
+  // The order quantity the BOM was saved with, to tell when the order has been amended since.
+  const savedOrderQtyRef = useRef(null);
   useEffect(() => {
     if (!isEdit) return;
     if (bomFetchedRef.current) return;
@@ -317,8 +333,9 @@ const BOMForm = () => {
     const loadBom = async () => {
       setLoading(true);
       try {
-        // Use location state if lines available, otherwise fetch from API (direct URL access)
-        const bom = bomFromState?.lines?.length > 0 ? bomFromState : await getBomById(id);
+        // Always from the API: the list's row in history state can be older than the record (and
+        // survives F5), so editing it would save a stale version.
+        const bom = await getBomById(id);
 
         // Set header fields from BOM
         setBomStatus(bom.status || null);
@@ -333,7 +350,9 @@ const BOMForm = () => {
         setMaterial(bom.material || '');
         setBuyerName(bom.buyerName || '');
         setOrderQty(bom.orderQty);
+        savedOrderQtyRef.current = bom.orderQty;
         setRemarks(bom.remarks || '');
+        setTemplateSelections(bom.templateSelections ?? null);
 
         if (bom.lines?.length > 0) {
           // Step 1: Map lines from BOM response
@@ -375,16 +394,18 @@ const BOMForm = () => {
               consumptionPerGarment: l.consumptionPerGarment,
               processes: Array.isArray(l.processes) ? l.processes.map((p) => (typeof p === 'object' ? p.id : p)) : [],
               processAllowances: l.processAllowances || [],
+              // Names of the saved processes, so a since-retired one keeps its label and its allowance.
+              _processNames: savedProcessNames(l.processes, l.processAllowances),
               qtyCalcBasis: l.qtyCalcBasis || 'TOTAL',
               consumptionMode: l.consumptionMode || 'SIMPLE',
               consumptionMatrix: l.consumptionMatrix || null,
               variantMapping: l.variantMapping || null,
               totalQty: l.totalQty,
               _savedBaseQty: l.baseQty || null,
-              cadPreviewUrl: null,
               _cadFileId: null,
               isPoGenerated: l.isPoGenerated || false,
               remarks: l.remarks || '',
+              templateComponent: l.templateComponent || null,
             };
           });
           // Step 2: Bulk fetch item details (variants, UOM, itemTypeId) before rendering
@@ -406,9 +427,11 @@ const BOMForm = () => {
                   primaryUomId: item.uomId ?? null,
                   secondaryUom: item.secondaryUomSymbol || '',
                   secondaryUomId: item.secondaryUomId ?? null,
-                  // Editable lines follow the item master's current factor; the saved
-                  // snapshot only survives on locked (PO-generated) lines.
-                  uomConversionFactor: item.uomConversionFactor ?? line.uomConversionFactor ?? null,
+                  // Editable lines follow the item master's current factor; a locked (PO-generated)
+                  // line keeps its saved snapshot, so its figures still match the PO raised from it.
+                  uomConversionFactor: line.isPoGenerated
+                    ? line.uomConversionFactor
+                    : (item.uomConversionFactor ?? line.uomConversionFactor ?? null),
                   itemTypeId: line.itemTypeId || item.itemTypeId || null,
                 };
               });
@@ -419,25 +442,29 @@ const BOMForm = () => {
 
           setLines(mappedLines);
 
-          // Load CAD files for fabric lines only (async, non-blocking — doesn't block skeleton)
+          // Look up each fabric line's CAD marker (async, non-blocking — doesn't block skeleton).
+          // Only the file's metadata is needed for the tick and its name; the file is not downloaded.
           const linesWithId = mappedLines.filter((l) => l.id && isFabricCategory(l));
           for (const l of linesWithId) {
-            getFilesByEntity('BOM_LINE', l.id)
+            getFilesByEntity('BOM_LINE', l.id, { silent: true })
               .then((files) => {
                 const cadFile = (files?.data || files || []).find((f) => f.fileCategory === 'CAD_MARKER');
                 if (!cadFile) return;
-                return downloadFileAsBlob(cadFile.fileId).then((blob) => {
-                  const url = URL.createObjectURL(blob);
-                  setLines((prev) => prev.map((line) =>
-                    line.id === l.id ? { ...line, cadPreviewUrl: url, _cadFileId: cadFile.fileId, _cadFileName: cadFile.originalFilename } : line,
-                  ));
-                });
+                setLines((prev) => prev.map((line) => {
+                  if (line.id !== l.id) return line;
+                  // A replacement was staged (or the item changed) before this answer arrived: the
+                  // saved marker is not shown again, only queued for deletion on save.
+                  if (line._cadStagedFile || line.itemId !== l.itemId) {
+                    return { ...line, _cadToDelete: line._cadToDelete || cadFile.fileId };
+                  }
+                  return { ...line, _cadFileId: cadFile.fileId, _cadFileName: cadFile.originalFilename };
+                }));
               })
               .catch(() => { /* CAD file unavailable */ });
           }
         }
-      } catch {
-        message.error('Failed to load BOM');
+      } catch (e) {
+        toastUnlessHandled(message, e, 'Failed to load BOM');
         navigate(listPath('/bom/list'));
       } finally {
         // Defer so React paints the form with populated values before hiding the skeleton
@@ -469,6 +496,15 @@ const BOMForm = () => {
         });
         setColors(allColors);
         setOrderLineSummary(lineSummary);
+        // Fabric lines read the live order (lineSummary); trims read orderQty, so it must follow
+        // an amended order too, or the trims PO comes out short.
+        const liveQty = Number(order.totalOrderQty) || 0;
+        const savedQty = Number(savedOrderQtyRef.current) || 0;
+        if (liveQty > 0 && liveQty !== savedQty) {
+          setOrderQty(liveQty);
+          setIsDirty(true);
+          message.info(`Order ${orderNo} now has ${liveQty.toLocaleString('en-IN')} pcs (this BOM was saved with ${savedQty.toLocaleString('en-IN')}). Quantities are recalculated; save the BOM to keep them.`, 8);
+        }
       } catch {
         // Order summary unavailable — existing line values still work
       } finally {
@@ -476,11 +512,49 @@ const BOMForm = () => {
       }
     };
     loadOrderSummary();
-  }, [isEdit, orderNo]);
+  }, [isEdit, orderNo, message]);
 
   // ==================== ORDER NO LOOKUP ====================
 
   const ORDER_NO_PATTERN = /^SG\/\d{2}-\d{2}\/\d{4,}$/;
+
+  /** Forgets the looked-up order, so nothing is built against an order the form did not accept. */
+  const clearOrder = () => {
+    setOrderId(null);
+    setOrderNo('');
+    setStyleNo('');
+    setGarmentName('');
+    setMaterial('');
+    setBuyerName('');
+    setColors([]);
+    setOrderLineSummary([]);
+    setOrderQty(null);
+    setSelectedStyleId(null);
+    loadStyleImage(null);
+  };
+
+  /**
+   * An order has one BOM (the API refuses a second at Create). Offers the existing one: opened
+   * for edit when the user may edit it, otherwise found in the BOM list.
+   */
+  const offerExistingBom = (existingOrderNo, bom) => {
+    const canOpen = hasPermission('bom', 'update') && EDITABLE_STATUSES.includes(bom.status);
+    modal.confirm({
+      title: `${existingOrderNo} already has a BOM`,
+      content: `An order can have only one BOM. ${canOpen ? 'Open it and make your changes there?' : 'Find it in the BOM list?'} What you entered on this page is not kept.`,
+      okText: canOpen ? 'Open BOM' : 'Show in BOM list',
+      cancelText: 'Stay here',
+      onOk: () => {
+        // The edit route reuses this form instance: start it clean before it loads the BOM.
+        setLines([createEmptyLine()]);
+        setRemarks('');
+        setIsDirty(false);
+        clearDirty();
+        if (canOpen) navigate(`/bom/edit/${bom.id}`, { replace: true });
+        else navigate(`/bom/list?q=${encodeURIComponent(existingOrderNo)}`);
+      },
+    });
+  };
 
   const handleOrderNoBlur = async (eOrVal) => {
     const val = (typeof eOrVal === 'string' ? eOrVal : eOrVal?.target?.value)?.trim();
@@ -492,6 +566,14 @@ const BOMForm = () => {
       if (order.status?.toUpperCase() !== 'CONFIRMED') {
         message.error('Order is not confirmed. Only confirmed orders can be used for BOM creation.');
         setOrderLoading(false);
+        return;
+      }
+
+      // A 404 here means the order has no BOM yet, the expected answer: asked silently.
+      const existing = await getBomByOrderNo(order.orderNo, { silent: true }).catch(() => null);
+      if (existing?.id) {
+        clearOrder();
+        offerExistingBom(order.orderNo, existing);
         return;
       }
 
@@ -540,17 +622,7 @@ const BOMForm = () => {
       setIsDirty(true);
     } catch {
       // Error toast is shown by the global interceptor with backend message
-      setOrderId(null);
-      setOrderNo('');
-      setStyleNo('');
-      setGarmentName('');
-      setMaterial('');
-      setBuyerName('');
-      setColors([]);
-      setOrderLineSummary([]);
-      setOrderQty(null);
-      setSelectedStyleId(null);
-      loadStyleImage(null);
+      clearOrder();
     } finally {
       setOrderLoading(false);
     }
@@ -564,11 +636,11 @@ const BOMForm = () => {
     if (!sId) { setStyleImageLoading(false); return; }
     setStyleImageLoading(true);
     try {
-      const files = await getFilesByEntity('STYLE', sId);
+      const files = await getFilesByEntity('STYLE', sId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       const img = (files || []).find((f) => ['IMAGE', 'PHOTO'].includes(f.fileCategory));
       if (!img) return;
-      const blob = await downloadFileAsBlob(img.fileId);
+      const blob = await downloadFileAsBlob(img.fileId, { silent: true });
       if (loadId !== imageLoadIdRef.current) return;
       setStyleImageUrl(URL.createObjectURL(blob));
     } catch {
@@ -631,7 +703,8 @@ const BOMForm = () => {
   const lineHasData = useCallback((lineKey) => {
     const line = lines.find((l) => l.key === lineKey);
     if (!line) return false;
-    return !!(line.consumptionPerGarment || line.partsName || (line.processes?.length > 0) || (line.processAllowances?.length > 0));
+    return !!(line.consumptionPerGarment || line.partsName || (line.processes?.length > 0) || (line.processAllowances?.length > 0)
+      || line._cadFileId || line._cadStagedFile);
   }, [lines]);
 
   /** Wrap a hierarchy change with confirmation if the line already has data */
@@ -639,7 +712,7 @@ const BOMForm = () => {
     if (lineHasData(lineKey)) {
       modal.confirm({
         title: 'Change will clear entered data',
-        content: 'Consumption, Parts, Process and Allowance data for this line will be lost. Continue?',
+        content: 'Consumption, Parts, Process, Allowance and CAD Marker data for this line will be lost. Continue?',
         okText: 'Yes, change',
         okType: 'danger',
         cancelText: 'Cancel',
@@ -650,15 +723,16 @@ const BOMForm = () => {
     }
   }, [lineHasData]);
 
-  // Fields to reset when hierarchy changes (downstream of item)
-  const resetItemFields = {
-    itemId: null, itemName: '', itemCode: '',
-    variants: {}, variantId: null, availableVariants: [],
-    primaryUom: '', secondaryUom: '', uom: '', uomConversionFactor: null, purchaseUom: '',
-    consumptionPerGarment: null, colorInvalid: false,
-    partsName: '', processes: [], processAllowances: [],
-    consumptionMode: 'SIMPLE', consumptionMatrix: null, variantMapping: null,
-  };
+  // Per line, a count of its hierarchy changes: an item lookup still running when the line's
+  // Category, Sub Category or Item Type changes again is outdated, and its answer is dropped.
+  const itemLookupRef = useRef({});
+
+  /** Applies a hierarchy change to the line and clears everything downstream of the item (resetItemFields). */
+  const resetLineItem = useCallback((lineKey, fields) => {
+    itemLookupRef.current[lineKey] = (itemLookupRef.current[lineKey] || 0) + 1;
+    setLines((prev) => prev.map((l) => (l.key === lineKey ? { ...l, ...resetItemFields(l), ...fields } : l)));
+    setIsDirty(true);
+  }, []);
 
   // Holds the latest populateLineFromItem so the earlier-defined handleItemTypeChange
   // can call it without a temporal-dead-zone reference.
@@ -673,17 +747,16 @@ const BOMForm = () => {
         if (catName && !isBomApplicableCategory(tempLine)) {
           message.warning('Only Fabric and Trims categories are applicable for BOM.');
         }
-        updateLineMulti(lineKey, {
+        resetLineItem(lineKey, {
           categoryId, categoryName: catName,
           subCategoryId: null, subCategoryName: '',
           itemTypeId: null, itemTypeName: '',
-          ...resetItemFields,
           qtyCalcBasis: 'TOTAL', // reset calc basis on category change
         });
       };
       confirmIfHasData(lineKey, doChange);
     },
-    [metaData, updateLineMulti, confirmIfHasData],
+    [metaData, resetLineItem, confirmIfHasData],
   );
 
   const handleSubCategoryChange = useCallback(
@@ -691,15 +764,14 @@ const BOMForm = () => {
       const doChange = () => {
         const cat = metaData.find((c) => c.id === categoryId);
         const sub = (cat?.subCategories || []).find((sc) => sc.id === subCategoryId);
-        updateLineMulti(lineKey, {
+        resetLineItem(lineKey, {
           subCategoryId, subCategoryName: sub?.name || '',
           itemTypeId: null, itemTypeName: '',
-          ...resetItemFields,
         });
       };
       confirmIfHasData(lineKey, doChange);
     },
-    [metaData, updateLineMulti, confirmIfHasData],
+    [metaData, resetLineItem, confirmIfHasData],
   );
 
   const handleItemTypeChange = useCallback(
@@ -708,14 +780,14 @@ const BOMForm = () => {
         const cat = metaData.find((c) => c.id === categoryId);
         const sub = (cat?.subCategories || []).find((sc) => sc.id === subCategoryId);
         const it = (sub?.itemTypes || []).find((t) => t.id === itemTypeId);
-        updateLineMulti(lineKey, {
-          itemTypeId, itemTypeName: it?.name || '',
-          ...resetItemFields,
-        });
+        resetLineItem(lineKey, { itemTypeId, itemTypeName: it?.name || '' });
+        const lookup = itemLookupRef.current[lineKey];
         // The Category + Sub-Category + Item Type combination uniquely identifies one item.
         // Resolve it and load its variants into the Variant dropdown.
         try {
           const res = await searchItems({ categoryId, subCategoryId, itemTypeId, page: 0, size: 1, isActive: true });
+          // The line's hierarchy changed while this ran: the newer choice's lookup decides.
+          if (itemLookupRef.current[lineKey] !== lookup) return;
           const payload = res?.data || res || {};
           const item = Array.isArray(payload) ? payload[0] : payload?.content?.[0];
           if (item) {
@@ -723,36 +795,17 @@ const BOMForm = () => {
           } else {
             message.warning('No item exists for this Category / Sub-Category / Item Type. Create it in Item Master first.');
           }
-        } catch {
-          message.error('Failed to load the item for the selected classifiers.');
+        } catch (e) {
+          if (itemLookupRef.current[lineKey] !== lookup) return;
+          toastUnlessHandled(message, e, 'Failed to load the item for the selected classifiers.');
         }
       };
       confirmIfHasData(lineKey, doChange);
     },
-    [metaData, updateLineMulti, confirmIfHasData, message],
+    [metaData, resetLineItem, confirmIfHasData, message],
   );
 
-  /**
-   * Partial color match: variant color "18-1655 TCX / Mars Red" should match
-   * order color "18-1655", "Mars Red", "Red", etc.
-   * Splits both on common separators (/ , -) and checks if any token from the
-   * order color appears in the variant color or vice-versa.
-   */
-  const colorMatchesPartial = useCallback((variantColor, orderColor) => {
-    if (!variantColor || !orderColor) return false;
-    const vc = variantColor.trim().toLowerCase();
-    const oc = orderColor.trim().toLowerCase();
-    // Exact match
-    if (vc === oc) return true;
-    // Direct substring containment
-    if (vc.includes(oc) || oc.includes(vc)) return true;
-    // Token-based: split variant on " / ", "/", " - " separators → check each token
-    const variantTokens = vc.split(/\s*[/]\s*/).map((t) => t.trim()).filter(Boolean);
-    const orderTokens = oc.split(/\s*[/]\s*/).map((t) => t.trim()).filter(Boolean);
-    return variantTokens.some((vt) =>
-      orderTokens.some((ot) => vt.includes(ot) || ot.includes(vt)),
-    );
-  }, []);
+  // Partial colour matching lives in utils/bomConstants (colorMatchesPartial, pickOrderColor).
 
   /**
    * Validate variant attributes against order data.
@@ -802,7 +855,7 @@ const BOMForm = () => {
         errorMsg: `${parts.join(' and ')} ${parts.length > 1 ? 'do' : 'does'} not match any order line values. Verify the variant attributes match the order data.`,
       };
     },
-    [orderLineSummary, colorMatchesPartial],
+    [orderLineSummary],
   );
 
   /** Check if a variant is already used in another BOM line */
@@ -876,15 +929,21 @@ const BOMForm = () => {
   // ── Variant selection (when item has multiple variants) ─────────
   const handleVariantSelect = useCallback(
     (lineKey, variantId) => {
+      const clearVariant = () => {
+        setLines((prev) => prev.map((l) => (l.key === lineKey
+          ? { ...l, variantId: null, variantCode: '', variantName: '', variants: {}, colorInvalid: false, overrideBaseQty: null, overrideBaseQtyColor: null, ...matrixAfterVariantChange(l) }
+          : l)));
+        setIsDirty(true);
+      };
       if (variantId === null) {
-        updateLineMulti(lineKey, { variantId: null, variantCode: '', variantName: '', variants: {}, colorInvalid: false, overrideBaseQty: null, overrideBaseQtyColor: null, consumptionMatrix: null, variantMapping: null });
+        clearVariant();
         return;
       }
       // Check duplicate
       if (isVariantDuplicate(variantId, lineKey)) {
         message.error({ content: 'This variant is already added to another BOM line. Please select a different variant.', key: 'variant-duplicate' });
         // Clear selection and keep dropdown open
-        updateLineMulti(lineKey, { variantId: null, variantCode: '', variantName: '', variants: {}, colorInvalid: false, overrideBaseQty: null, overrideBaseQtyColor: null, consumptionMatrix: null, variantMapping: null });
+        clearVariant();
         setVariantEditLineKey(lineKey);
         return;
       }
@@ -896,12 +955,12 @@ const BOMForm = () => {
         const { valid, errorMsg } = validateVariantInOrder(sorted, fabric);
         if (!valid) message.warning({ content: errorMsg, key: 'variant-validation' });
         return prev.map((l) =>
-          l.key === lineKey ? { ...l, variantId, variantCode: variant?.variantCode || '', variantName: variant?.variantName || '', variants: sorted, colorInvalid: !valid, overrideBaseQty: !valid ? l.overrideBaseQty : null, overrideBaseQtyColor: !valid ? l.overrideBaseQtyColor : null, consumptionMatrix: null, variantMapping: null } : l,
+          l.key === lineKey ? { ...l, variantId, variantCode: variant?.variantCode || '', variantName: variant?.variantName || '', variants: sorted, colorInvalid: !valid, overrideBaseQty: !valid ? l.overrideBaseQty : null, overrideBaseQtyColor: !valid ? l.overrideBaseQtyColor : null, ...matrixAfterVariantChange(l) } : l,
         );
       });
       setIsDirty(true);
     },
-    [validateVariantInOrder, updateLineMulti, isVariantDuplicate],
+    [validateVariantInOrder, isVariantDuplicate],
   );
 
   // ── Color-based quantity resolution ──────────────────────────────
@@ -923,7 +982,7 @@ const BOMForm = () => {
     return !orderLineSummary.some((ol) =>
       ol.colors.some((c) => c.name && colorMatchesPartial(color, c.name))
     );
-  }, [orderLineSummary, getVariantAttr, colorMatchesPartial]);
+  }, [orderLineSummary, getVariantAttr]);
 
   /**
    * Get garment quantity for a BOM line based on category (Fabric vs Trims).
@@ -935,7 +994,7 @@ const BOMForm = () => {
    *         Matches by the user-selected attribute(s): color, size, or color+size.
    *         SIMPLE mode: returns total order qty.
    *
-   * Returns { qty, needsPoPick, matchingLines }.
+   * Returns { qty }.
    */
   const getColorQty = useCallback(
     (line) => {
@@ -944,37 +1003,36 @@ const BOMForm = () => {
       if (fabric) {
         // ── FABRIC: always Total across all lines, match by color (partial) ──
         const color = getVariantAttr(line, 'color');
-        if (!color) return { qty: orderQty || 0, needsPoPick: false, matchingLines: [] };
+        if (!color) return { qty: orderQty || 0 };
 
         let totalColorQty = 0;
         orderLineSummary.forEach((ol) => {
-          const match = ol.colors.find((c) => c.name && colorMatchesPartial(color, c.name));
+          const match = pickOrderColor(ol.colors, color);
           if (match) totalColorQty += match.qty || 0;
         });
 
         // If color not found in order, use manual override or saved base qty
         if (totalColorQty === 0) {
           const override = line.overrideBaseQty || line._savedBaseQty;
-          if (override > 0) return { qty: Number(override), needsPoPick: false, matchingLines: [] };
+          if (override > 0) return { qty: Number(override) };
         }
-        return { qty: totalColorQty, needsPoPick: false, matchingLines: [] };
+        return { qty: totalColorQty };
       }
 
       // ── TRIMS (SIMPLE mode): use total order qty ──
       // Matrix modes are handled by computeMatrixTotalQty, not this function.
-      return { qty: orderQty || 0, needsPoPick: false, matchingLines: [] };
+      return { qty: orderQty || 0 };
     },
-    [orderLineSummary, orderQty, getVariantAttr, colorMatchesPartial],
+    [orderLineSummary, orderQty, getVariantAttr],
   );
 
   // Compute total qty for matrix modes (SIZE_WISE / VARIANT_PER_SIZE)
   const computeMatrixTotalQty = useCallback(
     (line) => {
       if (!line.consumptionMatrix) return 0;
-      const orderQtyGrid = buildOrderQtyGrid(orderLineSummary);
       return calcMatrixTotal(line.consumptionMatrix, orderQtyGrid);
     },
-    [orderLineSummary],
+    [orderQtyGrid],
   );
 
   // ── Process selection & allowance popup ────────────────────────
@@ -991,21 +1049,12 @@ const BOMForm = () => {
         const { qty: colorQty } = getColorQty(line);
         base = consumption * colorQty;
       }
-      const wVariant = line?.variants?.W || line?.variants?.Width || line?.variants?.width || 0;
-      const finWidth = Number(String(wVariant).replace(/[^0-9.]/g, '')) || 0;
+      const finWidth = variantWidthInches(line?.variants) ?? 0;
 
       setAllowanceLineKey(lineKey);
       setAllowanceIsFabric(isFabricCategory(line));
-      setAllowanceProcesses(
-        allSelectedProcesses.map((p) => ({
-          id: p.id,
-          processName: p.processName,
-          defaultShrinkageInches: p.defaultShrinkageInches ?? 0,
-          defaultProcessLossPercent: p.defaultProcessLossPercent ?? 0,
-          defaultRejectionPercent: p.defaultRejectionPercent ?? 0,
-          defaultShipmentAllowancePercent: p.defaultShipmentAllowancePercent ?? 0,
-        })),
-      );
+      // Processes already on the line keep their saved values; only the new one starts from the master.
+      setAllowanceProcesses(allowanceDialogRows(allSelectedProcesses, line?.processAllowances));
       setAllowanceFinishedWidth(finWidth);
       setAllowanceBaseQty(base);
       setAllowanceModalOpen(true);
@@ -1030,46 +1079,14 @@ const BOMForm = () => {
         const { qty: colorQty } = getColorQty(line);
         base = consumption * colorQty;
       }
-      const wVariant = line.variants?.W || line.variants?.Width || line.variants?.width || 0;
-      const finWidth = Number(String(wVariant).replace(/[^0-9.]/g, '')) || 0;
+      const finWidth = variantWidthInches(line.variants) ?? 0;
 
       setAllowanceLineKey(lineKey);
       setAllowanceIsFabric(isFabricCategory(line));
 
-      // Build process list from ALL currently selected processes,
-      // merging saved allowance values where available
-      const savedAllowanceMap = {};
-      (line.processAllowances || []).forEach((a) => { savedAllowanceMap[a.processId] = a; });
-
-      const allSelectedProcesses = (line.processes || [])
-        .map((pid) => processesList.find((p) => p.id === pid))
-        .filter(Boolean);
-
-      setAllowanceProcesses(
-        allSelectedProcesses.map((p) => {
-          const saved = savedAllowanceMap[p.id];
-          if (saved) {
-            return {
-              id: p.id,
-              processName: p.processName,
-              defaultShrinkageInches: saved.shrinkageInches ?? p.defaultShrinkageInches ?? 0,
-              defaultProcessLossPercent: saved.processLossPercent ?? p.defaultProcessLossPercent ?? 0,
-              defaultRejectionPercent: saved.rejectionPercent ?? p.defaultRejectionPercent ?? 0,
-              defaultShipmentAllowancePercent: saved.shipmentAllowancePercent ?? p.defaultShipmentAllowancePercent ?? 0,
-              sizeAllowances: saved.sizeAllowances || {},
-            };
-          }
-          return {
-            id: p.id,
-            processName: p.processName,
-            defaultShrinkageInches: p.defaultShrinkageInches ?? 0,
-            defaultProcessLossPercent: p.defaultProcessLossPercent ?? 0,
-            defaultRejectionPercent: p.defaultRejectionPercent ?? 0,
-            defaultShipmentAllowancePercent: p.defaultShipmentAllowancePercent ?? 0,
-            sizeAllowances: {},
-          };
-        }),
-      );
+      // Every selected process, retired ones included, with its saved allowance where it has one.
+      const allSelectedProcesses = resolveLineProcesses(line.processes, processesList, line._processNames);
+      setAllowanceProcesses(allowanceDialogRows(allSelectedProcesses, line.processAllowances));
       setAllowanceFinishedWidth(finWidth);
       setAllowanceBaseQty(base);
       setAllowanceModalOpen(true);
@@ -1081,67 +1098,23 @@ const BOMForm = () => {
     (lineKey, selectedProcessIds) => {
       const line = lines.find((l) => l.key === lineKey);
       const prevIds = line?.processes || [];
-      updateLine(lineKey, 'processes', selectedProcessIds);
+      const keptAllowances = pruneProcessAllowances(line?.processAllowances, selectedProcessIds);
+      if (keptAllowances.length !== (line?.processAllowances || []).length) {
+        updateLineMulti(lineKey, { processes: selectedProcessIds, processAllowances: keptAllowances });
+      } else {
+        updateLine(lineKey, 'processes', selectedProcessIds);
+      }
 
       const isAdding = selectedProcessIds.some((pid) => !prevIds.includes(pid));
-      const allSelectedProcesses = selectedProcessIds
-        .map((pid) => processesList.find((p) => p.id === pid))
-        .filter(Boolean);
+      const allSelectedProcesses = resolveLineProcesses(selectedProcessIds, processesList, line?._processNames);
 
       if (!isAdding || allSelectedProcesses.length === 0) return;
-
-      // Check if we need Buyer PO picker
-      const { needsPoPick, matchingLines } = getColorQty(line);
-
-      if (needsPoPick) {
-        // Stash data and show Buyer PO picker first
-        setBuyerPoPickerLineKey(lineKey);
-        setBuyerPoPickerOptions(matchingLines);
-        setPendingProcessData(allSelectedProcesses);
-        setBuyerPoPickerOpen(true);
-      } else {
-        openAllowanceDialog(lineKey, line, allSelectedProcesses);
-      }
+      // A multi-select keeps its dropdown open after a pick; left open, it sits over the row's buttons and under
+      // the allowance dialog, where Escape and clicks reach the wrong one. Leaving the field closes it first.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      openAllowanceDialog(lineKey, line, allSelectedProcesses);
     },
-    [lines, processesList, updateLine, getColorQty, openAllowanceDialog],
-  );
-
-  const handleBuyerPoPick = useCallback(
-    (buyerPoNo) => {
-      if (!buyerPoPickerLineKey) return;
-      // Set the selected PO on the line
-      updateLine(buyerPoPickerLineKey, 'selectedBuyerPoNo', buyerPoNo);
-      setBuyerPoPickerOpen(false);
-
-      // Now open the allowance dialog with the updated line
-      const line = lines.find((l) => l.key === buyerPoPickerLineKey);
-      if (line && pendingProcessData) {
-        // Compute with the selected PO's qty
-        const selectedMatch = buyerPoPickerOptions.find((m) => m.buyerPoNo === buyerPoNo);
-        const consumption = line.consumptionPerGarment || 0;
-        const base = consumption * (selectedMatch?.qty || 0);
-        const wVariant = line?.variants?.W || line?.variants?.Width || line?.variants?.width || 0;
-        const finWidth = Number(String(wVariant).replace(/[^0-9.]/g, '')) || 0;
-
-        setAllowanceLineKey(buyerPoPickerLineKey);
-        setAllowanceIsFabric(isFabricCategory(line));
-        setAllowanceProcesses(
-          pendingProcessData.map((p) => ({
-            id: p.id,
-            processName: p.processName,
-            defaultShrinkageInches: p.defaultShrinkageInches ?? 0,
-            defaultProcessLossPercent: p.defaultProcessLossPercent ?? 0,
-            defaultRejectionPercent: p.defaultRejectionPercent ?? 0,
-            defaultShipmentAllowancePercent: p.defaultShipmentAllowancePercent ?? 0,
-          })),
-        );
-        setAllowanceFinishedWidth(finWidth);
-        setAllowanceBaseQty(base);
-        setAllowanceModalOpen(true);
-      }
-      setPendingProcessData(null);
-    },
-    [buyerPoPickerLineKey, buyerPoPickerOptions, lines, pendingProcessData, updateLine],
+    [lines, processesList, updateLine, updateLineMulti, openAllowanceDialog],
   );
 
   const handleAllowanceApply = useCallback(
@@ -1170,6 +1143,44 @@ const BOMForm = () => {
     [],
   );
 
+  // ── Generic template (BOM CR) ───────────────────────────────────
+  const template = useBomTemplate(Boolean(templateSelections));
+  const templateShown = Boolean(templateSelections && orderId && template.components.length);
+  const componentByCode = useMemo(
+    () => new Map(template.components.map((c) => [c.code, c])),
+    [template.components],
+  );
+
+  const selectComponent = useCallback((code, value) => {
+    setTemplateSelections((prev) => ({ ...(prev || {}), [code]: value }));
+    setIsDirty(true);
+  }, []);
+
+  const selectRestOfTemplate = useCallback((value) => {
+    setTemplateSelections((prev) => {
+      const next = { ...(prev || {}) };
+      unchosenComponents(template.components, next).forEach((c) => { next[c.code] = value; });
+      return next;
+    });
+    setIsDirty(true);
+  }, [template.components]);
+
+  // An item for a component: the untouched first line takes it, otherwise a new line is added,
+  // already in the component's Fabric or Trims category
+  const addComponentItem = useCallback((component) => {
+    const category = sectionCategory(metaData, component.section);
+    const linked = {
+      templateComponent: component.code,
+      ...(category ? { categoryId: category.id, categoryName: category.name } : {}),
+    };
+    setLines((prev) => {
+      const blank = prev.findIndex(isBlankLine);
+      if (blank >= 0) return prev.map((l, i) => (i === blank ? { ...l, ...linked } : l));
+      return [...prev, { ...createEmptyLine(), ...linked }];
+    });
+    setIsDirty(true);
+  }, [metaData]);
+
   // ==================== TOTAL QTY CALCULATION ====================
 
   const computeTotalQty = useCallback(
@@ -1186,6 +1197,11 @@ const BOMForm = () => {
     },
     [getColorQty, computeMatrixTotalQty],
   );
+
+  // Each line's Total Qty, worked out once per change to the lines; the grid's cells and the
+  // summary read it here instead of recomputing it several times per line.
+  const lineTotals = useMemo(() => new Map(lines.map((l) => [l.key, computeTotalQty(l)])), [lines, computeTotalQty]);
+  const totalQtyOf = useCallback((line) => lineTotals.get(line.key) ?? computeTotalQty(line), [lineTotals, computeTotalQty]);
 
   // ==================== PROCESS OPTIONS ====================
 
@@ -1211,10 +1227,15 @@ const BOMForm = () => {
    */
   const getProcessOptionsForLine = useCallback((line) => {
     const matchCategory = isFabricCategory(line) ? 'fabric' : 'trims';
-    return allProcessOptions.filter(
+    const options = allProcessOptions.filter(
       (opt) => (opt.process.category || '').toLowerCase() === matchCategory,
     );
-  }, [allProcessOptions]);
+    // A selected process that is no longer offered (retired since the BOM was saved) keeps its name.
+    const missing = (line.processes || []).filter((pid) => !options.some((opt) => opt.value === pid));
+    if (missing.length === 0) return options;
+    return [...options, ...resolveLineProcesses(missing, processesList, line._processNames)
+      .map((p) => ({ value: p.id, label: p.processName }))];
+  }, [allProcessOptions, processesList]);
 
   // Backward-compat: flat list used in other places (allowance dialog, payload builder)
 
@@ -1236,12 +1257,23 @@ const BOMForm = () => {
       }
       return true;
     }).length;
-    const totalPurchaseQty = lines.reduce((sum, l) => {
-      const qty = calcLinePurchaseQty(l, computeTotalQty(l), buildOrderQtyGrid(orderLineSummary), allSizes);
-      return sum + (qty || 0);
-    }, 0);
+    // Totalled per unit, as the Purchase Qty column shows each line: in the purchase (primary)
+    // unit when a conversion applies, else in the consumption unit; lines it shows as "—" are left out.
+    const totalPurchaseQty = formatPurchaseTotals(purchaseTotalsByUom(lines.map((l) => {
+      const totalQty = totalQtyOf(l);
+      if (!totalQty || !(l.processAllowances || []).length) return null;
+      const qty = calcLinePurchaseQty(l, totalQty, orderQtyGrid, allSizes);
+      if (qty == null) return null;
+      return conversionApplies(l.primaryUomId, l.secondaryUomId, l.uomConversionFactor)
+        ? { qty: convertToPrimary(qty, l.uomConversionFactor), uom: l.primaryUom }
+        : { qty, uom: l.secondaryUom || l.primaryUom || l.uom };
+    })));
     return { total, fabricLines, trimLines, completedLines, totalPurchaseQty };
-  }, [lines, computeTotalQty, orderLineSummary, allSizes]);
+  }, [lines, totalQtyOf, orderQtyGrid, allSizes]);
+
+  // The line each dialog is open for, looked up once per render rather than once per prop.
+  const allowanceLine = useMemo(() => lines.find((l) => l.key === allowanceLineKey), [lines, allowanceLineKey]);
+  const matrixLine = useMemo(() => lines.find((l) => l.key === matrixDialogLineKey), [lines, matrixDialogLineKey]);
 
   // ==================== AI CONSUMPTION CALCULATOR ====================
 
@@ -1255,28 +1287,28 @@ const BOMForm = () => {
     setConsumptionModalOpen(true);
   }, []);
 
-  const handleConsumptionApply = useCallback(({ splitBySizes, consumption, consumptionPerSize }) => {
+  // The calculator always answers with one consumption per garment (an average when it worked per size).
+  const handleConsumptionApply = useCallback(({ consumption, uom }) => {
     if (!consumptionLineKey) return;
-    if (!splitBySizes) {
-      updateLine(consumptionLineKey, 'consumptionPerGarment', consumption);
-    } else {
-      const values = Object.values(consumptionPerSize || {});
-      if (values.length) {
-        const avg = Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10000) / 10000;
-        updateLine(consumptionLineKey, 'consumptionPerGarment', avg);
-        message.info(`Applied average consumption (${avg}) across ${values.length} sizes.`);
-      }
+    // The calculator answers in its own unit (kg for knits): restate it in the line's consumption unit.
+    const line = lines.find((l) => l.key === consumptionLineKey);
+    const lineUom = line?.uom || line?.secondaryUom || line?.primaryUom || '';
+    const { value, converted } = toLineConsumptionUnit(consumption, uom, lineUom);
+    if (!converted) {
+      message.warning(`AI calculated in ${String(uom).toUpperCase()} but this fabric is consumed in ${lineUom.toUpperCase()}. Check the value — it was applied as-is.`);
     }
+    updateLine(consumptionLineKey, 'consumptionPerGarment', value);
     setIsDirty(true);
-  }, [consumptionLineKey, updateLine]);
+  }, [consumptionLineKey, updateLine, lines]);
 
   // ==================== SAVE / SUBMIT ====================
 
   const buildPayload = (status) => {
     // Every figure below is computed from the line being mapped. Reading lines[idx] here took the
     // figures of a different line once a PO-generated line had been filtered out ahead of it (U028).
-    const cleanLines = lines.filter((l) => !l.isPoGenerated).map((line) => {
-      const { key, availableVariants, primaryUom, primaryUomId, secondaryUom, secondaryUomId, itemName: _in, categoryName: _cn, subCategoryName: _sn, itemTypeName: _itn, colorInvalid: _ci, overrideBaseQty: _obq, overrideBaseQtyColor: _obqc, _savedBaseQty, cadPreviewUrl: _cpu, _cadUploading, _cadFileName, _cadFileId, _cadStagedFile, _cadToDelete, variants: _v, categoryId: _cid, subCategoryId: _scid, isPoGenerated: _ipg, ...rest } = line;
+    // On a template BOM an untouched line is left out, so the first, empty line never blocks a save
+    const cleanLines = lines.filter((l) => !l.isPoGenerated && !(templateSelections && isBlankLine(l))).map((line) => {
+      const { key, availableVariants, primaryUom, primaryUomId, secondaryUom, secondaryUomId, itemName: _in, categoryName: _cn, subCategoryName: _sn, itemTypeName: _itn, colorInvalid: _ci, overrideBaseQty: _obq, overrideBaseQtyColor: _obqc, _savedBaseQty, _cadUploading, _cadFileName, _cadFileId, _cadStagedFile, _cadToDelete, variants: _v, categoryId: _cid, subCategoryId: _scid, isPoGenerated: _ipg, _processNames, ...rest } = line;
       return ({
       ...rest,
       // For VARIANT_PER_SIZE, clear variantId (variants come from variantMapping)
@@ -1296,7 +1328,7 @@ const BOMForm = () => {
         const qty = calcLinePurchaseQty(
           line,
           computeTotalQty(line),
-          buildOrderQtyGrid(orderLineSummary),
+          orderQtyGrid,
           allSizes
         ) ?? 0;
         const factor = line.uomConversionFactor;
@@ -1308,10 +1340,11 @@ const BOMForm = () => {
           purchaseQtyPrimary: applies ? convertToPrimary(qty, factor) : qty,
         };
       })(),
-      // Convert process IDs to objects for JSONB storage
+      // Convert process IDs to objects for JSONB storage; a retired process keeps the name it was loaded with.
       processes: (rest.processes || []).map((pid) => {
         const proc = processesList.find((p) => p.id === pid);
-        return proc ? { id: proc.id, processName: proc.processName } : { id: pid };
+        if (proc) return { id: proc.id, processName: proc.processName };
+        return _processNames?.[pid] ? { id: pid, processName: _processNames[pid] } : { id: pid };
       }),
     });
     });
@@ -1325,6 +1358,7 @@ const BOMForm = () => {
       status,
       remarks,
       lines: cleanLines,
+      templateSelections,
     };
   };
 
@@ -1348,15 +1382,23 @@ const BOMForm = () => {
       errors.push('Order number has not been verified — click outside the field or press Enter to look it up');
       return { valid: false, errors };
     }
-    if (lines.length === 0) {
+    // Create / Update BOM needs every template component marked; a draft does not
+    const unchosen = mode === 'submit' ? unchosenComponents(template.components, templateSelections) : [];
+    if (unchosen.length > 0) {
+      errors.push(`Mark every template component Available or Not available before ${isEdit ? 'Update' : 'Create'} BOM: ${unchosen.length} not chosen (${shortNames(unchosen)}).`);
+    }
+    // A template BOM may be saved as a draft before any item is added (BOM CR R3); its untouched
+    // lines are not saved, so they are not checked either
+    const skipBlank = (l) => Boolean(templateSelections) && isBlankLine(l);
+    if (lines.filter((l) => !skipBlank(l)).length === 0 && !(mode === 'draft' && templateSelections)) {
       errors.push('At least one BOM line is required.');
       return { valid: false, errors };
     }
 
-    // Build order qty grid once for matrix validation
-    const orderQtyGrid = buildOrderQtyGrid(orderLineSummary);
-
     lines.forEach((l, idx) => {
+      // A PO-locked line is neither sent nor editable, so it cannot block a save (an
+      // order change after the PO, e.g. a new size, would otherwise freeze the BOM).
+      if (l.isPoGenerated || skipBlank(l)) return;
       const n = idx + 1;
       const cMode = l.consumptionMode || 'SIMPLE';
       const isMatrixMode = cMode === CONSUMPTION_MODE.SIZE_WISE || cMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
@@ -1427,10 +1469,13 @@ const BOMForm = () => {
       // ── Process ──
       if (!l.processes?.length) errors.push(`Line ${n}: At least one process is required.`);
 
-      // ── Process Allowances (submit only) ──
-      if (mode === 'submit') {
-        if (!l.processAllowances?.length) {
-          errors.push(`Line ${n}: Process allowances are required for submission.`);
+      // ── Process Allowances (submit only) ── every selected process needs its entry
+      if (mode === 'submit' && l.processes?.length) {
+        const withAllowance = new Set((l.processAllowances || []).map((a) => a.processId));
+        const missing = resolveLineProcesses(l.processes, processesList, l._processNames)
+          .filter((p) => !withAllowance.has(p.id));
+        if (missing.length > 0) {
+          errors.push(`Line ${n}: Process allowances are required for submission (${missing.map((p) => p.processName).join(', ')}).`);
         }
       }
 
@@ -1492,16 +1537,20 @@ const BOMForm = () => {
       }
     });
 
-    // 3. Staged uploads for NEW lines (positional match against savedBom.lines).
-    const stagedNewLines = lines.filter((l) => !l.id && !l.isPoGenerated && l._cadStagedFile);
-    if (stagedNewLines.length > 0) {
+    // 3. Staged uploads for NEW lines (positional match against savedBom.lines). Every new line
+    //    in the payload is paired, in payload order, with the new saved lines; then only the
+    //    pairs whose local line holds a staged file upload. Pairing only the lines with a file
+    //    against every new saved line mismatched whenever a new line (any trims line) had none.
+    const newLocalLines = lines.filter((l) => !l.id && !l.isPoGenerated && !(templateSelections && isBlankLine(l)));
+    if (newLocalLines.some((l) => l._cadStagedFile)) {
       const newSavedLines = (savedBom?.lines || []).filter((sl) => sl.id && !priorLineIds.has(sl.id));
-      if (newSavedLines.length !== stagedNewLines.length) {
+      if (newSavedLines.length !== newLocalLines.length) {
         message.warning('CAD uploads for new lines skipped: saved BOM lines did not align with local state. Edit the BOM to retry.');
       } else {
-        for (let i = 0; i < stagedNewLines.length; i += 1) {
-          const localLine = stagedNewLines[i];
+        for (let i = 0; i < newLocalLines.length; i += 1) {
+          const localLine = newLocalLines[i];
           const savedLine = newSavedLines[i];
+          if (!localLine._cadStagedFile) continue;
           ops.push(
             uploadFile(localLine._cadStagedFile, {
               module: 'BOM',
@@ -1525,18 +1574,39 @@ const BOMForm = () => {
     }
   };
 
+  /**
+   * After an update succeeds, adopts its version and status at once, then moves the BOM to
+   * `target` with `transition` (release or reopen) unless it is already there. If that command
+   * fails the edits are still saved: the form keeps the new version, so a retry is not refused
+   * as a conflict, and says so. Returns the stored BOM, or null when the transition failed. The
+   * staged CAD files wait for the retry, whose save recreates the new lines they belong to.
+   */
+  const adoptThenTransition = async (saved, target, transition, savedButFailedText) => {
+    if (saved?.version != null) setEntityVersion(saved.version);
+    if (saved?.status) setBomStatus(saved.status);
+    if (saved.status === target) return saved;
+    try {
+      return await transition(id, saved.version);
+    } catch {
+      // The API's own error toast says why; this says what was kept.
+      message.warning(savedButFailedText);
+      return null;
+    }
+  };
+
   const handleSaveDraft = async () => {
+    if (busy) return;
     if (isEdit && !isDirty) {
       message.warning('No changes detected.');
       return;
     }
     const { valid, errors } = validateBom('draft');
     if (!valid) {
-      errors.forEach((e) => message.warning(e));
+      showValidationErrors({ message, modal }, errors);
       return;
     }
 
-    setSavingDraft(true);
+    setBusy('draft');
     try {
       const priorLineIds = new Set(lines.filter((l) => l.id).map((l) => l.id));
       let saved;
@@ -1545,7 +1615,9 @@ const BOMForm = () => {
         // The save keeps the BOM's status; one that is not a draft is reopened by its own command,
         // sent the version the save answered
         saved = await updateBom(id, buildPayload(bomStatus));
-        stored = saved.status === BOM_STATUS.DRAFT ? saved : await reopenBom(id, saved.version);
+        stored = await adoptThenTransition(saved, BOM_STATUS.DRAFT, reopenBom,
+          'BOM saved, but it could not be moved back to draft. Click Save Draft again to retry.');
+        if (!stored) return;
         message.success('BOM saved as draft');
       } else {
         saved = await createBom(buildPayload(BOM_STATUS.DRAFT));
@@ -1557,25 +1629,26 @@ const BOMForm = () => {
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/bom/list'));
-    } catch {
-      message.error('Failed to save BOM');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Failed to save BOM');
     } finally {
-      setSavingDraft(false);
+      setBusy(null);
     }
   };
 
   const handleSubmit = async () => {
+    if (busy) return;
     if (isEdit && !isDirty && bomStatus !== BOM_STATUS.DRAFT) {
       message.warning('No changes detected.');
       return;
     }
     const { valid, errors } = validateBom('submit');
     if (!valid) {
-      errors.forEach((e) => message.warning(e));
+      showValidationErrors({ message, modal }, errors);
       return;
     }
 
-    setSubmitting(true);
+    setBusy('submit');
     try {
       const priorLineIds = new Set(lines.filter((l) => l.id).map((l) => l.id));
       let saved;
@@ -1584,7 +1657,9 @@ const BOMForm = () => {
         // The save keeps the BOM's status; the release command makes it CREATED, sent the version
         // the save answered. A new BOM is still created released.
         saved = await updateBom(id, buildPayload(bomStatus));
-        stored = saved.status === BOM_STATUS.CREATED ? saved : await releaseBom(id, saved.version);
+        stored = await adoptThenTransition(saved, BOM_STATUS.CREATED, releaseBom,
+          'BOM saved, but it could not be released. Click Update BOM again to retry.');
+        if (!stored) return;
         message.success('BOM updated successfully');
       } else {
         saved = await createBom(buildPayload(BOM_STATUS.CREATED));
@@ -1596,10 +1671,10 @@ const BOMForm = () => {
       setIsDirty(false);
       clearDirty();
       navigate(listPath('/bom/list'));
-    } catch {
-      message.error(isEdit ? 'Failed to update BOM' : 'Failed to create BOM');
+    } catch (e) {
+      toastUnlessHandled(message, e, isEdit ? 'Failed to update BOM' : 'Failed to create BOM');
     } finally {
-      setSubmitting(false);
+      setBusy(null);
     }
   };
 
@@ -1621,18 +1696,30 @@ const BOMForm = () => {
         title: 'Category',
         dataIndex: 'categoryId',
         width: 160,
-        render: (value, record) => (
-          <Select
-            placeholder={!orderId ? 'Enter order first' : 'Category'}
-            style={{ width: '100%' }}
-            size="small"
-            value={value || undefined}
-            onChange={(v) => handleCategoryChange(record.key, v)}
-            options={metaData.map((c) => ({ value: c.id, label: c.name }))}
-            showSearch={{ optionFilterProp: 'label' }}
-            disabled={!orderId}
-          />
-        ),
+        render: (value, record) => {
+          // A line added for a template component names it under its category
+          const component = record.templateComponent ? componentByCode.get(record.templateComponent) : null;
+          return (
+            <>
+              <Select
+                id={`bom-${record.key}-category`}
+                placeholder={!orderId ? 'Enter order first' : 'Category'}
+                style={{ width: '100%' }}
+                size="small"
+                value={value || undefined}
+                onChange={(v) => handleCategoryChange(record.key, v)}
+                options={metaData.map((c) => ({ value: c.id, label: c.name }))}
+                showSearch={{ optionFilterProp: 'label' }}
+                disabled={!orderId || record.isPoGenerated}
+              />
+              {record.templateComponent && (
+                <Tag color="geekblue" style={{ marginTop: 4, marginInlineEnd: 0 }} data-testid="bom-line-component">
+                  {component?.name || record.templateComponent}
+                </Tag>
+              )}
+            </>
+          );
+        },
       },
       // 3. Sub Category
       {
@@ -1645,6 +1732,7 @@ const BOMForm = () => {
           return (
             <Tooltip title={notApplicable ? 'Only Fabric and Trims categories are applicable for BOM' : undefined}>
               <Select
+                id={`bom-${record.key}-subcategory`}
                 placeholder={notApplicable ? 'N/A' : 'Sub Category'}
                 style={{ width: '100%' }}
                 size="small"
@@ -1652,7 +1740,7 @@ const BOMForm = () => {
                 onChange={(v) => handleSubCategoryChange(record.key, v, record.categoryId)}
                 options={opts.map((sc) => ({ value: sc.id, label: sc.name }))}
                 showSearch={{ optionFilterProp: 'label' }}
-                disabled={!record.categoryId || notApplicable}
+                disabled={!record.categoryId || notApplicable || record.isPoGenerated}
                 status={notApplicable ? 'error' : undefined}
               />
             </Tooltip>
@@ -1668,6 +1756,7 @@ const BOMForm = () => {
           const opts = getItemTypesForSubCategory(record.categoryId, record.subCategoryId);
           return (
             <Select
+              id={`bom-${record.key}-itemtype`}
               placeholder="Item Type"
               style={{ width: '100%' }}
               size="small"
@@ -1675,7 +1764,7 @@ const BOMForm = () => {
               onChange={(v) => handleItemTypeChange(record.key, v, record.categoryId, record.subCategoryId)}
               options={opts.map((it) => ({ value: it.id, label: it.name }))}
               showSearch={{ optionFilterProp: 'label' }}
-              disabled={!record.subCategoryId}
+              disabled={!record.subCategoryId || record.isPoGenerated}
             />
           );
         },
@@ -1770,6 +1859,7 @@ const BOMForm = () => {
                     )}
                     className="bom-consumption-mode-toggle"
                     block={false}
+                    disabled={record.isPoGenerated}
                     onChange={(v) => {
                       const updates = { consumptionMode: v };
                       if (v === CONSUMPTION_MODE.VARIANT_PER_SIZE) {
@@ -1804,9 +1894,11 @@ const BOMForm = () => {
                 </Tooltip>
                 {showVariantDropdown && variants.length > 1 && !record.variantId && (
                   <Select
+                    id={`bom-${record.key}-variant`}
                     placeholder="Select variant"
                     style={{ width: '100%' }}
                     size="small"
+                    disabled={record.isPoGenerated}
                     value={record.variantId || undefined}
                     onChange={(v) => handleVariantSelect(record.key, v)}
                     showSearch={{ optionFilterProp: 'label' }}
@@ -1836,8 +1928,9 @@ const BOMForm = () => {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         {variants.length > 1 && (
                           <Tooltip title="Change variant">
-                            <EditOutlined
-                              style={{ fontSize: 11, color: 'var(--primary-color)', cursor: 'pointer' }}
+                            <Button
+                              type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
+                              icon={<EditOutlined style={{ fontSize: 11, color: 'var(--primary-color)' }} />}
                               onClick={() => { setVariantEditLineKey(record.key); handleVariantSelect(record.key, null); }}
                             />
                           </Tooltip>
@@ -1867,8 +1960,9 @@ const BOMForm = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {variants.length > 1 && (
                   <Tooltip title="Change variant">
-                    <EditOutlined
-                      style={{ fontSize: 13, color: 'var(--primary-color)', cursor: 'pointer', flexShrink: 0 }}
+                    <Button
+                      type="text" size="small" aria-label="Change variant" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
+                      icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                       onClick={() => {
                         setVariantEditLineKey(record.key);
                         handleVariantSelect(record.key, null);
@@ -1908,16 +2002,17 @@ const BOMForm = () => {
 
           if (isMatrix) {
             // Matrix mode: show total req (read-only) + UOM + edit icon
-            const total = computeTotalQty(record);
+            const total = totalQtyOf(record);
             return (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                 <Text style={{ fontSize: 12 }}>
-                  {total ? total.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
+                  {total ? formatAmount(total, { maxDecimals: 2 }) : '—'}
                   {consumptionUom ? <Text type="secondary" style={{ fontSize: 10, marginLeft: 3 }}>{consumptionUom}</Text> : null}
                 </Text>
                 <Tooltip title="Edit consumption matrix">
-                  <EditOutlined
-                    style={{ fontSize: 13, color: 'var(--primary-color)', cursor: 'pointer' }}
+                  <Button
+                    type="text" size="small" aria-label="Edit consumption matrix" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
+                    icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                     onClick={() => setMatrixDialogLineKey(record.key)}
                   />
                 </Tooltip>
@@ -1940,17 +2035,19 @@ const BOMForm = () => {
                   value={value}
                   onChange={(v) => updateLine(record.key, 'consumptionPerGarment', v)}
                   controls={false}
-                  disabled={!record.itemId || (!record.variantId && (record.availableVariants || []).length > 1)}
+                  disabled={!record.itemId || (!record.variantId && (record.availableVariants || []).length > 1) || record.isPoGenerated}
                   suffix={record.itemId ? (record.secondaryUom || record.primaryUom || '').toUpperCase() || undefined : undefined}
                   {...numericInputProps}
                 />
                 {fabric && (
                   <Tooltip title="Calculate from Measurement Chart (AI)">
                     <Button
+                      aria-label="Calculate from Measurement Chart (AI)"
                       icon={<ThunderboltOutlined />}
                       onClick={() => openConsumptionModal(record.key, record)}
                       size="small"
                       type="text"
+                      disabled={record.isPoGenerated}
                       style={{ color: 'var(--warning-color)', flexShrink: 0 }}
                     />
                   </Tooltip>
@@ -1995,9 +2092,11 @@ const BOMForm = () => {
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Select
+                        id={`bom-${record.key}-baseqty`}
                         size="small"
                         style={{ flex: 1, minWidth: 0 }}
                         placeholder="Pick base qty"
+                        disabled={record.isPoGenerated}
                         value={resolvedColor || (showSaved ? SAVED_BASE_QTY : undefined)}
                         onChange={(name) => {
                           const opt = options.find((o) => o.value === name);
@@ -2035,6 +2134,7 @@ const BOMForm = () => {
         width: 140,
         render: (value, record) => (
           <Select
+            id={`bom-${record.key}-parts`}
             placeholder="Select part"
             style={{ width: '100%' }}
             size="small"
@@ -2043,6 +2143,7 @@ const BOMForm = () => {
             showSearch
             allowClear
             mode="tags"
+            disabled={record.isPoGenerated}
             options={partsList.map((p) => ({ value: p.partName, label: p.partName }))}
           />
         ),
@@ -2055,6 +2156,7 @@ const BOMForm = () => {
         render: (value, record) => (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <Select
+              id={`bom-${record.key}-processes`}
               mode="multiple"
               placeholder={(() => {
                 const cMode = record.consumptionMode || 'SIMPLE';
@@ -2068,17 +2170,19 @@ const BOMForm = () => {
               onChange={(v) => handleProcessChange(record.key, v)}
               options={getProcessOptionsForLine(record)}
               showSearch={{ optionFilterProp: 'label' }}
-              disabled={(() => {
+              disabled={record.isPoGenerated || (() => {
                 const cMode = record.consumptionMode || 'SIMPLE';
                 const isMatrixMode = cMode === CONSUMPTION_MODE.SIZE_WISE || cMode === CONSUMPTION_MODE.VARIANT_PER_SIZE;
                 if (isMatrixMode) return !record.consumptionMatrix;
                 return !record.consumptionPerGarment;
               })()}
             />
-            {(record.processAllowances?.length > 0) && (
+            {/* Shown whenever processes are selected, so an allowance dialog closed with Cancel can be reopened. */}
+            {(record.processes?.length > 0) && (
               <Tooltip title="Edit allowances">
-                <EditOutlined
-                  style={{ fontSize: 13, color: 'var(--primary-color)', cursor: 'pointer', flexShrink: 0 }}
+                <Button
+                  type="text" size="small" aria-label="Edit allowances" style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
+                  icon={<EditOutlined style={{ fontSize: 13, color: 'var(--primary-color)' }} />}
                   onClick={() => editAllowanceDialog(record.key)}
                 />
               </Tooltip>
@@ -2096,7 +2200,7 @@ const BOMForm = () => {
         width: 130,
         align: 'center',
         render: (_, record) => {
-          const total = computeTotalQty(record);
+          const total = totalQtyOf(record);
           if (total == null) return <Text type="secondary" style={{ fontSize: 12 }}>-</Text>;
 
           // Total Qty is a multiple of consumption, so it starts in the CONSUMPTION unit
@@ -2109,7 +2213,7 @@ const BOMForm = () => {
           if (!applies) {
             return (
               <Text style={{ fontSize: 12 }}>
-                {total.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                {formatAmount(total, { maxDecimals: 2 })}{' '}
                 <Text type="secondary" style={{ fontSize: 10 }}>{consumptionUom}</Text>
               </Text>
             );
@@ -2121,13 +2225,13 @@ const BOMForm = () => {
             <Tooltip title={formatConversionLabel(record.primaryUom, record.secondaryUom, factor)}>
               <div style={{ lineHeight: 1.3 }}>
                 <Text style={{ fontSize: 12 }}>
-                  {converted.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                  {formatAmount(converted, { maxDecimals: 2 })}{' '}
                   <Text type="secondary" style={{ fontSize: 10 }}>{purchaseUom}</Text>
                 </Text>
                 {total > 0 && (
                   <div>
                     <Text type="secondary" style={{ fontSize: 10 }}>
-                      {total.toLocaleString(undefined, { maximumFractionDigits: 2 })} {consumptionUom} ÷ {Number(factor).toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                      {formatAmount(total, { maxDecimals: 2 })} {consumptionUom} ÷ {formatAmount(Number(factor), { maxDecimals: 6 })}
                     </Text>
                   </div>
                 )}
@@ -2142,7 +2246,7 @@ const BOMForm = () => {
         width: 130,
         align: 'center',
         render: (_, record) => {
-          const totalQty = computeTotalQty(record);
+          const totalQty = totalQtyOf(record);
           if (!totalQty) return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
           if (!(record.processAllowances || []).length) {
             return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
@@ -2151,7 +2255,7 @@ const BOMForm = () => {
           const purchaseQty = calcLinePurchaseQty(
             record,
             totalQty,
-            buildOrderQtyGrid(orderLineSummary),
+            orderQtyGrid,
             allSizes
           );
           if (purchaseQty == null) return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
@@ -2165,7 +2269,7 @@ const BOMForm = () => {
           if (!applies) {
             return (
               <Text style={{ fontSize: 12 }}>
-                {purchaseQty.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                {formatAmount(purchaseQty, { maxDecimals: 2 })}{' '}
                 <Text type="secondary" style={{ fontSize: 10 }}>{consumptionUom}</Text>
               </Text>
             );
@@ -2178,7 +2282,7 @@ const BOMForm = () => {
           return (
             <Tooltip title={formatConversionLabel(record.primaryUom, record.secondaryUom, factor)}>
               <Text style={{ fontSize: 12 }}>
-                {converted.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                {formatAmount(converted, { maxDecimals: 2 })}{' '}
                 <Text type="secondary" style={{ fontSize: 10 }}>{purchaseUom}</Text>
               </Text>
             </Tooltip>
@@ -2192,10 +2296,10 @@ const BOMForm = () => {
         align: 'center',
         render: (_, record) => {
           if (!isFabricCategory(record)) return <div style={{ textAlign: 'center' }}><Text type="secondary">—</Text></div>;
-          const isDisabled = !record.itemId || (!record.variantId && (record.availableVariants || []).length > 1);
+          const isDisabled = !record.itemId || (!record.variantId && (record.availableVariants || []).length > 1) || record.isPoGenerated;
 
           // Show file name tooltip if CAD is uploaded or staged
-          if (record.cadPreviewUrl || record._cadFileId || record._cadStagedFile) {
+          if (record._cadFileId || record._cadStagedFile) {
             const isStaged = !record._cadFileId && record._cadStagedFile;
             return (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -2203,8 +2307,9 @@ const BOMForm = () => {
                   <CheckCircleOutlined style={{ fontSize: 20, color: isStaged ? 'var(--primary-color, #6366f1)' : '#10b981', minWidth: 20 }} />
                 </Tooltip>
                 <Tooltip title={isStaged ? 'Remove staged CAD' : 'Remove CAD'}>
-                  <DeleteOutlined
-                    style={{ fontSize: 12, color: 'var(--error-color, #ff4d4f)', cursor: 'pointer' }}
+                  <Button
+                    type="text" size="small" aria-label={isStaged ? 'Remove staged CAD' : 'Remove CAD'} style={ICON_BUTTON_STYLE} disabled={record.isPoGenerated}
+                    icon={<DeleteOutlined style={{ fontSize: 12, color: 'var(--error-color, #ff4d4f)' }} />}
                     onClick={() => {
                       // Queue the persisted file (if any) for deletion on save.
                       // If a new file was staged but not yet saved, just drop
@@ -2212,7 +2317,6 @@ const BOMForm = () => {
                       // pre-existing `_cadToDelete` that may have been queued
                       // during a replace-then-remove sequence.
                       updateLineMulti(record.key, {
-                        cadPreviewUrl: null,
                         _cadFileId: null,
                         _cadFileName: null,
                         _cadStagedFile: null,
@@ -2231,16 +2335,12 @@ const BOMForm = () => {
               showUploadList={false}
               disabled={isDisabled}
               beforeUpload={(file) => {
-                const isImage = file.type?.startsWith('image/');
-                const previewUrl = isImage ? URL.createObjectURL(file) : null;
-
                 // Always stage — both new and existing lines. If this line
                 // already had a persisted CAD, queue it for deletion so a
                 // failed upload on save doesn't orphan the slot. New-line
                 // `toDelete` carry-over (from a previous pick-then-pick on the
                 // same unsaved line) is preserved.
                 updateLineMulti(record.key, {
-                  cadPreviewUrl: previewUrl,
                   _cadFileName: file.name,
                   _cadStagedFile: file,
                   _cadFileId: null,
@@ -2253,6 +2353,7 @@ const BOMForm = () => {
               <Button
                 size="small"
                 type="text"
+                aria-label="Upload CAD marker"
                 icon={<UploadOutlined />}
                 disabled={isDisabled}
               />
@@ -2333,14 +2434,14 @@ const BOMForm = () => {
                 action="save"
                 variant="draft"
                 text="Save Draft"
-                loading={savingDraft}
+                {...busyProps('draft')}
                 onClick={handleSaveDraft}
               />
             )}
             <ActionButton
               action="save"
               text={isEdit ? 'Update BOM' : 'Create BOM'}
-              loading={submitting}
+              {...busyProps('submit')}
               onClick={handleSubmit}
             />
           </>
@@ -2348,7 +2449,7 @@ const BOMForm = () => {
       </PageHeader>
 
       {/* ── Section A: General Info ─────────────────────────────── */}
-      <Card style={{ marginBottom: 24 }} loading={loading && !bomFromState}>
+      <Card style={{ marginBottom: 24 }} loading={loading}>
         <FormSection title="General Information">
         </FormSection>
         <div style={{ display: 'flex', gap: 16 }}>
@@ -2532,6 +2633,19 @@ const BOMForm = () => {
         }
       >
         <div style={!orderId ? { opacity: 0.4, pointerEvents: 'none' } : undefined}>
+        {templateShown && (
+          <BomTemplatePanel
+            components={template.components}
+            selections={templateSelections}
+            lines={lines}
+            pendingOnly={template.pendingOnly}
+            onPendingOnlyChange={template.setPendingOnly}
+            onSelect={selectComponent}
+            onSelectRest={selectRestOfTemplate}
+            onAddItem={addComponentItem}
+            canEdit={canSave}
+          />
+        )}
         <ConfigProvider
           theme={{
             components: {
@@ -2552,6 +2666,7 @@ const BOMForm = () => {
             size="small"
             bordered
             rowClassName={rowClassName}
+            locale={templateShown ? { emptyText: 'No items yet: use Add item on an Available component above, or + Add Line' } : undefined}
           />
         </ConfigProvider>
         </div>
@@ -2617,7 +2732,7 @@ const BOMForm = () => {
               icon: summary.completedLines === summary.total && summary.total > 0 ? 'check' : 'warn',
               span: { xs: 12, sm: 8, md: 5 },
             },
-            { title: 'Total Purchase Qty', value: summary.totalPurchaseQty, color: 'var(--primary-color)', precision: 2, span: { xs: 24, sm: 16, md: 7 } },
+            { title: 'Total Purchase Qty', value: summary.totalPurchaseQty || '—', color: 'var(--primary-color)', span: { xs: 24, sm: 16, md: 7 } },
           ].map((card) => (
             <Col key={card.title} {...card.span}>
               <Card size="small" style={{ borderRadius: 8, textAlign: 'center', borderLeft: `3px solid ${card.color}` }} styles={{ body: { padding: '12px 16px' } }}>
@@ -2625,7 +2740,7 @@ const BOMForm = () => {
                 <div style={{ fontSize: 22, fontWeight: 700, color: card.color }}>
                   {card.icon === 'check' && <CheckCircleOutlined style={{ fontSize: 18, marginRight: 6 }} />}
                   {card.icon === 'warn' && <WarningOutlined style={{ fontSize: 18, marginRight: 6 }} />}
-                  {card.precision != null ? Number(card.value).toLocaleString(undefined, { minimumFractionDigits: card.precision, maximumFractionDigits: card.precision }) : card.value}
+                  {card.value}
                   {card.extra && <span style={{ fontSize: 13, color: 'var(--text-muted, #8c8c8c)', fontWeight: 400, marginLeft: 2 }}>{card.extra}</span>}
                 </div>
               </Card>
@@ -2636,6 +2751,8 @@ const BOMForm = () => {
           <Text strong>Remarks</Text>
           <Text type="secondary" style={{ marginLeft: 6, fontSize: 11 }}>(optional)</Text>
           <TextArea
+            id="bom-remarks"
+            name="remarks"
             rows={3}
             placeholder="Additional notes or remarks..."
             value={remarks}
@@ -2658,23 +2775,11 @@ const BOMForm = () => {
         isFabric={allowanceIsFabric}
         onApply={handleAllowanceApply}
         onCancel={() => setAllowanceModalOpen(false)}
-        consumptionMode={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.consumptionMode;
-        })()}
+        consumptionMode={allowanceLine?.consumptionMode}
         sizes={allSizes}
-        variantMapping={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.variantMapping;
-        })()}
-        availableVariants={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.availableVariants || [];
-        })()}
-        consumptionMatrix={(() => {
-          const line = lines.find((l) => l.key === allowanceLineKey);
-          return line?.consumptionMatrix;
-        })()}
+        variantMapping={allowanceLine?.variantMapping}
+        availableVariants={allowanceLine?.availableVariants || []}
+        consumptionMatrix={allowanceLine?.consumptionMatrix}
         orderLineSummary={orderLineSummary}
       />
 
@@ -2682,39 +2787,15 @@ const BOMForm = () => {
       <ConsumptionMatrixDialog
         key={matrixDialogLineKey || 'closed'}
         open={matrixDialogLineKey != null}
-        mode={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.consumptionMode || CONSUMPTION_MODE.SIZE_WISE;
-        })()}
-        itemName={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.itemName || '';
-        })()}
-        itemCode={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.itemCode || '';
-        })()}
-        uom={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.uom || '';
-        })()}
+        mode={matrixLine?.consumptionMode || CONSUMPTION_MODE.SIZE_WISE}
+        itemName={matrixLine?.itemName || ''}
+        itemCode={matrixLine?.itemCode || ''}
+        uom={matrixLine?.uom || ''}
         orderLineSummary={orderLineSummary}
-        consumptionMatrix={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.consumptionMatrix;
-        })()}
-        variantMapping={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.variantMapping;
-        })()}
-        availableVariants={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.availableVariants || [];
-        })()}
-        qtyCalcBasis={(() => {
-          const line = lines.find((l) => l.key === matrixDialogLineKey);
-          return line?.qtyCalcBasis || 'TOTAL';
-        })()}
+        consumptionMatrix={matrixLine?.consumptionMatrix}
+        variantMapping={matrixLine?.variantMapping}
+        availableVariants={matrixLine?.availableVariants || []}
+        qtyCalcBasis={matrixLine?.qtyCalcBasis || 'TOTAL'}
         onApply={(updates) => {
           if (matrixDialogLineKey) {
             updateLineMulti(matrixDialogLineKey, updates);
@@ -2723,40 +2804,6 @@ const BOMForm = () => {
         }}
         onCancel={() => setMatrixDialogLineKey(null)}
       />
-
-      {/* Buyer PO Picker — shown when Buyer PO basis + color in multiple lines */}
-      <Modal
-        title="Select Buyer PO"
-        open={buyerPoPickerOpen}
-        onCancel={() => setBuyerPoPickerOpen(false)}
-        afterClose={() => setPendingProcessData(null)}
-        footer={null}
-        width={400}
-        centered
-        destroyOnHidden
-        styles={{ body: { maxHeight: '70vh', overflowY: 'auto' } }}
-      >
-        <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-          This color exists in multiple Buyer POs. Select which PO to use for quantity calculation.
-        </Text>
-        <Space orientation="vertical" style={{ width: '100%' }} size={8}>
-          {buyerPoPickerOptions.map((opt) => (
-            <Card
-              key={opt.buyerPoNo}
-              size="small"
-              hoverable
-              style={{ cursor: 'pointer', borderLeft: '3px solid var(--primary-color)' }}
-              styles={{ body: { padding: '10px 14px' } }}
-              onClick={() => handleBuyerPoPick(opt.buyerPoNo)}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text strong>{opt.buyerPoNo}</Text>
-                <Text strong style={{ color: 'var(--primary-color)', fontSize: 16 }}>{opt.qty.toLocaleString('en-IN')} pcs</Text>
-              </div>
-            </Card>
-          ))}
-        </Space>
-      </Modal>
 
       {/* Trims Match By — shows order qty breakdown so user can decide which attribute to match */}
       <Modal

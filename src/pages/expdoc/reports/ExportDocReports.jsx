@@ -7,24 +7,30 @@ import { ActionButton } from '../../../components/buttons';
 import { FormSelect } from '../../../components/form';
 import useDebouncedSearch from '../../../hooks/useDebouncedSearch';
 import { getTablePagination } from '../../../utils/paginationConfig';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { hasPermission } from '../../../utils/permissions';
 import { DOC_TYPE, DOC_TYPE_LABELS } from '../../../utils/expDocConstants';
 import { listShipmentOptions } from '../../../services/expdoc/expDocService';
 import { buildReports } from './reportDefinitions';
+import { reportsFor, reportShown } from './reportAccess';
 
 const { Text } = Typography;
 
 /**
- * The seven §22 reports on one screen.
+ * The seven §22 reports on one screen, computed, searched and paged on the server
+ * (/export-docs/reports/*).
  *
  * One screen with a report selector rather than seven near-identical pages: the PRD
  * asks for the same filter bar, the same server-side paging and the same permission
- * behaviour on all of them, and seven copies is how those stop being the same.
+ * behaviour on all of them, and seven copies is how those stop being the same. The
+ * invoice register is offered only with export-invoice view (reportAccess).
  */
 const ExportDocReports = () => {
   const { message } = App.useApp();
   // Built once: the definitions close over nothing that changes.
-  const reports = useMemo(() => buildReports(), []);
-  const [reportKey, setReportKey] = useState(() => buildReports()[0].key);
+  const allReports = useMemo(() => buildReports(), []);
+  const reports = reportsFor(allReports, hasPermission);
+  const [reportKey, setReportKey] = useState(() => reports[0].key);
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -36,10 +42,12 @@ const ExportDocReports = () => {
   const [gapsOnly, setGapsOnly] = useState(false);
   const [shipments, setShipments] = useState([]);
 
-  const report = useMemo(() => reports.find((r) => r.key === reportKey), [reports, reportKey]);
+  const report = reportShown(reports, reportKey);
 
   const pagRef = useRef(pagination);
   useEffect(() => { pagRef.current = pagination; }, [pagination]);
+  // A newer tab, search or page supersedes a request still on its way: only the latest answer is shown
+  const requestRef = useRef(0);
 
   useEffect(() => {
     // Every shipment, closed ones too: reports look back at released documents
@@ -51,6 +59,8 @@ const ExportDocReports = () => {
   }, []);
 
   const fetchData = useCallback(async (page, pageSize) => {
+    const request = requestRef.current + 1;
+    requestRef.current = request;
     const current = pagRef.current;
     const nextPage = page || current.current;
     const nextSize = pageSize || current.pageSize;
@@ -63,15 +73,18 @@ const ExportDocReports = () => {
       if (report.filters.includes('outsideToleranceOnly') && outsideOnly) params.outsideToleranceOnly = true;
       if (report.filters.includes('gapsOnly') && gapsOnly) params.gapsOnly = true;
       const res = await report.fetch(params);
+      if (request !== requestRef.current) return;
       setRows(res.content || []);
       setMeta(res);
       setPagination((p) => ({ ...p, current: nextPage, pageSize: nextSize, total: res.totalElements || 0 }));
     } catch (e) {
-      message.error(e.message || 'Failed to run the report');
+      if (request !== requestRef.current) return;
+      // The interceptor has shown the server's refusal; anything else is said here
+      toastUnlessHandled(message, e, 'Failed to run the report');
       setRows([]);
       setMeta(null);
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   }, [report, debouncedSearch, docType, shipmentId, outsideOnly, gapsOnly, message]);
 
@@ -101,7 +114,7 @@ const ExportDocReports = () => {
         title="Export Documentation Reports"
         subtitle="Every figure here is read from the documents themselves, so a report can never state a number the document does not"
       >
-        <Tooltip title="Server-side Excel export arrives with the API phase; the reports are paged at the source and ready for it.">
+        <Tooltip title="The registers export to Excel from the Export Docs standard reports in the Reports module.">
           <span><ActionButton action="custom" text="Excel" disabled /></span>
         </Tooltip>
       </PageHeader>
@@ -112,7 +125,7 @@ const ExportDocReports = () => {
         <Segmented
           block
           options={reports.map((r) => ({ value: r.key, label: r.label }))}
-          value={reportKey}
+          value={report.key}
           onChange={(k) => { setReportKey(k); setPagination((p) => ({ ...p, current: 1 })); }}
           style={{ marginBottom: 10, width: '100%' }}
         />
@@ -121,7 +134,7 @@ const ExportDocReports = () => {
 
       {/* The invoice register's whole purpose is the gapless series, so a gap is an
           alert rather than a column someone has to notice. */}
-      {reportKey === 'INVOICE_REGISTER' && meta && meta.seriesIsGapless === false && (
+      {report.key === 'INVOICE_REGISTER' && meta && meta.seriesIsGapless === false && (
         <Alert
           type="error"
           showIcon
@@ -132,7 +145,7 @@ const ExportDocReports = () => {
             .join(' · ')}
         />
       )}
-      {reportKey === 'INVOICE_REGISTER' && meta?.seriesIsGapless && rows.length > 0 && (
+      {report.key === 'INVOICE_REGISTER' && meta?.seriesIsGapless && rows.length > 0 && (
         <Alert
           type="success"
           showIcon
@@ -141,7 +154,7 @@ const ExportDocReports = () => {
           description="Every allocated number is present and in sequence."
         />
       )}
-      {reportKey === 'TEMPLATE_COVERAGE' && meta?.overrides?.length > 0 && (
+      {report.key === 'TEMPLATE_COVERAGE' && meta?.overrides?.length > 0 && (
         <Alert
           type="warning"
           showIcon
@@ -210,7 +223,7 @@ const ExportDocReports = () => {
             ),
           }}
         />
-        {reportKey === 'CARTON_MASTER' && meta?.cartonRangeLabel && (
+        {report.key === 'CARTON_MASTER' && meta?.cartonRangeLabel && (
           <Text type="secondary" style={{ fontSize: 12 }}>
             {`${meta.shipmentNo} · cartons ${meta.cartonRangeLabel} · only this page is expanded, so a shipment of any size opens instantly.`}
           </Text>

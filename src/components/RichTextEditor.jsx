@@ -1,7 +1,23 @@
 import { useMemo } from 'react';
 import ReactQuill, { Quill } from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
-import { RICH_TEXT_FORMATS, sanitizeRichTextWith } from '../utils/sanitizeRichText';
+import { RICH_TEXT_FORMATS, richTextClassCss, sanitizeRichTextWith } from '../utils/sanitizeRichText';
+
+/** The read-only viewer's styles, needed whether or not an editor is on the page. */
+const READ_ONLY_CSS = `
+.rich-text-readonly ul,
+.rich-text-readonly ol {
+  padding-left: 24px;
+  margin: 8px 0;
+}
+.rich-text-readonly li {
+  margin-bottom: 4px;
+}
+.rich-text-readonly p {
+  margin: 4px 0;
+}
+${richTextClassCss('.rich-text-readonly')}
+`;
 
 /**
  * RichTextEditor — based on react-quill (recommended by Ant Design).
@@ -72,18 +88,22 @@ const RichTextEditor = ({
   // Read-only mode
   if (readOnly) {
     return (
-      <div
-        className="rich-text-readonly"
-        style={{
-          padding: 16,
-          minHeight,
-          border: '1px solid var(--border-color, #e2e8f0)',
-          borderRadius: 8,
-          background: 'var(--bg-tertiary, #f8fafc)',
-          ...style,
-        }}
-        dangerouslySetInnerHTML={{ __html: readOnlyHtml || '<em>No content</em>' }}
-      />
+      <>
+        {/* React hoists this into <head> once, however many viewers are mounted. */}
+        <style href="rich-text-readonly" precedence="default">{READ_ONLY_CSS}</style>
+        <div
+          className="rich-text-readonly"
+          style={{
+            padding: 16,
+            minHeight,
+            border: '1px solid var(--border-color, #e2e8f0)',
+            borderRadius: 8,
+            background: 'var(--bg-tertiary, #f8fafc)',
+            ...style,
+          }}
+          dangerouslySetInnerHTML={{ __html: readOnlyHtml || '<em>No content</em>' }}
+        />
+      </>
     );
   }
 
@@ -189,18 +209,6 @@ const RichTextEditor = ({
         }
         .rich-text-editor-wrapper .ql-editor li {
           margin-bottom: 4px;
-        }
-        /* Read-only styles */
-        .rich-text-readonly ul,
-        .rich-text-readonly ol {
-          padding-left: 24px;
-          margin: 8px 0;
-        }
-        .rich-text-readonly li {
-          margin-bottom: 4px;
-        }
-        .rich-text-readonly p {
-          margin: 4px 0;
         }
       `}</style>
     </div>

@@ -123,6 +123,24 @@ test.describe('PO — API Search & Field Round-Trip', () => {
     expect(JSON.stringify(res.data)).toContain('must name the order(s) it is for');
   });
 
+  test('A PO buys only its orders\' BOM variants: white is refused, the BOM scope lists navy (400)', async () => {
+    // ORD/0001's BOM lists FAB-SJ-001 in navy and black only (e2e seed V20261219120000)
+    const { data: fabric } = await api.get(`/items/${refs.item.id}`);
+    const white = (fabric.variants || []).find((v) => v.variantCode === 'FAB-SJ-001-WHT');
+    expect(white, 'the seed\'s white FAB-SJ-001').toBeTruthy();
+    const payload = buildGeneralPo(refs.localSupplier, { ...refs.item, variantId: white.id }, refs.terms,
+      { orderReferences: refs.orderReferences });
+    const res = await api.post('/purchase-orders', payload);
+    if (res.data?.id) createdPos.push(res.data.id);
+    expect(res.status).toBe(400);
+    expect(res.data.message).toContain('is not on the BOM of order ORD/0001');
+
+    const { data: scope } = await api.get('/purchase-orders/bom-scope', { orderIds: String(refs.order.id) });
+    expect(scope.variantIds).toContain(refs.item.variantId);
+    expect(scope.variantIds).not.toContain(white.id);
+    expect(scope.ordersWithoutBom).toEqual([]);
+  });
+
   test('Header tax equals Σ line tax and grandTotal = subtotal + tax (multi-line)', async () => {
     const { res } = await createPo(refs.localSupplier, { gst: 5, qty: 4, unitPrice: 50, lines: 3 });
     const got = (await api.get(`/purchase-orders/${res.data.id}`)).data;

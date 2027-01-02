@@ -4,7 +4,9 @@ import { describe, test, expect } from 'vitest';
 import {
   ALLOWANCE_POPUP_PROCESS_TYPES, BOM_STATUS, CONSUMPTION_MODE, EDITABLE_STATUSES, PROCESS_TYPES,
   buildOrderQtyGrid, calcLinePurchaseQty, calcMatrixTotal, calcPurchaseQty, calcPurchaseWidth,
-  calcTrimsTotal, calcVariantBreakdown, getStatusLabel,
+  pickOrderColor, pruneProcessAllowances, allowanceDialogRows, savedProcessNames, resolveLineProcesses, toLineConsumptionUnit,
+  purchaseTotalsByUom, formatPurchaseTotals, savedLinePurchase,
+  calcTrimsTotal, calcVariantBreakdown, getStatusLabel, variantWidthInches, variantPurchaseWidths,
 } from './bomConstants';
 
 describe('status helpers', () => {
@@ -66,22 +68,37 @@ describe('calcLinePurchaseQty: one BOM line, in its consumption UOM', () => {
     }];
 
     test('a size without its own allowance takes the flat one; a size with one overrides it field by field', () => {
-      // S: 1.5 x 100 + 1 x 20 = 170, flat 2% + 3% => 178.5
-      // M: 2 x 50 = 100, its own 5% rejection + the flat 3% shipment => 108
+      // S: 1.5 x 100 + 1 x 20 = 170, loss 10% + flat 2% + 3% => 195.5
+      // M: 2 x 50 = 100, loss 10% + its own 5% rejection + the flat 3% shipment => 118
       const line = { consumptionMode: CONSUMPTION_MODE.SIZE_WISE, consumptionMatrix, processAllowances: perSize };
-      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(313.5, 10);
     });
 
-    test('process loss is left out, as the allowance dialog\'s matrix summary leaves it out', () => {
+    test('process loss is the process\'s own: one figure added to every size, as in simple mode (U035)', () => {
       const line = { consumptionMode: CONSUMPTION_MODE.VARIANT_PER_SIZE, consumptionMatrix, processAllowances: perSize };
-      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      expect(calcLinePurchaseQty(line, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(313.5, 10);
+      // Without the loss the line is the rejection and shipment alone: 178.5 + 108
+      const noLoss = [{ ...perSize[0], processLossPercent: 0 }];
+      expect(calcLinePurchaseQty({ ...line, processAllowances: noLoss }, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      // Two processes' losses add up, as their rejections do
+      const twoLosses = [...perSize, { processLossPercent: 5, rejectionPercent: 0, shipmentAllowancePercent: 0 }];
+      expect(calcLinePurchaseQty({ ...line, processAllowances: twoLosses }, 270, orderQtyGrid, ['S', 'M'])).toBeCloseTo(327, 10);
+    });
+
+    test('the finding\'s example: 1,000 kg with 8% loss, 2% rejection and 1% shipment orders 1,110 kg in every mode', () => {
+      const dyeing = [{ processLossPercent: 8, rejectionPercent: 2, shipmentAllowancePercent: 1 }];
+      const matrix = { Navy: { S: 2, M: 3 } };
+      const grid = { Navy: { S: 200, M: 200 } };
+      const sizeWise = { consumptionMode: CONSUMPTION_MODE.SIZE_WISE, consumptionMatrix: matrix, processAllowances: dyeing };
+      expect(calcLinePurchaseQty(sizeWise, 1000, grid, ['S', 'M'])).toBeCloseTo(1110, 10);
+      expect(calcLinePurchaseQty({ processAllowances: dyeing }, 1000)).toBeCloseTo(1110, 10);
     });
 
     test('the quantity passed in only has to be non-zero: the matrix decides the figure', () => {
       const line = { consumptionMode: CONSUMPTION_MODE.SIZE_WISE, consumptionMatrix, processAllowances: perSize };
-      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S', 'M'])).toBeCloseTo(286.5, 10);
+      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S', 'M'])).toBeCloseTo(313.5, 10);
       // Sizes not walked count for nothing
-      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S'])).toBeCloseTo(178.5, 10);
+      expect(calcLinePurchaseQty(line, 1, orderQtyGrid, ['S'])).toBeCloseTo(195.5, 10);
       expect(calcLinePurchaseQty(line, 1, orderQtyGrid)).toBe(0);
     });
 
@@ -98,6 +115,30 @@ describe('width and trims', () => {
     expect(calcPurchaseWidth('56.5', '1.5')).toBe(58);
     expect(calcPurchaseWidth(58)).toBe(58);
     expect(calcPurchaseWidth(null, null)).toBe(0);
+  });
+
+  test('variantWidthInches reads W or Width in any case; null when the variant has none', () => {
+    expect(variantWidthInches({ color: 'White', gsm: 160, width: '72 inch' })).toBe(72);
+    expect(variantWidthInches({ Width: '58"' })).toBe(58);
+    expect(variantWidthInches({ W: 60.5 })).toBe(60.5);
+    expect(variantWidthInches({ color: 'White' })).toBeNull();
+    expect(variantWidthInches({ width: '' })).toBeNull();
+    expect(variantWidthInches(null)).toBeNull();
+  });
+
+  test('variantPurchaseWidths: each Variant-per-size variant gets its own finished width plus the shrinkage', () => {
+    const variants = [
+      { id: 1, attributes: { color: 'Navy Blue', width: '72 inch' } },
+      { id: 2, attributes: { color: 'White', width: '58 inch' } },
+      { id: 3, attributes: { color: 'Red' } },
+    ];
+    const mapping = { M: 2, L: 1, S: 1, XL: 2, XXL: 3 };
+    expect(variantPurchaseWidths(['S', 'M', 'L', 'XL', 'XXL', 'XS'], mapping, variants, 0.75)).toEqual([
+      { variantId: 1, sizes: ['S', 'L'], width: 72, purchaseWidth: 72.75 },
+      { variantId: 2, sizes: ['M', 'XL'], width: 58, purchaseWidth: 58.75 },
+      { variantId: 3, sizes: ['XXL'], width: null, purchaseWidth: null },
+    ]);
+    expect(variantPurchaseWidths(['S'], null, variants, 1)).toEqual([]);
   });
 
   test('calcTrimsTotal is consumption per garment times the order quantity', () => {
@@ -168,5 +209,111 @@ describe('calcVariantBreakdown (no screen calls it today; the API\'s BomVariantB
     ];
     const [s] = calcVariantBreakdown(matrix, grid, { S: 11 }, twoFlat);
     expect(s).toEqual({ variantId: 11, size: 'S', totalReq: 150, allowancePercent: 3, purchaseQty: 154.5 });
+  });
+});
+
+describe('pickOrderColor (fabric base quantity)', () => {
+  const colors = [{ name: 'Off White', qty: 1200 }, { name: 'White', qty: 800 }];
+
+  test('prefers the exact colour over a partial one listed first', () => {
+    expect(pickOrderColor(colors, 'White')).toEqual({ name: 'White', qty: 800 });
+    expect(pickOrderColor(colors, ' off white ')).toEqual({ name: 'Off White', qty: 1200 });
+  });
+
+  test('accepts a partial match only when it is the only one', () => {
+    expect(pickOrderColor([{ name: 'Mars Red', qty: 5 }], '18-1655 TCX / Mars Red')).toEqual({ name: 'Mars Red', qty: 5 });
+    expect(pickOrderColor([{ name: 'Grey Melange', qty: 5 }, { name: 'Dark Grey Melange', qty: 6 }], 'Grey')).toBeNull();
+  });
+
+  test('returns null for no colour or no match', () => {
+    expect(pickOrderColor(colors, '')).toBeNull();
+    expect(pickOrderColor(colors, 'Navy')).toBeNull();
+  });
+});
+
+describe('pruneProcessAllowances', () => {
+  test('drops the allowances of removed processes', () => {
+    const allowances = [{ processId: 1, processLossPercent: 8 }, { processId: 2, processLossPercent: 5 }];
+    expect(pruneProcessAllowances(allowances, [1])).toEqual([{ processId: 1, processLossPercent: 8 }]);
+    expect(pruneProcessAllowances(undefined, [1])).toEqual([]);
+  });
+
+  test('a removed process no longer adds to the purchase quantity', () => {
+    const line = { processAllowances: [
+      { processId: 1, processLossPercent: 8, rejectionPercent: 2, shipmentAllowancePercent: 1 },
+      { processId: 2, processLossPercent: 5, rejectionPercent: 2, shipmentAllowancePercent: 0 },
+    ] };
+    expect(calcLinePurchaseQty(line, 100)).toBeCloseTo(118);
+    const pruned = { processAllowances: pruneProcessAllowances(line.processAllowances, [1]) };
+    expect(calcLinePurchaseQty(pruned, 100)).toBeCloseTo(111);
+  });
+});
+
+describe('allowanceDialogRows', () => {
+  const dyeing = { id: 1, processName: 'Dyeing', defaultProcessLossPercent: 8, defaultRejectionPercent: 2, defaultShipmentAllowancePercent: 1, defaultShrinkageInches: 0 };
+  const compacting = { id: 2, processName: 'Compacting', defaultProcessLossPercent: 1, defaultRejectionPercent: 0 };
+
+  test('keeps the saved values (per-size too) of processes already on the line', () => {
+    const saved = [{ processId: 1, processLossPercent: 8, rejectionPercent: 3, shipmentAllowancePercent: 1, shrinkageInches: 0, sizeAllowances: { S: { rejectionPercent: 4 } } }];
+    const rows = allowanceDialogRows([dyeing, compacting], saved);
+    expect(rows[0]).toMatchObject({ id: 1, defaultRejectionPercent: 3, sizeAllowances: { S: { rejectionPercent: 4 } } });
+    expect(rows[1]).toMatchObject({ id: 2, defaultProcessLossPercent: 1, defaultRejectionPercent: 0, defaultShipmentAllowancePercent: 0, sizeAllowances: {} });
+  });
+});
+
+describe('savedProcessNames and resolveLineProcesses', () => {
+  const active = [{ id: 1, processName: 'Dyeing', defaultProcessLossPercent: 8 }];
+
+  test('reads names from stored processes, falling back to the allowances', () => {
+    const names = savedProcessNames(
+      [{ id: 1, processName: 'Dyeing' }, { id: 17 }, 5],
+      [{ processId: 17, processName: 'Enzyme Wash' }, { processId: 5 }],
+    );
+    expect(names).toEqual({ 1: 'Dyeing', 17: 'Enzyme Wash' });
+    expect(savedProcessNames(undefined, undefined)).toEqual({});
+  });
+
+  test('a retired process keeps its loaded name and its saved allowance in the dialog', () => {
+    const procs = resolveLineProcesses([1, 17, 99], active, { 17: 'Enzyme Wash' });
+    expect(procs).toEqual([active[0], { id: 17, processName: 'Enzyme Wash' }, { id: 99, processName: '99' }]);
+    const saved = [{ processId: 17, processLossPercent: 4, rejectionPercent: 2, shipmentAllowancePercent: 1 }];
+    const rows = allowanceDialogRows(procs, saved);
+    expect(rows[1]).toMatchObject({ id: 17, processName: 'Enzyme Wash', defaultProcessLossPercent: 4, defaultRejectionPercent: 2 });
+  });
+});
+
+describe('toLineConsumptionUnit', () => {
+  test('converts a mass or a length into the line unit', () => {
+    expect(toLineConsumptionUnit(0.245, 'kgs', 'gms')).toEqual({ value: 245, converted: true });
+    expect(toLineConsumptionUnit(1.2, 'm', 'cm')).toEqual({ value: 120, converted: true });
+  });
+
+  test('keeps the value when the units match, or when either is unknown', () => {
+    expect(toLineConsumptionUnit(0.245, 'kg', 'KG')).toEqual({ value: 0.245, converted: true });
+    expect(toLineConsumptionUnit(0.245, undefined, 'gms')).toEqual({ value: 0.245, converted: true });
+  });
+
+  test('flags units of different kinds, returning the value as-is', () => {
+    expect(toLineConsumptionUnit(0.245, 'kg', 'm')).toEqual({ value: 0.245, converted: false });
+  });
+});
+
+describe('purchase totals per unit', () => {
+  test('sums each unit separately instead of adding metres to pieces', () => {
+    const totals = purchaseTotalsByUom([
+      { qty: 1000, uom: 'm' }, { qty: 6180, uom: 'PCS' }, { qty: 250, uom: 'M' }, { qty: 0, uom: 'kg' }, { qty: null, uom: 'kg' },
+    ]);
+    expect(totals).toEqual([{ uom: 'M', qty: 1250 }, { uom: 'PCS', qty: 6180 }]);
+    expect(formatPurchaseTotals(totals)).toBe('1,250 M · 6,180 PCS');
+  });
+
+  test('formats decimals and a missing unit, and is blank for nothing', () => {
+    expect(formatPurchaseTotals([{ uom: 'KG', qty: 123456.789 }, { uom: '', qty: 2 }])).toBe('1,23,456.79 KG · 2');
+    expect(formatPurchaseTotals(purchaseTotalsByUom([]))).toBe('');
+  });
+
+  test('a saved line counts in its purchase unit, or its consumption unit before conversions', () => {
+    expect(savedLinePurchase({ purchaseQty: 1200, uom: 'GMS', purchaseQtyPrimary: 1.2, purchaseUom: 'KG' })).toEqual({ qty: 1.2, uom: 'KG' });
+    expect(savedLinePurchase({ purchaseQty: 500, uom: 'PCS', purchaseQtyPrimary: null })).toEqual({ qty: 500, uom: 'PCS' });
   });
 });
