@@ -7,6 +7,11 @@ import { defineConfig } from 'vitest/config'
 // Kept apart from vite.config.js so the React and PWA plugins stay out of test runs. The include
 // is explicit because the default pattern would also collect the Playwright specs under e2e/.
 export default defineConfig({
+  // JSX through esbuild's automatic runtime, so a test may call a column's render() and read the
+  // element it returns. Without it JSX compiles to React.createElement and a test that renders one
+  // dies on "React is not defined" - the React plugin, which would also set this, is kept out on
+  // purpose. Automatic needs no import of React in the file being tested.
+  esbuild: { jsx: 'automatic' },
   test: {
     environment: 'node',
     include: ['src/**/*.test.{js,jsx}'],

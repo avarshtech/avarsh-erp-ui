@@ -18,7 +18,7 @@ import { takeHandoff } from './attendanceHandoff';
 import { useBranch } from '../../../context/BranchContext';
 import { unitOptions } from '../../../utils/hrLabels';
 import { hasPermission } from '../../../utils/permissions';
-import { toastUnlessHandled } from '../../../utils/apiError';
+import { errorText, toastUnlessHandled } from '../../../utils/apiError';
 import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 import PageHeader from '../../../components/PageHeader';
 
@@ -68,6 +68,9 @@ const AttendanceImport = () => {
 
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Why the grid is empty, when it is empty because the server refused rather than because the
+  // day is unmarked. "Nothing for this scope yet" reads as an answer; it is not one.
+  const [loadError, setLoadError] = useState(null);
   const [duplicateStrategy, setDuplicateStrategy] = useState('SKIP');
 
   const [search, setSearch] = useState('');
@@ -167,8 +170,14 @@ const AttendanceImport = () => {
         fetched.forEach((r) => { if (!next.has(keyOf(r))) next.set(keyOf(r), r); });
         return next;
       });
-    } catch {
-      // axiosInstance already toasts the server's message; adding another here showed two.
+      setLoadError(null);
+    } catch (e) {
+      // axiosInstance already toasts the server's message; adding another here showed two. It is
+      // kept for the grid's own empty text, which otherwise says the day is simply unmarked.
+      setLoadError(e?.isEndpointMissing
+        ? 'This screen needs a newer server build than the one running: attendance cannot be listed'
+          + ' until the API is deployed. Reading a file in still works.'
+        : errorText(e, 'The rows for this scope could not be loaded.'));
     } finally {
       setLoading(false);
     }
@@ -328,15 +337,6 @@ const AttendanceImport = () => {
         : String(a.employeeNo ?? '').localeCompare(String(b.employeeNo ?? ''), undefined, { numeric: true })));
   }, [rowsByKey, scope, span, employeeId, search, onlyAttention, issuesByKey]);
 
-  const issuesBy = useMemo(() => {
-    const map = new Map();
-    visibleRows.forEach((r, i) => {
-      const found = issuesByKey.get(keyOf(r));
-      if (found?.length) map.set(i, found);
-    });
-    return map;
-  }, [visibleRows, issuesByKey]);
-
   const attentionCount = useMemo(
     () => [...rowsByKey.keys()].filter((k) => issuesByKey.has(k)).length,
     [rowsByKey, issuesByKey],
@@ -345,12 +345,12 @@ const AttendanceImport = () => {
   const rowColumns = useMemo(
     () => importReviewColumns({
       editable: canAdd && !saving,
-      onEdit: (index, patch) => editRow(index, patch, visibleRows),
+      onEdit: editRow,
       leaveTypes,
-      issuesBy,
+      issuesByKey,
       scope,
     }),
-    [canAdd, saving, editRow, visibleRows, leaveTypes, issuesBy, scope],
+    [canAdd, saving, editRow, leaveTypes, issuesByKey, scope],
   );
 
   const employeeOptions = useMemo(
@@ -455,9 +455,10 @@ const AttendanceImport = () => {
           pagination={{ pageSize: 25, showSizeChanger: true }}
           scroll={{ x: 1400 }}
           locale={{
-            emptyText: unitId
-              ? 'Nothing for this scope yet. Pick another date or employee, or read a file in.'
-              : 'Choose a unit to begin.',
+            emptyText: loadError
+              || (unitId
+                ? 'Nothing for this scope yet. Pick another date or employee, or read a file in.'
+                : 'Choose a unit to begin.'),
           }}
         />
       </Card>

@@ -235,6 +235,16 @@ axiosInstance.interceptors.response.use(
       errorMessage = 'Network error - please check your connection';
     }
 
+    // A path this server does not serve means its build is older than this screen's, which the
+    // server's own wording ("No endpoint GET /api/v1/...") states as if the user had asked for
+    // something that does not exist. They cannot act on that, and on a deployed stack it is the
+    // one failure that happens purely because the web app shipped ahead of the API.
+    if (error.response?.status === 404 && /^No endpoint\s/i.test(String(errorMessage))) {
+      error.isEndpointMissing = true;
+      errorMessage = 'This screen needs a newer server build than the one running. '
+        + 'Some of it will not work until the API is deployed.';
+    }
+
     // Attach extracted message to error object
     error.errorMessage = errorMessage;
 

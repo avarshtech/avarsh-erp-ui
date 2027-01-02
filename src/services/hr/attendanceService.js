@@ -177,6 +177,15 @@ export const getAttendanceReports = async (unitId, year) => {
 };
 
 /**
+ * Forgets a month's file.
+ *
+ * The archive only: the attendance already saved from it stays exactly as it is.
+ */
+export const deleteAttendanceReport = async (id) => {
+  await axiosInstance.delete(`${BASE_URL}/reports/${id}`);
+};
+
+/**
  * The file a unit's month already holds, or null when it holds none.
  * GET /api/v1/hr/attendance/reports/current?unitId=&year=&month=
  *

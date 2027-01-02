@@ -3,6 +3,7 @@ import { WarningOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import TimeInput from '../../../components/TimeInput';
 import { ATTENDANCE_STATUS } from '../../../utils/hrConstants';
+import { keyOf } from './attendanceRows';
 
 const TIME = 'HH:mm';
 
@@ -47,16 +48,22 @@ export const hoursBetween = (inTime, outTime) => {
  * the server validates the edited rows again on the way in - this grid is for getting
  * the month right, not for getting past the checks.</p>
  *
- * @param onEdit   (index, patch) - applies the change to the row
- * @param issuesBy row index to the issues raised against it
+ * @param onEdit       (row, patch) - applies the change to that row
+ * @param issuesByKey  the issues raised against a row, keyed by employee and date
+ *
+ * <p>Rows are addressed by themselves, never by their position. Ant Design hands `render` the
+ * index within the PAGE being drawn, while the screen holds one list of every row in the scope,
+ * so on page two the two disagreed: the amber flag was read off the wrong row and, worse, an
+ * edit was applied to the wrong row - a punch corrected on page two changed another employee's
+ * day, silently. There is nothing to keep in step once the row itself is the address.</p>
  * @param scope    'DATE' when every row is the same day, 'EMPLOYEE' when every row is the
  *                 same person. The column the scope makes redundant is left out rather than
  *                 repeated down the grid.
  */
-export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, scope }) => {
-  const cell = (index, field) => (value) => onEdit(index, { [field]: value });
+export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesByKey, scope }) => {
+  const cell = (record, field) => (value) => onEdit(record, { [field]: value });
 
-  const time = (index, field) => (_, record, rowIndex) => {
+  const time = (field) => (_, record) => {
     const value = record[field];
     if (!editable) return value || '—';
     // TimeInput, not antd's TimePicker: a punch is four digits somebody reads off a
@@ -65,7 +72,7 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
     return (
       <TimeInput
         value={value ? dayjs(value, TIME) : null}
-        onChange={(picked) => cell(rowIndex, field)(picked ? picked.format(TIME) : null)}
+        onChange={(picked) => cell(record, field)(picked ? picked.format(TIME) : null)}
         size="small"
         style={{ width: '100%' }}
       />
@@ -83,8 +90,8 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
       key: 'flag',
       width: 40,
       fixed: 'left',
-      render: (_, __, rowIndex) => {
-        const issues = issuesBy.get(rowIndex);
+      render: (_, record) => {
+        const issues = issuesByKey.get(keyOf(record));
         if (!issues?.length) return null;
         return (
           <Tooltip title={issues.map((i) => i.message).join(' · ')}>
@@ -110,7 +117,7 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
       dataIndex: 'status',
       key: 'status',
       width: 150,
-      render: (value, record, rowIndex) => {
+      render: (value, record) => {
         if (!editable) {
           const s = ATTENDANCE_STATUS.find((o) => o.value === value);
           return s ? <Tag color={s.color}>{s.label}</Tag> : value;
@@ -118,7 +125,7 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
         return (
           <Select
             value={value}
-            onChange={(next) => onEdit(rowIndex, {
+            onChange={(next) => onEdit(record, {
               status: next,
               // A status that is not a half day cannot keep a session, and one that
               // is not leave cannot keep a leave type - the server refuses both.
@@ -138,12 +145,12 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
       dataIndex: 'halfDaySession',
       key: 'halfDaySession',
       width: 130,
-      render: (value, record, rowIndex) => {
+      render: (value, record) => {
         if (!editable) return value || '—';
         return (
           <Select
             value={value}
-            onChange={cell(rowIndex, 'halfDaySession')}
+            onChange={cell(record, 'halfDaySession')}
             options={SESSION_OPTIONS}
             disabled={record.status !== 'HALF_DAY'}
             allowClear
@@ -159,12 +166,12 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
       dataIndex: 'leaveTypeId',
       key: 'leaveTypeId',
       width: 150,
-      render: (value, record, rowIndex) => {
+      render: (value, record) => {
         if (!editable) return record.leaveTypeName || '—';
         return (
           <Select
             value={value}
-            onChange={(id) => onEdit(rowIndex, {
+            onChange={(id) => onEdit(record, {
               leaveTypeId: id ?? null,
               leaveTypeName: leaveTypes.find((t) => t.id === id)?.name ?? null,
             })}
@@ -196,8 +203,8 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
         return <Tag color="orange">LOP 0.5</Tag>;
       },
     },
-    { title: 'In', dataIndex: 'inTime', key: 'inTime', width: 110, render: time(null, 'inTime') },
-    { title: 'Out', dataIndex: 'outTime', key: 'outTime', width: 110, render: time(null, 'outTime') },
+    { title: 'In', dataIndex: 'inTime', key: 'inTime', width: 110, render: time('inTime') },
+    { title: 'Out', dataIndex: 'outTime', key: 'outTime', width: 110, render: time('outTime') },
     {
       title: 'Hours',
       dataIndex: 'totalHours',
@@ -214,12 +221,12 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
       key: 'otHours',
       width: 90,
       align: 'right',
-      render: (value, record, rowIndex) => {
+      render: (value, record) => {
         if (!editable) return value ?? 0;
         return (
           <InputNumber
             value={value ?? 0}
-            onChange={(next) => cell(rowIndex, 'otHours')(next ?? 0)}
+            onChange={(next) => cell(record, 'otHours')(next ?? 0)}
             min={0}
             max={12}
             step={0.5}
@@ -237,12 +244,12 @@ export const importReviewColumns = ({ editable, onEdit, leaveTypes, issuesBy, sc
       dataIndex: 'remarks',
       key: 'remarks',
       width: 180,
-      render: (value, _record, rowIndex) => {
+      render: (value, record) => {
         if (!editable) return value || '—';
         return (
           <Input
             value={value ?? ''}
-            onChange={(e) => cell(rowIndex, 'remarks')(e.target.value || null)}
+            onChange={(e) => cell(record, 'remarks')(e.target.value || null)}
             size="small"
             placeholder="Remarks"
           />

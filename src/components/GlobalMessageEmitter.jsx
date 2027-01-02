@@ -20,12 +20,23 @@ export const emitMessage = (type, content) => {
   listeners.forEach((fn) => fn(type, content));
 };
 
+/**
+ * The same message twice is one message.
+ *
+ * <p>A screen that loads two things from one server raises the same failure twice, and the
+ * second toast tells nobody anything the first did not - the attendance grid stacked two
+ * identical "No endpoint GET /api/v1/hr/attendance/rows" on top of each other. Ant Design
+ * replaces a message that carries a key it is already showing, so keying on the text itself
+ * collapses a repeat onto the one already up and restarts its timer.</p>
+ */
+const keyOf = (type, content) => `${type}|${typeof content === 'string' ? content : ''}`;
+
 const GlobalMessageEmitter = () => {
   const { message } = App.useApp();
 
   useEffect(() => {
     const handler = (type, content) => {
-      message[type]?.(content);
+      message[type]?.({ content, key: keyOf(type, content) });
     };
     listeners.add(handler);
     return () => listeners.delete(handler);
