@@ -4,7 +4,7 @@ import { App, Button, Card, Space, Typography } from 'antd';
 import dayjs from 'dayjs';
 import {
   downloadAttendanceTemplate, parseAttendanceFile, triggerBrowserDownload,
-  getCurrentAttendanceReport,
+  getCurrentAttendanceReport, deleteAttendanceReport,
 } from '../../../services/hr/attendanceService';
 import { getActiveUnits } from '../../../services/master/unitService';
 import { useBranch } from '../../../context/BranchContext';
@@ -16,6 +16,8 @@ import AttendanceParseSummary from './AttendanceParseSummary';
 import { useAttendanceReports } from './useAttendanceReports';
 import { monthSpan } from './attendanceRows';
 import { handOff } from './attendanceHandoff';
+import { toastUnlessHandled } from '../../../utils/apiError';
+import { downloadFileAsBlob } from '../../../services/core/fileService';
 
 const { Text } = Typography;
 
@@ -137,6 +139,38 @@ const AttendanceReports = () => {
     });
   }, [file, unitId, year, month, modal, readFile]);
 
+  /** Which row's file is being fetched, so its own button shows the wait and not every row's. */
+  const [downloading, setDownloading] = useState(null);
+
+  /** The stored file itself, through the API client so the token goes with it. */
+  const download = useCallback(async (report) => {
+    setDownloading(report.id);
+    try {
+      const blob = await downloadFileAsBlob(report.fileId);
+      triggerBrowserDownload(blob, report.originalFilename || 'attendance-report.xls');
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Could not download the file');
+    } finally {
+      setDownloading(null);
+    }
+  }, [message]);
+
+  /**
+   * Forgets a month's file.
+   *
+   * <p>The month it was read for becomes empty again, so the next read of it is not a replacement
+   * and asks nothing. The attendance saved from it stays: this is the paper, not the record.</p>
+   */
+  const removeReport = useCallback(async (report) => {
+    try {
+      await deleteAttendanceReport(report.id);
+      message.success(`${report.monthName} ${report.year}'s file removed`);
+      refresh();
+    } catch (e) {
+      toastUnlessHandled(message, e, 'Could not remove the file');
+    }
+  }, [message, refresh]);
+
   return (
     <>
       <PageHeader
@@ -177,7 +211,13 @@ const AttendanceReports = () => {
         </Card>
       )}
 
-      <AttendanceReportList reports={reports} loading={loading} />
+      <AttendanceReportList
+        reports={reports}
+        loading={loading}
+        onDelete={removeReport}
+        onDownload={download}
+        downloading={downloading}
+      />
     </>
   );
 };

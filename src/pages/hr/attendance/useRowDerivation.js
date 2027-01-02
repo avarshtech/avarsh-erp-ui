@@ -89,9 +89,8 @@ export const useRowDerivation = (unitId) => {
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  /** A correction to one visible row. Punch edits settle, then re-derive. */
-  const editRow = useCallback((visibleIndex, patch, visible) => {
-    const row = visible[visibleIndex];
+  /** A correction to one row. Punch edits settle, then re-derive. */
+  const editRow = useCallback((row, patch) => {
     if (!row) return;
     const touchedPunches = 'inTime' in patch || 'outTime' in patch;
 

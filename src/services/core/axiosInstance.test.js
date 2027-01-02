@@ -127,3 +127,32 @@ describe('a file download that fails toasts the server reason, not a generic one
     expect(error.response.data).toBeInstanceOf(Blob);
   });
 });
+
+describe('a path the server does not serve is read as an old build, not as a missing record', () => {
+  /** A plain JSON failure, as axios hands one over for an ordinary request. */
+  const jsonFailure = (status, body) => (config) => {
+    const response = { data: body, status, statusText: String(status), headers: {}, config, request: {} };
+    return Promise.reject(new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_REQUEST', config, {}, response));
+  };
+
+  test('"No endpoint GET ..." becomes something the reader can act on', async () => {
+    const { emitMessage } = await import('../../components/GlobalMessageEmitter');
+    api.defaults.adapter = jsonFailure(404, { message: 'No endpoint GET /api/v1/hr/attendance/rows' });
+
+    const error = await api.get('/hr/attendance/rows').catch((e) => e);
+
+    expect(error.isEndpointMissing).toBe(true);
+    expect(error.errorMessage).toContain('newer server build');
+    expect(error.errorMessage).not.toContain('No endpoint');
+    expect(emitMessage).toHaveBeenLastCalledWith('error', error.errorMessage);
+  });
+
+  test('an ordinary 404 is left exactly as the server worded it', async () => {
+    api.defaults.adapter = jsonFailure(404, { message: 'Employee 7 not found' });
+
+    const error = await api.get('/hr/employees/7').catch((e) => e);
+
+    expect(error.isEndpointMissing).toBeUndefined();
+    expect(error.errorMessage).toBe('Employee 7 not found');
+  });
+});

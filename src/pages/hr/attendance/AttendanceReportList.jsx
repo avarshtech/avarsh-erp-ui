@@ -1,6 +1,7 @@
-import { Card, Table, Button, Tag, Typography } from 'antd';
-import { DownloadOutlined } from '@ant-design/icons';
+import { Card, Table, Button, Tag, Typography, Popconfirm, Space } from 'antd';
+import { DownloadOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { hasPermission } from '../../../utils/permissions';
 
 const { Text } = Typography;
 
@@ -11,7 +12,9 @@ const { Text } = Typography;
  * had no document behind it. Every file that has been read is listed here with what the read made
  * of it, and the original is a click away.</p>
  */
-const AttendanceReportList = ({ reports, loading }) => {
+const AttendanceReportList = ({ reports, loading, onDelete, onDownload, downloading }) => {
+  const canDelete = hasPermission('hr-attendance', 'delete');
+
   const columns = [
     {
       title: 'Month',
@@ -56,19 +59,45 @@ const AttendanceReportList = ({ reports, loading }) => {
     },
     {
       title: '',
-      key: 'download',
-      width: 120,
+      key: 'actions',
+      width: canDelete ? 210 : 120,
       render: (_, r) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<DownloadOutlined />}
-          href={`/api/v1/files/download/${r.fileId}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Download
-        </Button>
+        <Space size={0}>
+          {/* Fetched, not linked. A bare href is relative to the web app rather than the API, so
+              it asked the SPA for /api/v1/... and got index.html back - the whole application
+              loading again in a new tab. A link also cannot carry the bearer token the file
+              endpoint needs. Going through the client does both and names the file as it was
+              uploaded. */}
+          <Button
+            type="link"
+            size="small"
+            icon={<DownloadOutlined />}
+            loading={downloading === r.id}
+            onClick={() => onDownload?.(r)}
+          >
+            Download
+          </Button>
+          {/* Asked for by name and by month, and saying plainly what it does not touch: "delete
+              the November report" reads as if November's attendance went with it. It does not. */}
+          {canDelete && (
+            <Popconfirm
+              title={`Remove ${r.monthName} ${r.year}'s file?`}
+              description={(
+                <span style={{ maxWidth: 320, display: 'inline-block' }}>
+                  {r.originalFilename} is deleted and cannot be downloaded again.
+                  The attendance already saved from it is not changed.
+                </span>
+              )}
+              okText="Remove"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => onDelete?.(r)}
+            >
+              <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                Remove
+              </Button>
+            </Popconfirm>
+          )}
+        </Space>
       ),
     },
   ];
