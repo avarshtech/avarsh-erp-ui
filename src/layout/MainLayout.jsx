@@ -550,8 +550,7 @@ const MainLayoutInner = () => {
         { key: "/hr/employees", label: "Employees", moduleId: "hr-employees" },
 
         { key: "/hr/attendance/calendar", label: "Attendance", moduleId: "hr-attendance" },
-        { key: "/hr/attendance/entry", label: "Mark Attendance", moduleId: "hr-attendance" },
-        { key: "/hr/attendance/import", label: "Import Attendance", moduleId: "hr-attendance" },
+        { key: "/hr/attendance/import", label: "Mark / Import Attendance", moduleId: "hr-attendance" },
         { key: "/hr/attendance/miss-punch", label: "Miss Punch", moduleId: "hr-attendance" },
         { key: "/hr/attendance/gate-pass", label: "Gate Pass", moduleId: "hr-attendance" },
         { key: "/hr/attendance/permissions", label: "Permissions", moduleId: "hr-attendance" },
@@ -723,7 +722,8 @@ const MainLayoutInner = () => {
     if (path.startsWith('/purchase-orders/garment-process-po')) return ['/purchase-orders/garment-process-po/list'];
     // Each attendance screen has its own menu entry, so highlight the specific
     // one rather than always falling back to the calendar.
-    if (path.startsWith('/hr/attendance/entry') || path.startsWith('/hr/attendance/bulk')) return ['/hr/attendance/entry'];
+    if (path.startsWith('/hr/attendance/entry') || path.startsWith('/hr/attendance/bulk')
+      || path.startsWith('/hr/attendance/reports')) return ['/hr/attendance/import'];
     if (path.startsWith('/hr/attendance/import')) return ['/hr/attendance/import'];
     if (path.startsWith('/hr/attendance/miss-punch')) return ['/hr/attendance/miss-punch'];
     if (path.startsWith('/hr/attendance/gate-pass')) return ['/hr/attendance/gate-pass'];

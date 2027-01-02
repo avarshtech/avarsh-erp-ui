@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 import { Input } from 'antd';
+import { layout, applyEdit } from './maskedInputModel';
 
 /**
  * The shared machinery behind TimeInput and DateInput: a field that holds only
@@ -14,21 +15,12 @@ import { Input } from 'antd';
  *
  * <p>Digits are the only state. Everything on screen is derived from them, so
  * the field cannot drift into a shape the parser then has to rescue.</p>
+ *
+ * <p>The caret is put back where the edit left it after every keystroke. Without
+ * that the field could only be typed from the left and backspaced from the right:
+ * deleting the 1 of "31/12/2026" slid the rest up into "31/22/026", the caret
+ * jumped to the end, and the 0 typed next landed there instead of in the day.</p>
  */
-
-/** Lay digits into the template, stopping where the digits run out. */
-const layout = (digits, template) => {
-  let out = '';
-  let d = 0;
-  for (const ch of template) {
-    if (d >= digits.length) break;
-    if (ch === '#') { out += digits[d]; d += 1; } else { out += ch; }
-  }
-  // A separator that the next digit sits behind is shown now, not later: it is
-  // what moves the caret into the minutes without the user pressing anything.
-  const next = template[out.length];
-  return next && next !== '#' && digits.length > 0 ? out + next : out;
-};
 
 const MaskedInput = ({
   template,          // e.g. '##:##' or '##/##/####'
@@ -44,26 +36,44 @@ const MaskedInput = ({
   ...rest
 }) => {
   const [focused, setFocused] = useState(false);
-  const max = useMemo(() => template.split('').filter((c) => c === '#').length, [template]);
   const shown = layout(digits, template);
+
+  const inputRef = useRef(null);
+  const pendingCaret = useRef(null);
+
+  // After the new value is painted, not before: setting the caret first would be undone
+  // by the re-render that follows.
+  useLayoutEffect(() => {
+    const pos = pendingCaret.current;
+    if (pos == null) return;
+    pendingCaret.current = null;
+    const el = inputRef.current?.input;
+    if (!el) return;
+    const at = Math.min(pos, el.value.length);
+    el.setSelectionRange(at, at);
+  });
 
   // What is left of the template, greyed, sitting exactly where the next digits
   // will land. Hidden from assistive tech: it is decoration, not content.
   const ghost = placeholder.slice(shown.length);
 
   const handleChange = (e) => {
-    const raw = e.target.value;
-    let next = raw.replace(/\D/g, '').slice(0, max);
-    // Backspacing over a separator leaves the digits unchanged, so the keystroke
-    // would do nothing at all. Take the digit before it instead.
-    if (next === digits && raw.length < shown.length) next = next.slice(0, -1);
-    onDigits(next);
+    const el = e.target;
+    const edit = applyEdit({
+      digits,
+      template,
+      raw: el.value,
+      caret: el.selectionStart ?? el.value.length,
+    });
+    pendingCaret.current = edit.caret;
+    onDigits(edit.digits);
   };
 
   return (
     <span className={`masked-input${disabled ? ' masked-input-disabled' : ''}`} style={style}>
       <Input
         {...rest}
+        ref={inputRef}
         value={shown}
         disabled={disabled}
         status={status}

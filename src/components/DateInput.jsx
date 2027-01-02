@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, Calendar, Popover } from 'antd';
-import { CalendarOutlined } from '@ant-design/icons';
+import {
+  CalendarOutlined, LeftOutlined, RightOutlined, DoubleLeftOutlined, DoubleRightOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import MaskedInput from './MaskedInput';
@@ -110,11 +112,39 @@ const DateInput = ({
             // The compact Calendar card rather than a DatePicker forced open:
             // it is a supported component in its own right, so it does not
             // depend on the picker's popup behaving while its input is hidden.
-            <div className="date-input-calendar" style={{ width: 304 }}>
+            <div className="date-input-calendar" style={{ width: 288 }}>
               <Calendar
                 fullscreen={false}
                 value={panelDate}
                 disabledDate={disabledDate}
+                /* A month at a time, under its own name, the way antd's own picker panel
+                   reads. The default header is two dropdowns and a Month/Year switch - three
+                   controls to change one thing, and at this width they filled the card. */
+                headerRender={({ value: shown }) => (
+                  <div className="date-input-calendar-header">
+                    <Button
+                      type="text" size="small" aria-label="Previous year"
+                      icon={<DoubleLeftOutlined />}
+                      onClick={() => setPanelDate(shown.subtract(1, 'year'))}
+                    />
+                    <Button
+                      type="text" size="small" aria-label="Previous month"
+                      icon={<LeftOutlined />}
+                      onClick={() => setPanelDate(shown.subtract(1, 'month'))}
+                    />
+                    <span className="date-input-calendar-title">{shown.format('MMMM YYYY')}</span>
+                    <Button
+                      type="text" size="small" aria-label="Next month"
+                      icon={<RightOutlined />}
+                      onClick={() => setPanelDate(shown.add(1, 'month'))}
+                    />
+                    <Button
+                      type="text" size="small" aria-label="Next year"
+                      icon={<DoubleRightOutlined />}
+                      onClick={() => setPanelDate(shown.add(1, 'year'))}
+                    />
+                  </div>
+                )}
                 onPanelChange={(next) => setPanelDate(next)}
                 onSelect={(picked, info) => {
                   // Clicking a month or year header also fires onSelect. That is
@@ -127,6 +157,16 @@ const DateInput = ({
                   pickFromCalendar(picked);
                 }}
               />
+              <div className="date-input-calendar-footer">
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={disabledDate?.(dayjs()) ?? false}
+                  onClick={() => pickFromCalendar(dayjs())}
+                >
+                  Today
+                </Button>
+              </div>
             </div>
           )}
         >

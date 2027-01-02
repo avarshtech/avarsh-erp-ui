@@ -143,7 +143,7 @@ const StrengthReport = () => {
           style={{ marginBottom: 16 }}
           title={`${notMarked} ${notMarked === 1 ? 'person has' : 'people have'} no attendance marked for this day`}
           description="Until they are marked, Present, Absent and Absent % are not final."
-          action={<Button size="small" onClick={() => navigate('/hr/attendance/bulk')}>Mark attendance</Button>}
+          action={<Button size="small" onClick={() => navigate('/hr/attendance/import')}>Mark attendance</Button>}
         />
       )}
 

@@ -2004,26 +2004,36 @@ textarea.ant-input:active {
    Scoped to this one popover: AttendanceCalendar and the T&A calendar use the
    same component full width, where none of this applies. */
 
-/* Year, month and the Month/Year switch on one line. At the popover's width
-   the switch wrapped underneath, which read as a second row of controls
-   rather than as the toggle it is. */
+/* One month at a time, under its own name, with the arrows antd's own picker panel
+   uses. The default header put two dropdowns and a Month/Year switch in a 288px card -
+   three controls to change one thing, and they filled it. */
 .date-input-calendar .ant-picker-calendar-header {
-  flex-wrap: nowrap;
-  gap: 6px;
-  padding: 0 0 8px;
+  display: none;
 }
-.date-input-calendar .ant-picker-calendar-header .ant-picker-calendar-year-select,
-.date-input-calendar .ant-picker-calendar-header .ant-picker-calendar-month-select {
-  min-width: 0;
+.date-input-calendar-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  margin-bottom: 4px;
+}
+.date-input-calendar-title {
   flex: 1 1 auto;
-}
-.date-input-calendar .ant-picker-calendar-header .ant-picker-calendar-mode-switch {
-  flex: 0 0 auto;
-  margin-inline-start: auto;
+  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
   white-space: nowrap;
 }
-.date-input-calendar .ant-picker-calendar-header .ant-picker-calendar-mode-switch .ant-radio-button-wrapper {
-  padding-inline: 8px;
+.date-input-calendar-footer {
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  margin-top: 4px;
+  padding-top: 2px;
+  text-align: center;
+}
+[data-theme="dark"] .date-input-calendar-header,
+[data-theme="dark"] .date-input-calendar-footer {
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 /* The tail of the previous month and the head of the next are context, not

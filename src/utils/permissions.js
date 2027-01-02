@@ -509,9 +509,11 @@ export const SCREENS = [
     ops: STANDARD_OPERATIONS },
   { id: 'hr-attendance', name: 'Attendance', section: 'hr', kind: 'screen',
     path: '/hr/attendance/calendar',
+    // bulk and entry are redirects to import now, and stay listed so the guard still
+    // covers the paths people have bookmarked.
     routes: ['/hr/attendance/calendar', '/hr/attendance/bulk', '/hr/attendance/entry',
-             '/hr/attendance/import', '/hr/attendance/miss-punch', '/hr/attendance/gate-pass',
-             '/hr/attendance/strength'],
+             '/hr/attendance/import', '/hr/attendance/reports', '/hr/attendance/miss-punch',
+             '/hr/attendance/gate-pass', '/hr/attendance/strength'],
     ops: [...STANDARD_OPERATIONS, 'approve', 'reject', 'lock'] },
   { id: 'hr-leave', name: 'Leave Management', section: 'hr', kind: 'screen',
     path: '/hr/leaves', routes: ['/hr/leaves', '/hr/leaves/balances'],

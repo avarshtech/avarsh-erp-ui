@@ -80,6 +80,18 @@ const ShiftMaster = ({ onDirtyChange }) => {
       render: (val) => val ? `${val} min` : '—',
     },
     {
+      title: 'OT Grace',
+      dataIndex: 'otGraceMinutes',
+      width: 90,
+      render: (val) => (val === null || val === undefined ? '—' : `${val} min`),
+    },
+    {
+      title: 'Late Grace',
+      dataIndex: 'lateGraceMinutes',
+      width: 95,
+      render: (val) => (val === null || val === undefined ? '—' : `${val} min`),
+    },
+    {
       title: 'Night Shift',
       dataIndex: 'isNightShift',
       width: 100,
@@ -101,7 +113,7 @@ const ShiftMaster = ({ onDirtyChange }) => {
     setSelectedId(null);
     setIsEditing(true);
     form.resetFields();
-    form.setFieldsValue({ isActive: true, isNightShift: false, breakMinutes: 30 });
+    form.setFieldsValue({ isActive: true, isNightShift: false, breakMinutes: 30, otGraceMinutes: 45, lateGraceMinutes: 15 });
     markDirty(false);
     setTimeout(() => { skipDirty.current = false; }, 300);
   };
@@ -297,6 +309,27 @@ const ShiftMaster = ({ onDirtyChange }) => {
                 rules={[{ required: true, message: 'Enter the break duration, or 0 for none' }]}
               >
                 <InputNumber min={0} max={120} placeholder="e.g. 30" style={{ width: '100%' }} />
+              </Form.Item>
+              {/* A threshold, not a deduction: past the end plus this, overtime is counted
+                  from the shift's end. Leaving at 18:50 on an 18:00 shift with 45 minutes
+                  here is 0.83 h of overtime, not 0.08 h. */}
+              <Form.Item
+                name="otGraceMinutes"
+                label="OT Grace (minutes)"
+                tooltip="Overtime starts only once they stay past the end time by more than this, and is then counted from the end time."
+                rules={[{ required: true, message: 'Enter the grace in minutes, or 0 for none' }]}
+              >
+                <InputNumber min={0} max={240} placeholder="e.g. 45" style={{ width: '100%' }} />
+              </Form.Item>
+              {/* Lateness only began to cost anything when the day started being derived from
+                  its punches. Without a grace, three minutes late would take half a day's pay. */}
+              <Form.Item
+                name="lateGraceMinutes"
+                label="Late Grace (minutes)"
+                tooltip="Arriving within this of the start time is on time. Past it, a permission on file covers the day; without one the first half is lost."
+                rules={[{ required: true, message: 'Enter the grace in minutes, or 0 for none' }]}
+              >
+                <InputNumber min={0} max={120} placeholder="e.g. 15" style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name="isNightShift" label="Night Shift" valuePropName="checked">
                 <Switch checkedChildren="Yes" unCheckedChildren="No" />

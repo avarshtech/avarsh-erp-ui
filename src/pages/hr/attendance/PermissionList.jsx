@@ -3,7 +3,7 @@ import {
   App, Card, Row, Col, Select, InputNumber, Button, Table, Statistic, Space, Tag,
   Empty, Spin, Typography, Popconfirm, Alert, Modal,
 } from 'antd';
-import { ReloadOutlined, PlusOutlined, DeleteOutlined, SettingOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, SettingOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
   getPermissions, deletePermission, getPermissionPolicy, savePermissionPolicy,
@@ -206,6 +206,8 @@ const PermissionList = () => {
           nothing to excuse yet."
       />
 
+      {/* No Load button: every one of these reloads the month as it changes, so a button
+          that did it again was a second way to ask for what had already arrived. */}
       <Card size="small" style={{ marginBottom: 16 }}>
         <Row gutter={[16, 16]} align="bottom">
           <Col xs={12} sm={8} md={5}>
@@ -228,9 +230,6 @@ const PermissionList = () => {
               showSearch
               optionFilterProp="label"
             />
-          </Col>
-          <Col xs={24} md={5}>
-            <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>Load</Button>
           </Col>
         </Row>
       </Card>

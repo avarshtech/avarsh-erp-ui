@@ -34,7 +34,26 @@ const CODES = [
   'GRATUITY_MIN_YEARS', 'GRATUITY_DAYS_FACTOR', 'GRATUITY_CEILING',
   'WAGE_DAYS_BASIS',
   'LWF_EMPLOYEE_CONTRIB', 'LWF_EMPLOYER_CONTRIB', 'LWF_DEDUCTION_MONTH',
+  'WEEKLY_OFF_DAYS',
 ];
+
+/**
+ * The weekly off, stored as a bitmask because this table's value column is numeric and always has
+ * been: Monday 1, Tuesday 2 ... Sunday 64, which is 1 << (DayOfWeek.getValue() - 1). Shown and
+ * edited as days; nobody types the number. Matches WeeklyOff on the API side.
+ */
+const WEEKDAYS = [
+  { value: 1, label: 'Mon' },
+  { value: 2, label: 'Tue' },
+  { value: 4, label: 'Wed' },
+  { value: 8, label: 'Thu' },
+  { value: 16, label: 'Fri' },
+  { value: 32, label: 'Sat' },
+  { value: 64, label: 'Sun' },
+];
+
+const daysOf = (mask) => WEEKDAYS.filter((d) => (Number(mask) & d.value) !== 0).map((d) => d.value);
+const maskOf = (days) => (days || []).reduce((total, bit) => total | bit, 0);
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -67,6 +86,11 @@ const showValue = (row) => {
   if (row.unit === 'DAYS') return `${n} days`;
   if (row.unit === 'YEARS') return `${n} years`;
   if (row.unit === 'MONTH') return MONTHS[n - 1]?.label ?? String(n);
+  if (row.unit === 'DAYS_OF_WEEK') {
+    const days = daysOf(n);
+    return days.length === 0 ? 'None'
+      : WEEKDAYS.filter((d) => days.includes(d.value)).map((d) => d.label).join(', ');
+  }
   return String(n);
 };
 
@@ -145,7 +169,8 @@ const StatutoryRateMaster = ({ onDirtyChange }) => {
     skipDirty.current = true;
     form.setFieldsValue({
       ...record,
-      value: toInput(record.unit, record.value),
+      value: record.unit === 'DAYS_OF_WEEK'
+        ? daysOf(record.value) : toInput(record.unit, record.value),
       effectiveFrom: record.effectiveFrom ? dayjs(record.effectiveFrom) : null,
       effectiveTo: record.effectiveTo ? dayjs(record.effectiveTo) : null,
     });
@@ -186,7 +211,7 @@ const StatutoryRateMaster = ({ onDirtyChange }) => {
       const unit = selected?.unit ?? unitOf(values.code);
       const payload = {
         ...values,
-        value: fromInput(unit, values.value),
+        value: unit === 'DAYS_OF_WEEK' ? maskOf(values.value) : fromInput(unit, values.value),
         effectiveFrom: values.effectiveFrom?.format('YYYY-MM-DD'),
         effectiveTo: values.effectiveTo ? values.effectiveTo.format('YYYY-MM-DD') : null,
       };
@@ -288,12 +313,24 @@ const StatutoryRateMaster = ({ onDirtyChange }) => {
 
       <Form.Item
         name="value"
-        label={isPercent(unit) ? 'Value (%)' : unit === 'RUPEES' ? 'Value (₹)' : unit === 'MONTH' ? 'Month' : 'Value'}
-        rules={[{ required: true, message: unit === 'MONTH' ? 'Pick the month' : 'Enter the figure' }]}
+        label={isPercent(unit) ? 'Value (%)' : unit === 'RUPEES' ? 'Value (₹)'
+          : unit === 'MONTH' ? 'Month' : unit === 'DAYS_OF_WEEK' ? 'Weekly off days' : 'Value'}
+        extra={unit === 'DAYS_OF_WEEK'
+          ? 'A day of the week with no punches becomes a weekly off rather than an absence.'
+          : undefined}
+        rules={[{
+          required: true,
+          message: unit === 'MONTH' ? 'Pick the month'
+            : unit === 'DAYS_OF_WEEK' ? 'Pick the days that are weekly offs' : 'Enter the figure',
+        }]}
       >
         {/* A month is a choice of twelve, not a number to type: "13" is not a month,
-            and nobody should have to know December is 12. */}
-        {unit === 'MONTH' ? (
+            and nobody should have to know December is 12. The weekly off is the same
+            argument twice over: it is stored as a bitmask, and 96 is not a thing
+            anybody should have to recognise as Saturday and Sunday. */}
+        {unit === 'DAYS_OF_WEEK' ? (
+          <Select mode="multiple" options={WEEKDAYS} placeholder="Pick the weekly offs" />
+        ) : unit === 'MONTH' ? (
           <Select options={MONTHS} placeholder="Select month" />
         ) : (
           <InputNumber
